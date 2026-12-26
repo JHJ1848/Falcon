@@ -1,0 +1,175 @@
+extends Control
+
+const TABS=["tab_display","tab_flight","tab_audio","tab_performance"]
+const PRESETS=["graphics","guides","grade","fps_cap","resolution"]
+const ROW_TOP=114
+const ROW_HEIGHT=89
+var hub
+var panel:Control
+var tab:int
+var initial:String
+var rows:Array=[]
+var sliders:Dictionary={}
+var readouts:Dictionary={}
+var low_fx=false
+
+func setup(menu,category:int):
+	hub=menu
+	tab=category
+	low_fx=OS.get_cmdline_user_args().has("--low-fx")
+	panel=hub.glass(self,175,55,930,610,32,Color(.014,.04,.066,.86))
+	hub.label(panel,35,21,215,54,"系统设置",30,hub.INK,hub.bold)
+	hub.label(panel,273,28,275,41,["画面与显示","飞行与操控","声音与音量","性能与帧率"][tab],21,hub.INK,hub.bold)
+	hub.label(panel,571,27,242,43,"LB / RB    切换分类" if hub.using_pad else "Q / E    切换分类",15,hub.MUTED,hub.regular,HORIZONTAL_ALIGNMENT_RIGHT)
+	hub.key_button(panel,"back",848,25,48,48,"","cross",false,18,"关闭",24)
+	hub.line(panel,34,91,862,1,Color(1,1,1,.2))
+	hub.line(panel,240,115,1,457,Color(1,1,1,.15))
+	for i in TABS.size():
+		hub.key_button(panel,TABS[i],31,121+i*73,177,55,["画面","飞行","声音","性能"][i],["full","control","volume","tune"][i],i==tab,18,"",18)
+	hub.key_button(panel,"quit",31,516,177,55,"退出游戏","off",false,17,"",18)
+	match tab:
+		0:
+			var quality_hint="启动时已锁定节能模式" if low_fx else "调整画质与渲染负载"
+			choice("graphics","画质",quality_hint,["节能","均衡","精细"],0 if low_fx else Profile.graphics,low_fx)
+			choice("guides","航线指引","选择飞行指引的醒目程度",["极简","写实","醒目"],Profile.guides)
+			choice("grade","画面色调","调整飞行场景的色彩风格",["原色","电影","通透"],Profile.grade)
+			toggle("full","全屏显示","F11    切换全屏与窗口",get_window().mode==Window.MODE_FULLSCREEN)
+			toggle("motion","背景演示","主菜单视频与机库自动旋转",not Profile.still)
+			initial="guides"+str(Profile.guides) if low_fx else "graphics"+str(Profile.graphics)
+		1:
+			toggle("assist","轻度导航辅助","接近航门时修正小幅偏差",Profile.assist)
+			toggle("ghost","最佳航迹","显示个人最佳飞行轨迹",Profile.ghost)
+			toggle("sway","转弯镜头倾斜","镜头随战机侧倾",Profile.sway)
+			toggle("shake","镜头震动","飞行中的震动反馈",Profile.shake)
+			toggle("invert_y","反转垂直输入","对调抬升与下降操作",Profile.invert_y)
+			initial="assist"
+		2:
+			toggle("sound","游戏声音","控制全部游戏声音",not Profile.muted)
+			toggle("music","飞行音乐","控制飞行时的配乐",Profile.music)
+			volume("music","音乐音量",Profile.music_level)
+			volume("fx","音效音量",Profile.fx_level)
+			initial="sound"
+		3:
+			choice("fps_cap","飞行帧率上限","降低上限可减少耗电和发热",["30 FPS","60 FPS","120 FPS"],Profile.fps_cap)
+			choice("resolution","3D 渲染比例","仪表与菜单保持原始清晰度",["70%","85%","100%"],Profile.resolution)
+			toggle("vsync","垂直同步","减少画面撕裂，受屏幕刷新率限制",Profile.vsync)
+			toggle("fps_meter","显示实时帧率","在生涯与自由飞行中显示",Profile.fps_meter)
+			hub.label(panel,273,489,620,40,"主菜单限 30 帧，飞行窗口切至后台会自动降低负载。",15,hub.MUTED)
+			initial="fps_cap"+str(Profile.fps_cap)
+	wire_focus()
+
+func row(title:String,description:String,warning=false)->int:
+	var y=ROW_TOP+rows.size()*ROW_HEIGHT
+	if not rows.is_empty():hub.line(panel,273,y-10,621,1,Color(1,1,1,.12))
+	hub.label(panel,273,y+2,249,33,title,19,hub.INK,hub.bold)
+	hub.label(panel,273,y+37,272,26,description,15,hub.AMBER if warning else hub.MUTED)
+	return y+7
+
+func choice(id:String,title:String,description:String,values:Array,selected:int,locked=false):
+	var y=row(title,description,locked)
+	var opts=[]
+	for i in values.size():
+		var b=hub.key_button(panel,id+str(i),557+115*i,y,107,50,values[i],"",i==selected,17,"",17)
+		b.accessibility_name=title+"，"+values[i]+("，已选" if i==selected else "")
+		if locked:hub.disable(b)
+		opts.append(b)
+	rows.append(opts)
+
+func toggle(id:String,title:String,description:String,enabled:bool):
+	var y=row(title,description)
+	var state="已开启" if enabled else "已关闭"
+	var b=hub.key_button(panel,id,733,y,161,50,state,"",enabled,17,"",25)
+	b.accessibility_name=title+"，"+state
+	rows.append([b])
+
+func volume(id:String,title:String,level:int):
+	var y=row(title,"")
+	var minus=hub.key_button(panel,id+"_less",557,y,49,49,"−","",false,23,"降低"+title,24)
+	var plus=hub.key_button(panel,id+"_more",845,y,49,49,"+","",false,23,"提高"+title,24)
+	minus.accessibility_name=minus.tooltip_text
+	plus.accessibility_name=plus.tooltip_text
+	var slider=HSlider.new()
+	hub.box(panel,slider,622,y,206,49)
+	slider.mouse_filter=Control.MOUSE_FILTER_STOP
+	slider.focus_mode=Control.FOCUS_ALL
+	slider.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
+	slider.accessibility_name=title
+	slider.min_value=0
+	slider.max_value=10
+	slider.step=1
+	slider.value=level
+	slider.tick_count=11
+	for state in ["slider","grabber_area","grabber_area_highlight"]:
+		var style=StyleBoxFlat.new()
+		style.bg_color=Color(1,1,1,.23) if state=="slider" else hub.SKY
+		style.set_corner_radius_all(3)
+		style.set_content_margin_all(3)
+		slider.add_theme_stylebox_override(state,style)
+	var number=hub.label(panel,273,y+30,126,26,"%d%%"%(level*10),16,hub.SKY,hub.mono)
+	readouts[id]=number
+	sliders[id]=slider
+	slider.value_changed.connect(change_level.bind(id))
+	rows.append([minus,slider,plus])
+
+func change_level(amount:float,id:String):
+	var value=clampi(roundi(amount),0,10)
+	if Profile.get(id+"_level")==value:return
+	Profile.set(id+"_level",value)
+	readouts[id].text="%d%%"%(value*10)
+	Profile.apply_audio()
+	Profile.persist()
+
+func wire_focus():
+	var tabs=[hub.buttons.tab_display,hub.buttons.tab_flight,hub.buttons.tab_audio,hub.buttons.tab_performance,hub.buttons.quit]
+	var start=1 if tab==0 and low_fx else 0
+	var close=hub.buttons.back
+	for i in tabs.size():
+		var b=tabs[i]
+		b.focus_neighbor_top=b.get_path_to(tabs[posmod(i-1,tabs.size())])
+		b.focus_neighbor_bottom=b.get_path_to(tabs[(i+1)%tabs.size()])
+		b.focus_neighbor_right=b.get_path_to(hub.buttons[initial])
+	close.focus_neighbor_bottom=close.get_path_to(hub.buttons[initial])
+	close.focus_neighbor_left=close.get_path_to(tabs[tab])
+	for r in range(start,rows.size()):
+		for column in rows[r].size():
+			var b=rows[r][column]
+			var up=close if r==start else rows[r-1][mini(column,rows[r-1].size()-1)]
+			var down=tabs.back() if r==rows.size()-1 else rows[r+1][mini(column,rows[r+1].size()-1)]
+			b.focus_neighbor_top=b.get_path_to(up)
+			b.focus_neighbor_bottom=b.get_path_to(down)
+			b.focus_neighbor_left=b.get_path_to(tabs[tab] if column==0 else rows[r][column-1])
+			if column+1<rows[r].size():b.focus_neighbor_right=b.get_path_to(rows[r][column+1])
+
+func cycle(delta:int):
+	hub.act(TABS[posmod(tab+delta,TABS.size())])
+
+func select_option(id:String):
+	if id in TABS:
+		hub.option_group=TABS.find(id)
+		hub.show_page("settings",id)
+		return
+	if id.ends_with("_more") or id.ends_with("_less"):
+		var key=id.get_slice("_",0)
+		sliders[key].value+=1 if id.ends_with("_more") else -1
+		hub.buttons[id].grab_focus()
+		return
+	var focus=id
+	match id:
+		"assist","shake","ghost","sway","invert_y","music","vsync","fps_meter":
+			Profile.set(id,not Profile.get(id))
+			if id=="music":Profile.apply_audio()
+			if id=="vsync":RenderQuality.apply_preset()
+		"motion":Profile.still=not Profile.still
+		"sound":
+			Profile.muted=not Profile.muted
+			Profile.apply_audio()
+		"full":
+			hub.toggle_fullscreen()
+			if tab!=0:focus=initial
+		_:
+			var key=id.left(-1)
+			if key not in PRESETS or (low_fx and key=="graphics"):return
+			Profile.set(key,id.right(1).to_int())
+			if key in ["graphics","resolution"]:RenderQuality.apply_preset()
+	Profile.persist()
+	hub.show_page("settings",focus)

@@ -1,0 +1,21 @@
+# Keep build inputs identical across Windows and Unix checkouts.
+* text=auto eol=lf
+/reference/** -text whitespace=cr-at-eol
+*.gdshader -text diff whitespace=cr-at-eol
+*.tres -text diff whitespace=cr-at-eol
+/game/menu/catalog.json -text diff whitespace=cr-at-eol
+*.bin binary
+*.glb binary
+*.res binary
+*.hdr binary
+*.wav binary
+*.ogg binary
+*.ogv binary
+*.jpg binary
+*.jpeg binary
+*.png binary
+*.webp binary
+*.ttf binary
+*.otf binary
+*.import linguist-generated=true
+*.uid linguist-generated=true

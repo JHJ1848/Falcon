@@ -1,0 +1,210 @@
+[
+  {
+    "module": "M02",
+    "zh": "低压转子",
+    "en": "Fan rotor",
+    "objects": [
+      "RotorLP"
+    ]
+  },
+  {
+    "module": "M02",
+    "zh": "静子与风扇机匣",
+    "en": "Stator and case",
+    "objects": [
+      "M02_Stator",
+      "Shell_02"
+    ]
+  },
+  {
+    "module": "M02",
+    "zh": "安装法兰",
+    "en": "STEP flange",
+    "objects": [
+      "M02_STEP_Flange"
+    ]
+  },
+  {
+    "module": "M02",
+    "zh": "法兰紧固件",
+    "en": "Fasteners",
+    "objects": [
+      "M02_Fasteners"
+    ]
+  },
+  {
+    "module": "M01",
+    "zh": "进气导流段",
+    "en": "Inlet lip",
+    "objects": [
+      "M01_Lip"
+    ]
+  },
+  {
+    "module": "M03",
+    "zh": "高压转子",
+    "en": "Compressor rotor",
+    "objects": [
+      "RotorHP"
+    ]
+  },
+  {
+    "module": "M03",
+    "zh": "静子叶列",
+    "en": "Stator rows",
+    "objects": [
+      "M03_Stators"
+    ]
+  },
+  {
+    "module": "M04",
+    "zh": "主燃烧衬筒",
+    "en": "Combustor liner",
+    "objects": [
+      "M04_Liner"
+    ]
+  },
+  {
+    "module": "M05",
+    "zh": "高压涡轮",
+    "en": "HP turbine",
+    "objects": [
+      "RotorT0"
+    ]
+  },
+  {
+    "module": "M05",
+    "zh": "低压涡轮",
+    "en": "LP turbine",
+    "objects": [
+      "RotorT1"
+    ]
+  },
+  {
+    "module": "M05",
+    "zh": "导向叶栅与后锥",
+    "en": "Vanes and cone",
+    "objects": [
+      "M05_GuideCone"
+    ]
+  },
+  {
+    "module": "M06",
+    "zh": "加力尾管与稳定环",
+    "en": "Reheat duct",
+    "objects": [
+      "M06_Afterduct"
+    ]
+  },
+  {
+    "module": "M03",
+    "zh": "压气机机匣",
+    "en": "Compressor case",
+    "objects": [
+      "Shell_030",
+      "Shell_031",
+      "Shell_032",
+      "M03_Ribs"
+    ]
+  },
+  {
+    "module": "M04",
+    "zh": "外机匣与配流环",
+    "en": "Case and manifold",
+    "objects": [
+      "Shell_04",
+      "M04_Manifold"
+    ]
+  },
+  {
+    "module": "M05",
+    "zh": "涡轮机匣",
+    "en": "Turbine casing",
+    "objects": [
+      "Shell_05",
+      "M05_Flanges"
+    ]
+  },
+  {
+    "module": "M06",
+    "zh": "加力段外壳与支架",
+    "en": "Reheat casing",
+    "objects": [
+      "Shell_06",
+      "M06_Supports"
+    ]
+  },
+  {
+    "module": "M07",
+    "zh": "喷口铰链座与联动环",
+    "en": "Hinge and sync ring",
+    "objects": [
+      "M07_HingeRail",
+      "SyncRing"
+    ]
+  },
+  {
+    "module": "M07",
+    "zh": "十八组调节片",
+    "en": "Nozzle petals",
+    "objects": [
+      "Leaf00",
+      "Leaf01",
+      "Leaf02",
+      "Leaf03",
+      "Leaf04",
+      "Leaf05",
+      "Leaf06",
+      "Leaf07",
+      "Leaf08",
+      "Leaf09",
+      "Leaf10",
+      "Leaf11",
+      "Leaf12",
+      "Leaf13",
+      "Leaf14",
+      "Leaf15",
+      "Leaf16",
+      "Leaf17"
+    ]
+  },
+  {
+    "module": "M08",
+    "zh": "附件与检修盖",
+    "en": "Auxiliary units",
+    "objects": [
+      "ServiceBox00",
+      "ServiceBox01",
+      "ServiceBox02",
+      "ServiceBox03",
+      "ServiceBox04",
+      "ServiceBox05",
+      "ServiceFin00",
+      "ServiceFin01",
+      "ServiceFin02"
+    ]
+  },
+  {
+    "module": "M08",
+    "zh": "外管与线束",
+    "en": "External lines",
+    "objects": [
+      "ServiceTube00",
+      "ServiceTube01",
+      "ServiceTube02",
+      "ServiceTube03",
+      "ServiceTube04",
+      "ServiceTube05",
+      "ServiceTube06",
+      "ServiceTube07",
+      "ServiceTube08",
+      "ServiceTube09",
+      "ServiceTube10",
+      "ServiceTube11",
+      "ServiceTube12",
+      "ServiceTube13",
+      "ServiceTube14",
+      "ServiceTube15"
+    ]
+  }
+]

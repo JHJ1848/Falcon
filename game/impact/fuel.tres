@@ -1,0 +1,17 @@
+[gd_resource type="NoiseTexture3D" load_steps=2 format=3]
+
+[sub_resource type="FastNoiseLite" id="Fuel"]
+seed = 3197
+noise_type = 0
+frequency = 0.071
+fractal_octaves = 3
+fractal_gain = 0.51
+fractal_lacunarity = 2.09
+
+[resource]
+width = 80
+height = 80
+depth = 80
+seamless = true
+seamless_blend_skirt = 0.18
+noise = SubResource("Fuel")

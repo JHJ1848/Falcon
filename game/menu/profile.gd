@@ -1,0 +1,599 @@
+extends Node
+
+# One garage shared by the menu and the actual canyon scene, with independent airframe progress.
+const DATA = preload("res://menu/catalog.json")
+const AIRFRAMES = ["res://Nightfalcon.glb", "res://menu/KX27.glb", "res://menu/VX09.glb"]
+const SAVE = "user://hangar_v1.cfg"
+const CAREER_STAGES := 9
+const RELAY_ID := 9
+const MEDAL_FINISH := 1
+const MEDAL_COLLECT := 2
+const MEDAL_TIME := 4
+const PAINT_NAMES := ["原厂", "海巡", "赤隼", "极地", "日冕"]
+const PAINT_NEED := [0, 3, 9, 18, 27]
+
+var catalog: Array = DATA.data
+var credits := 6200
+var active := 0
+var owned := [true, false, false]
+var runs := [0, 0, 0]
+var levels: Array = []
+var muted := false
+var still := false
+var manual := false
+var isolated := false
+var result := 0
+var last_part := 0
+
+# stage_id is the route for the current flight; selected survives normal launches.
+var stage_id := -1
+var selected := 0
+var free_variant:=0
+var survey:=[0,0,0]
+const EXPLORE_PAY:=450
+var return_page := ""
+var assist := true
+var shake := true
+var ghost := true
+var music := true
+var graphics := 1
+var resolution := 2
+var fps_cap := 1
+var fps_meter := false
+var vsync := true
+var guides := 1
+var grade := 1
+var sway := true
+var fullscreen := false
+var invert_y := false
+var music_level := 7
+var fx_level := 8
+var paint := [0, 0, 0]
+var career_records: Array = []
+var recent_settlements: Array = []
+
+
+func _ready() -> void:
+	var args := OS.get_cmdline_user_args()
+	isolated = args.has("--impact") or args.has("--showcase") or args.has("--hangar-test") or args.has("--verify-flight") or args.has("--test-stand") or args.has("--career-test") or args.has("--career-film") or args.has("--career-sim") or args.has("--career-review") or args.has("take") or args.has("--film") or args.has("--guide") or args.has("--still")
+	restore("" if isolated else SAVE)
+	apply_audio()
+
+
+func _empty_record() -> Dictionary:
+	return {"mask": 0, "time": 0.0, "score": 0, "runs": 0, "distance": 0.0}
+
+
+func _normalize_record(value: Variant) -> Dictionary:
+	var record := _empty_record()
+	if not value is Dictionary:
+		return record
+	record.mask = _safe_int(value.get("mask", 0)) & 7
+	record.time = maxf(_clean_float(value.get("time", 0.0)), 0.0)
+	record.score = clampi(_safe_int(value.get("score", 0)), 0, 2147483000)
+	record.runs = clampi(_safe_int(value.get("runs", 0)), 0, 2147483000)
+	record.distance = maxf(_clean_float(value.get("distance", 0.0)), 0.0)
+	return record
+
+
+func _reset_defaults() -> void:
+	credits = 6200
+	active = 0
+	owned = [true, false, false]
+	runs = [0, 0, 0]
+	levels.clear()
+	for i in 3:
+		levels.append([1, 1, 1, 1, 1, 1, 1, 1])
+	muted = false
+	still = false
+	manual = false
+	result = 0
+	last_part = 0
+	stage_id = -1
+	selected = 0
+	free_variant=0
+	survey=[0,0,0]
+	return_page = ""
+	assist = true
+	shake = true
+	ghost = true
+	music = true
+	graphics = 1
+	resolution = 2
+	fps_cap = 1
+	fps_meter = false
+	vsync = true
+	guides = 1
+	grade = 1
+	sway = true
+	fullscreen = false
+	invert_y = false
+	music_level = 7
+	fx_level = 8
+	paint = [0, 0, 0]
+	career_records.clear()
+	for i in CAREER_STAGES + 1:
+		career_records.append(_empty_record())
+	recent_settlements.clear()
+
+
+# Even a zero-byte file returns OK from ConfigFile.load. Every published
+# version stores the balance, so absence of the key signals an incomplete
+# write. Never promote such a file over the last valid backup.
+func _read_pilot(cfg:ConfigFile,path:String)->bool:
+	if not FileAccess.file_exists(path) or cfg.load(path)!=OK:return false
+	return cfg.has_section_key("pilot","credits") and _safe_int(cfg.get_value("pilot","credits"),-1)>=0
+
+
+func restore(path: String) -> void:
+	_reset_defaults()
+	if path.is_empty():
+		return
+	var cfg := ConfigFile.new()
+	if not _read_pilot(cfg,path):
+		cfg=ConfigFile.new()
+		if not _read_pilot(cfg,path+".bak"):
+			return
+		push_warning("The primary pilot profile could not be read; restored the previous valid copy.")
+
+	credits = clampi(_safe_int(cfg.get_value("pilot", "credits", 6200), 6200), 0, 2147483000)
+	muted = _safe_bool(cfg.get_value("pilot", "muted", false), false)
+	still = _safe_bool(cfg.get_value("pilot", "still", false), false)
+	assist = _safe_bool(cfg.get_value("pilot", "assist", true), true)
+	shake = _safe_bool(cfg.get_value("pilot", "shake", true), true)
+	ghost = _safe_bool(cfg.get_value("pilot", "ghost", true), true)
+	music = _safe_bool(cfg.get_value("pilot", "music", true), true)
+	fullscreen = _safe_bool(cfg.get_value("pilot","fullscreen",false),false)
+	sway = _safe_bool(cfg.get_value("pilot","sway",true),true)
+	invert_y = _safe_bool(cfg.get_value("pilot","invert_y",false),false)
+	fps_meter = _safe_bool(cfg.get_value("pilot","fps_meter",false),false)
+	vsync = _safe_bool(cfg.get_value("pilot","vsync",true),true)
+	for name_id in ["graphics","resolution","fps_cap","guides","grade","music_level","fx_level"]:
+		var initial:int=get(name_id)
+		set(name_id,clampi(_safe_int(cfg.get_value("pilot",name_id,initial),initial),0,10 if name_id.ends_with("_level") else 2))
+	for i in 3:
+		var key: String = catalog[i].id
+		owned[i] = i == 0 or _safe_bool(cfg.get_value(key, "owned", false), false)
+		runs[i] = clampi(_safe_int(cfg.get_value(key, "runs", 0)), 0, 2147483000)
+		var parts: Variant = cfg.get_value(key, "parts", [])
+		if parts is Array and parts.size() == 8:
+			for p in 8:
+				levels[i][p] = clampi(_safe_int(parts[p], 1), 1, 5)
+	var saved_active := clampi(_safe_int(cfg.get_value("pilot", "active", 0)), 0, 2)
+	if owned[saved_active]:
+		active = saved_active
+
+	for i in CAREER_STAGES + 1:
+		career_records[i] = _normalize_record(cfg.get_value("career", "record_%d" % i, {}))
+	var saved_recent: Variant = cfg.get_value("career", "recent_settlements", [])
+	if saved_recent is Array:
+		for token in saved_recent:
+			if token is String and not token.is_empty():
+				recent_settlements.append(token)
+		if recent_settlements.size() > 128:
+			recent_settlements = recent_settlements.slice(recent_settlements.size() - 128, recent_settlements.size())
+	free_variant=clampi(_safe_int(cfg.get_value("pilot","free_variant",0)),0,8)
+	var finds=cfg.get_value("pilot","survey",[])
+	if finds is Array and finds.size()==3:
+		for i in 3:survey[i]=clampi(_safe_int(finds[i]),0,7)
+	var saved_selected := _safe_int(cfg.get_value("pilot", "selected", 0))
+	if saved_selected == -1 or unlocked(saved_selected):
+		selected = saved_selected
+	var saved_paint: Variant = cfg.get_value("pilot", "paint", [0, 0, 0])
+	if saved_paint is Array and saved_paint.size() == 3:
+		for i in 3:
+			var style := clampi(_safe_int(saved_paint[i]), 0, PAINT_NAMES.size() - 1)
+			paint[i] = style if livery_open(style) else 0
+
+
+func visit(region:int,landmark:int)->int:
+	if region<0 or region>2 or landmark<0 or landmark>2:return 0
+	var bit:=1<<landmark
+	if (int(survey[region])&bit)!=0:return 0
+	survey[region]=int(survey[region])|bit
+	credits=mini(2147483000,credits+EXPLORE_PAY)
+	persist()
+	return EXPLORE_PAY
+
+
+func low_fx() -> bool:
+	return graphics==0 or OS.get_cmdline_user_args().has("--low-fx")
+
+
+func _volume(group:String,level:int,reference:int):
+	var index:=AudioServer.get_bus_index(group)
+	if index<0:
+		index=AudioServer.bus_count
+		AudioServer.add_bus(index)
+		AudioServer.set_bus_name(index,group)
+		AudioServer.set_bus_send(index,"Master")
+	AudioServer.set_bus_mute(index, level==0)
+	AudioServer.set_bus_volume_db(index, linear_to_db(pow(maxf(1.,level)/float(reference),1.6)))
+
+
+func apply_audio() -> void:
+	_volume("Effects",fx_level,8)
+	_volume("Music",music_level if music else 0,7)
+	AudioServer.set_bus_mute(0, muted)
+
+
+func persist() -> void:
+	if not isolated:
+		save_to(SAVE)
+
+
+func save_to(path: String) -> bool:
+	if path.is_empty() or (isolated and path == SAVE):
+		return false
+	var cfg := ConfigFile.new()
+	for key in ["credits", "active", "muted", "still", "selected", "assist", "shake", "ghost", "music", "paint", "graphics", "resolution", "fps_cap", "fps_meter", "vsync", "guides", "grade", "sway", "fullscreen", "invert_y", "music_level", "fx_level", "free_variant", "survey"]:
+		cfg.set_value("pilot", key, get(key))
+	cfg.set_value("pilot", "career_version", 2)
+	for i in 3:
+		var key: String = catalog[i].id
+		cfg.set_value(key, "owned", owned[i])
+		cfg.set_value(key, "runs", runs[i])
+		cfg.set_value(key, "parts", levels[i])
+	for i in CAREER_STAGES + 1:
+		cfg.set_value("career", "record_%d" % i, career_records[i])
+	cfg.set_value("career", "recent_settlements", recent_settlements)
+
+	var temp_path := path + ".pending"
+	var backup_path := path + ".bak"
+	var target_abs := ProjectSettings.globalize_path(path)
+	var temp_abs := ProjectSettings.globalize_path(temp_path)
+	var backup_abs := ProjectSettings.globalize_path(backup_path)
+	DirAccess.make_dir_recursive_absolute(target_abs.get_base_dir())
+	if cfg.save(temp_path) != OK:
+		push_warning("Unable to stage the pilot profile for writing.")
+		return false
+	var verify := ConfigFile.new()
+	if not _read_pilot(verify,temp_path):
+		DirAccess.remove_absolute(temp_abs)
+		push_warning("The staged pilot profile did not pass its read-back check.")
+		return false
+
+	var rotated_previous := false
+	if FileAccess.file_exists(path):
+		var previous := ConfigFile.new()
+		if _read_pilot(previous,path):
+			if FileAccess.file_exists(backup_abs):
+				DirAccess.remove_absolute(backup_abs)
+			if DirAccess.rename_absolute(target_abs, backup_abs) != OK:
+				DirAccess.remove_absolute(temp_abs)
+				push_warning("Unable to preserve the previous valid pilot profile.")
+				return false
+			rotated_previous = true
+		else:
+			# Preserve the unreadable primary for manual recovery without
+			# displacing the last valid backup.
+			var broken:=target_abs+".damaged-%d-%d"%[int(Time.get_unix_time_from_system()),Time.get_ticks_usec()]
+			if FileAccess.file_exists(broken) or DirAccess.rename_absolute(target_abs,broken)!=OK:
+				DirAccess.remove_absolute(temp_abs)
+				push_warning("Unable to replace the unreadable pilot profile.")
+				return false
+
+	if DirAccess.rename_absolute(temp_abs, target_abs) != OK:
+		if rotated_previous and not FileAccess.file_exists(target_abs):
+			DirAccess.rename_absolute(backup_abs, target_abs)
+		DirAccess.remove_absolute(temp_abs)
+		push_warning("Unable to install the new pilot profile; the previous valid copy was retained.")
+		return false
+	return true
+
+
+func format_cr(n: int) -> String:
+	var digits:=str(n)
+	for place in range(digits.length()-3,0,-3):digits=digits.insert(place,",")
+	return digits
+
+
+func row(i: int, p: int) -> Dictionary:
+	return catalog[i].parts[p].levels[levels[i][p] - 1]
+
+
+func value(i: int, p: int) -> int:
+	return int(row(i, p).stats[0].current)
+
+
+func upgrade(i: int, p: int) -> bool:
+	if i < 0 or i >= levels.size() or p < 0 or p >= 8 or levels[i][p] >= 5:
+		return false
+	var cost := int(row(i, p).cr)
+	if not owned[i] or cost <= 0 or credits < cost:
+		return false
+	credits -= cost
+	levels[i][p] += 1
+	persist()
+	return true
+
+
+func available(i: int) -> bool:
+	if i < 0 or i >= catalog.size():
+		return false
+	return owned[i] or (i > 0 and owned[i - 1] and runs[i - 1] >= catalog[i].need and credits >= catalog[i].price)
+
+
+func select(i: int) -> bool:
+	if not available(i):
+		return false
+	if not owned[i]:
+		credits -= int(catalog[i].price)
+		owned[i] = true
+	active = i
+	persist()
+	return true
+
+
+func completed() -> int:
+	# Legacy canyon reward path retained for the original Flight scene.
+	var score = row(active, [2, 0, 7][active]).stats[0]
+	result = 3700 + 1500 * active + roundi(900.0 * score.current / score.max)
+	for level in levels[active]:
+		result += 55 * (level - 1)
+	runs[active] += 1
+	credits += result
+	persist()
+	return result
+
+
+func unlocked(id: int) -> bool:
+	if id == -1 or id == 0:
+		return true
+	if id >= 1 and id < CAREER_STAGES:
+		return (int(career_records[id - 1].mask) & MEDAL_FINISH) != 0
+	if id == RELAY_ID:
+		for i in CAREER_STAGES:
+			if (int(career_records[i].mask) & MEDAL_FINISH) != 0:
+				return true
+	return false
+
+
+func choose_stage(id: int) -> bool:
+	if id != -1 and not unlocked(id):
+		return false
+	selected = id
+	stage_id = id
+	persist()
+	return true
+
+
+func record_for(id: int) -> Dictionary:
+	if id < 0 or id > RELAY_ID:
+		return _empty_record()
+	return career_records[id].duplicate(true)
+
+
+func stars() -> int:
+	var total := 0
+	for i in CAREER_STAGES:
+		total += _bit_count(int(career_records[i].mask) & 7)
+	return total
+
+
+func livery_open(index: int) -> bool:
+	return index >= 0 and index < PAINT_NEED.size() and stars() >= PAINT_NEED[index]
+
+
+func equip_paint(index: int) -> bool:
+	if active < 0 or active >= owned.size() or not owned[active] or not livery_open(index):
+		return false
+	if paint[active] != index:
+		paint[active] = index
+		persist()
+	return true
+
+
+func _new_paint_unlock(stars_before: int, stars_after: int) -> int:
+	var newest := -1
+	for i in PAINT_NEED.size():
+		if PAINT_NEED[i] > stars_before and PAINT_NEED[i] <= stars_after:
+			newest = i
+	return newest
+
+
+func _bit_count(value: int) -> int:
+	var bits := value & 7
+	return (bits & 1) + ((bits >> 1) & 1) + ((bits >> 2) & 1)
+
+
+func _safe_int(value: Variant, fallback: int = 0) -> int:
+	match typeof(value):
+		TYPE_INT:
+			return clampi(value, -2147483000, 2147483000)
+		TYPE_BOOL:
+			return 1 if value else 0
+		TYPE_FLOAT:
+			var number: float = value
+			if is_nan(number) or is_inf(number):
+				return fallback
+			return clampi(int(clampf(number, -2147483000.0, 2147483000.0)), -2147483000, 2147483000)
+		TYPE_STRING, TYPE_STRING_NAME:
+			var text_value := str(value).strip_edges()
+			if text_value.is_valid_int():
+				return clampi(text_value.to_int(), -2147483000, 2147483000)
+			if text_value.is_valid_float():
+				return _safe_int(text_value.to_float(), fallback)
+	return fallback
+
+
+func _safe_bool(value: Variant, fallback: bool) -> bool:
+	match typeof(value):
+		TYPE_BOOL:
+			return value
+		TYPE_INT:
+			return value != 0
+		TYPE_FLOAT:
+			var number: float = value
+			return absf(number) >= 0.5 if not is_nan(number) and not is_inf(number) else fallback
+		TYPE_STRING, TYPE_STRING_NAME:
+			var text_value := str(value).strip_edges().to_lower()
+			if text_value in ["true", "1", "yes", "on"]:
+				return true
+			if text_value in ["false", "0", "no", "off"]:
+				return false
+	return fallback
+
+
+func _clean_float(value: Variant, fallback: float = 0.0) -> float:
+	var number: float
+	match typeof(value):
+		TYPE_INT, TYPE_FLOAT:
+			number = float(value)
+		TYPE_STRING, TYPE_STRING_NAME:
+			var text_value := str(value).strip_edges()
+			if not text_value.is_valid_float():
+				return fallback
+			number = text_value.to_float()
+		_:
+			return fallback
+	if is_nan(number) or is_inf(number):
+		return fallback
+	return clampf(number, -1000000000.0, 1000000000.0)
+
+
+func _settlement_token(id: int, stats: Dictionary) -> String:
+	var run_id := str(stats.get("run_id", "")).strip_edges()
+	if not run_id.is_empty():
+		return "id:%d:%s" % [id, run_id]
+	# The flight runner should provide run_id. This deterministic fallback also protects
+	# against accidental duplicate calls from older callers and review harnesses.
+	var signature := [id, active, _safe_bool(stats.get("won", false), false), _safe_int(stats.get("score", 0)), _safe_int(stats.get("chain", 0)), _safe_int(stats.get("collected", 0)), roundi(_clean_float(stats.get("skim", 0.0))), roundi(_clean_float(stats.get("seconds", 0.0)) * 10.0), roundi(_clean_float(stats.get("distance", 0.0))), _safe_int(stats.get("legs", 0)), str(stats.get("reason", ""))]
+	return "sig:%d" % hash(signature)
+
+
+func _settlement_result(stats: Dictionary, mask: int, earned: int, best: bool, reward: int, unlocked_id: int, previous: float, paint_unlock: int = -1) -> Dictionary:
+	var output := stats.duplicate(true)
+	output["reward"] = reward
+	output["mask"] = mask
+	output["earned"] = earned
+	output["best"] = best
+	output["unlocked_id"] = unlocked_id
+	output["previous"] = previous
+	output["paint_unlock"] = paint_unlock
+	return output
+
+
+func partial_credits(id:int, distance:float, length:float, points:int) -> int:
+	if distance<maxf(500.,length*.12):return 0
+	return roundi(float(850+id*80)*clampf(distance/maxf(length,1.),0.,.8))+mini(300,points/80)
+
+func settle(stage: Dictionary, stats: Dictionary) -> Dictionary:
+	var id := _safe_int(stage.get("id", -1), -1)
+	if id < 0 or id > RELAY_ID or not unlocked(id):
+		return _settlement_result(stats, 0, 0, false, 0, -1, 0.0)
+
+	var relay := id == RELAY_ID or _safe_bool(stage.get("relay", false), false)
+	var won := _safe_bool(stats.get("won", false), false)
+	var clean := not _safe_bool(stats.get("recovered",false),false)
+	var score := clampi(_safe_int(stats.get("score", 0)), 0, 2147483000)
+	var chain := clampi(_safe_int(stats.get("chain", 0)), 0, 1000000)
+	var collected := clampi(_safe_int(stats.get("collected", 0)), 0, 1000000)
+	var skim := maxf(_clean_float(stats.get("skim", 0.0)), 0.0)
+	var seconds := maxf(_clean_float(stats.get("seconds", 0.0)), 0.0)
+	var distance := maxf(_clean_float(stats.get("distance", 0.0)), 0.0)
+	var legs := clampi(_safe_int(stats.get("legs", 0)), 0, 100)
+	var stage_length := maxf(_clean_float(stage.get("length", 4000.0)), 1.0)
+	var completed_legs := legs if relay else (1 if won else 0)
+	if relay and won and completed_legs == 0:
+		completed_legs = 1
+	var previous_record := record_for(id)
+	var previous := float(previous_record.distance) if relay else float(previous_record.time)
+	var next_was_unlocked := id + 1 < CAREER_STAGES and unlocked(id + 1)
+	var relay_was_unlocked := unlocked(RELAY_ID)
+	var run_mask := 0
+	if won and not relay:
+		run_mask |= MEDAL_FINISH
+		var quota := maxi(1, _safe_int(stage.get("quota", 1), 1))
+		if collected >= quota:
+			run_mask |= MEDAL_COLLECT
+		var par := maxf(_clean_float(stage.get("par", 0.0)), 0.0)
+		if clean and par > 0.0 and seconds > 0.0 and seconds <= par:
+			run_mask |= MEDAL_TIME
+
+	var minimum_progress := maxf(500.0, stage_length * 0.12)
+	var meaningful := won or completed_legs > 0 or distance >= minimum_progress
+	if not meaningful:
+		result = 0
+		return _settlement_result(stats, run_mask, 0, false, 0, -1, previous)
+
+	var token := _settlement_token(id, stats)
+	if recent_settlements.has(token):
+		return _settlement_result(stats, run_mask, 0, false, 0, -1, previous)
+
+	var record: Dictionary = career_records[id]
+	var old_mask := int(record.mask) & 7
+	var earned := run_mask & ~old_mask
+	var stars_before := stars()
+	var best := false
+	if relay:
+		best = distance > float(record.distance)
+	else:
+		if clean and won and seconds > 0.0 and (float(record.time) <= 0.0 or seconds < float(record.time)):
+			best = true
+			record.time = seconds
+			record.mask = old_mask | run_mask
+	if won and not relay:
+		record.mask = old_mask | run_mask
+	if relay:
+		record.distance = maxf(float(record.distance), distance)
+	else:
+		record.distance = maxf(float(record.distance), stage_length if won else distance)
+	record.score = maxi(int(record.score), score)
+	record.runs = mini(2147483000, int(record.runs) + 1)
+	career_records[id] = record
+	var paint_unlock := _new_paint_unlock(stars_before, stars())
+
+	var reward := 0
+	if relay:
+		if completed_legs > 0:
+			reward = 1050 + completed_legs * 850 + mini(4200, roundi(distance * 0.08)) + mini(650, score / 40)
+		else:
+			reward = roundi(1550.0 * clampf(distance / maxf(stage_length, 1.0), 0.0, 0.75))
+			reward = mini(reward, 8000)
+	else:
+		var base := 1850 + id * 140
+		if won:
+			reward = base + 250 + mini(450, collected * 35) + mini(1000, score / 20) + _bit_count(earned) * 350
+		else:
+			reward = partial_credits(id, distance, stage_length, score)
+	if won:
+		var extra:int=clampi(_safe_int(stats.get("dives",0)),0,6 if relay else 3)*180
+		stats["dive_reward"]=mini(extra,9000-reward)
+		reward+=extra
+	reward = clampi(reward, 0, 9000)
+	credits = mini(2147483000, credits + reward)
+	if active >= 0 and active < runs.size():
+		runs[active] = mini(2147483000, runs[active] + completed_legs)
+
+	var unlocked_id := -1
+	if won and not relay:
+		if id + 1 < CAREER_STAGES and not next_was_unlocked:
+			unlocked_id = id + 1
+			selected = unlocked_id
+		elif id == CAREER_STAGES - 1 and not relay_was_unlocked:
+			unlocked_id = RELAY_ID
+	recent_settlements.append(token)
+	if recent_settlements.size() > 128:
+		recent_settlements = recent_settlements.slice(recent_settlements.size() - 128, recent_settlements.size())
+	result = reward if won else 0
+	persist()
+	return _settlement_result(stats, run_mask, earned, best, reward, unlocked_id, previous, paint_unlock)
+
+
+func configure(pilot) -> void:
+	var i := clampi(active, 0, 2)
+	var engine = pilot.engine
+	# Preserve the calibrated dry cruise for auto guidance. Reheat uses the equipped engine.
+	engine.data = engine.data.duplicate(true)
+	engine.data.wet_kN = value(i, 0) * 0.5
+	engine.spool_gain = 1.0 + 0.03 * (levels[i][0] - 1)
+	engine.data.tsfc_wet *= 1.0 - 0.02 * (levels[i][0] - 1)
+	engine.data.tsfc_dry *= 1.0 - 0.02 * (levels[i][0] - 1)
+	engine.fuel_kg = 0.5 * value(i, 6)
+	pilot.frame_id = i
+	pilot.roll_gain = 1.0 + 0.025 * (levels[i][2] - 1)
+	pilot.load_limit = 6.92 + 0.08 * (levels[i][3] - 1)
+	pilot.drag_factor = 1.0 - 0.02 * (levels[i][7] - 1)
+	pilot.stability = 1.0 + 0.04 * (levels[i][1] - 1)
+	pilot.warning_range = 35.0 * (levels[i][4] - 1) + 18.0 * (levels[i][5] - 1)

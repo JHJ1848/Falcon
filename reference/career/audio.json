@@ -1,0 +1,118 @@
+[
+  {
+    "layer": "whine",
+    "source": "https://freesound.org/people/ikbenraar/sounds/322178/",
+    "title": "Freesound - F16 fighter jet start up.aif by ikbenraar",
+    "license": "CC0",
+    "source_offset": 16,
+    "band_hz": [
+      690,
+      7300
+    ],
+    "seconds": 10.0,
+    "level_db": -16.11
+  },
+  {
+    "layer": "rotor",
+    "source": "https://freesound.org/people/qubodup/sounds/187734/",
+    "title": "Freesound - Idle F-22 Jet Plane.flac by qubodup",
+    "license": "CC0",
+    "source_offset": 3.5,
+    "band_hz": [
+      76,
+      3300
+    ],
+    "seconds": 12.0,
+    "level_db": -14.4
+  },
+  {
+    "layer": "roar",
+    "source": "https://freesound.org/people/cognito%20perceptu/sounds/723183/",
+    "title": "Freesound - flyover by cognito perceptu",
+    "license": "CC0",
+    "source_offset": 8,
+    "band_hz": [
+      32,
+      670
+    ],
+    "seconds": 6.0,
+    "level_db": -14.24
+  },
+  {
+    "layer": "jet",
+    "source": "https://freesound.org/people/Rudmer_Rotteveel/sounds/343746/",
+    "title": "Freesound - 2 Royal Dutch Airforce F-16 Fighting Falcons flyby by Rudmer_Rotteveel",
+    "license": "CC0",
+    "source_offset": 26,
+    "band_hz": [
+      140,
+      9450
+    ],
+    "seconds": 7.0,
+    "level_db": -17.03
+  },
+  {
+    "layer": "Tidewatch",
+    "source": "ChatGPT Sound",
+    "title": "Tidewatch",
+    "role": "menu and alpine score",
+    "game_asset": "sounds/Tidewatch.ogg",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "Slipstream",
+    "source": "ChatGPT Sound",
+    "title": "Slipstream",
+    "role": "coastal and canyon score",
+    "game_asset": "sounds/Slipstream.ogg",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "Console",
+    "source": "ChatGPT Sound",
+    "title": "Console",
+    "role": "controls and count-in",
+    "game_asset": "sounds/Console.ogg",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "Beacon",
+    "source": "ChatGPT Sound",
+    "title": "Beacon",
+    "role": "collection chime",
+    "game_asset": "sounds/Beacon.ogg",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "Lightoff",
+    "source": "ChatGPT Sound",
+    "title": "Burner",
+    "role": "afterburner ignition",
+    "game_asset": "sounds/Lightoff.ogg",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "Plume",
+    "source": "ChatGPT Sound",
+    "title": "Burner",
+    "role": "afterburner loop",
+    "game_asset": "sounds/Plume.ogg",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "Slip",
+    "source": "ChatGPT Sound",
+    "title": "Groundrush",
+    "role": "low pass and ground rush",
+    "game_asset": "sounds/Slip.ogg",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "Underpass",
+    "source": "ChatGPT Sound",
+    "title": "Underspan",
+    "role": "bridge response",
+    "game_asset": "sounds/Underpass.ogg",
+    "sample_rate": 48000
+  }
+]

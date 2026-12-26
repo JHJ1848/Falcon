@@ -1,0 +1,257 @@
+extends "res://career/instrument_style.gd"
+
+const GLASS = preload("res://menu/glass.gdshader")
+const PANEL_WIDTH = 754
+const INSET = 36
+const INNER = PANEL_WIDTH - 2 * INSET
+const LABELS = {
+	"resume": "继续飞行", "retry": "重新起飞", "next": "下一航线",
+	"relay": "无限接力", "routes": "选择航线", "home": "主菜单",
+	"explore": "更换空域", "bay": "机库改装", "finish": "返航结算", "recover": "复飞此段"
+}
+var buttons := {}
+var pane:ColorRect
+
+func _ready():
+	process_mode = PROCESS_MODE_ALWAYS
+	hide()
+	resized.connect(_layout)
+
+func _draw():
+	draw_rect(Rect2(Vector2.ZERO, size), Color(.011, .022, .041, .46))
+
+func _layout():
+	if not pane: return
+	pane.scale = Vector2.ONE * minf(size.x / 1280., size.y / 720.)
+	pane.position = ((size - pane.size * pane.scale) * .5).round()
+
+func close_panel():
+	hide()
+	buttons.clear()
+	if pane:
+		pane.hide()
+		pane.queue_free()
+		pane = null
+
+func _open(height:int, symbol:String, heading:String, detail:String, accent:Color = SKY):
+	close_panel()
+	pane = ColorRect.new()
+	pane.size = Vector2(PANEL_WIDTH, height)
+	pane.mouse_filter = MOUSE_FILTER_IGNORE
+	var mat := ShaderMaterial.new()
+	mat.shader = GLASS
+	mat.set_shader_parameter("span", pane.size)
+	mat.set_shader_parameter("radius", 25.)
+	mat.set_shader_parameter("tint", Color(.019, .043, .068, .85))
+	mat.set_shader_parameter("shine", .18)
+	pane.material = mat
+	add_child(pane)
+	_layout()
+	show()
+	_icon(pane, symbol, 36, 27, 26, accent)
+	_label(pane, 74, 25, 440, 30, route_name(game.stage), 17, accent, bold)
+	_label(pane, 460, 25, 258, 30, str(game.stage.area) if not game.stage.relay else "无限接力", 16, MUTED, regular, HORIZONTAL_ALIGNMENT_RIGHT)
+	_label(pane, 34, 62, 452, 59, heading, 37, INK, bold)
+	_label(pane, 36, 124, INNER, 30, detail, 17, MUTED)
+	pane.modulate.a = .33
+	create_tween().bind_node(pane).tween_property(pane, "modulate:a", 1., .17).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+func _place(parent:Control, widget:Control, x:float, y:float, w:float, h:float):
+	widget.position = Vector2(x, y)
+	widget.size = Vector2(w, h)
+	widget.mouse_filter = MOUSE_FILTER_IGNORE
+	parent.add_child(widget)
+
+func _label(parent:Control, x:float, y:float, w:float, h:float, value:String, pt:int, col:Color = INK, font:Font = null, align:int = HORIZONTAL_ALIGNMENT_LEFT):
+	var label := Label.new()
+	label.text = value
+	label.clip_text = true
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.horizontal_alignment = align
+	label.add_theme_font_size_override("font_size", pt)
+	label.add_theme_font_override("font", regular if not font else font)
+	label.add_theme_color_override("font_color", col)
+	_place(parent, label, x, y, w, h)
+
+func _icon(parent:Control, id:String, x:float, y:float, side:float, color:Color):
+	var icon := TextureRect.new()
+	icon.texture = load("res://menu/icons/%s.svg" % id)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.modulate = color
+	_place(parent, icon, x, y, side, side)
+
+func _rule(y:int):
+	var rule := ColorRect.new()
+	rule.color = EDGE
+	_place(pane, rule, INSET, y, INNER, 1)
+
+func _button(id:String, caption:String, x:float, y:float, w:float, h:float, primary:bool = false) -> Button:
+	var b := Button.new()
+	b.name = id
+	b.text = caption
+	b.accessibility_name = caption
+	b.add_theme_font_override("font", bold)
+	b.add_theme_font_size_override("font_size", 17)
+	var bg := Color("d9eff8") if primary else Color(.16, .26, .33, .50)
+	var text_color := NIGHT if primary else INK
+	for key in ["font_color", "font_focus_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
+		b.add_theme_color_override(key, text_color)
+	b.add_theme_stylebox_override("normal", surface(bg, EDGE, 14))
+	b.add_theme_stylebox_override("hover", surface(bg.lightened(.13), SKY, 14))
+	b.add_theme_stylebox_override("pressed", surface(bg.darkened(.12), SKY, 14))
+	var ring := surface(Color.TRANSPARENT, SKY, 18, 2)
+	ring.set_expand_margin_all(4.)
+	b.add_theme_stylebox_override("focus", ring)
+	_place(pane, b, x, y, w, h)
+	b.focus_mode = FOCUS_ALL
+	b.mouse_filter = MOUSE_FILTER_STOP
+	b.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+	b.pressed.connect(_activate.bind(id))
+	buttons[id] = b
+	return b
+
+func _activate(id:String):
+	if visible and buttons.has(id): game.action(id)
+
+func _actions(ids:Array):
+	var width := floorf((INNER - 12. * (ids.size() - 1)) / ids.size())
+	for i in ids.size():
+		var id:String = ids[i]
+		_button(id, LABELS[id], INSET + i * (width + 12.), pane.size.y - 87, width, 53, i == 0)
+	_focus_ring(ids)
+
+func _focus_ring(ids:Array):
+	for i in ids.size():
+		var b:Button = buttons[ids[i]]
+		var prev := b.get_path_to(buttons[ids[i - 1]])
+		var following := b.get_path_to(buttons[ids[(i + 1) % ids.size()]])
+		b.focus_neighbor_left = prev
+		b.focus_neighbor_right = following
+		b.focus_neighbor_top = prev
+		b.focus_neighbor_bottom = following
+		b.focus_next = following
+		b.focus_previous = prev
+	buttons[ids[0]].grab_focus()
+
+func _metric(x:int, y:int, title:String, value:String, width:int = 161, color:Color = INK):
+	_label(pane, x, y, width, 26, title, 15, MUTED)
+	_label(pane, x, y + 26, width, 37, value, 26, color, gauge)
+
+func show_pause():
+	var stage:Dictionary = game.stage
+	var pad:bool = game.controller.device >= 0
+	var tip := "穿过全部航门    ·    收集 %d 枚信标    ·    %.1f 秒内抵达" % [stage.quota, stage.par]
+	if stage.relay: tip = "依次穿过航门，抵达终点后选择下一段补给。"
+	_open(478, "pause", "飞行暂停", tip)
+	_label(pane, 509, 66, 209, 50, stopwatch(game.pilot.clock, true), 29, SKY, gauge, HORIZONTAL_ALIGNMENT_RIGHT)
+	_rule(173)
+	var controls := [
+		["W / S", "下降 / 抬升" if Profile.invert_y else "抬升 / 下降"], ["A / D", "向左 / 向右"],
+		["Shift", "按住加力"], ["X / Z / Q", "增油 / 减油 / 自动"],
+		["C / Tab", "切换视角 / 座舱"], ["H / M", "仪表 / 静音"],
+		["R", "重新起飞"], ["空格", "按住收翼"] if game.airframe == 0 else ["P", "自动演示"]
+	]
+	if pad:
+		controls[0] = ["左摇杆", "调整方向"]
+		controls[1] = ["Start", "继续飞行"]
+		controls[2][0] = "RT"
+		controls[3] = ["Y", "重新起飞"]
+		controls[4] = ["X", "切换视角"]
+		controls[6] = ["Back", "振动开关"]
+		if game.airframe == 0: controls[7][0] = "A"
+	for i in controls.size():
+		var x := 36 + (i % 2) * 352
+		var y := 188 + floori(i / 2.) * 35
+		_label(pane, x, y, 104, 30, controls[i][0], 16, SKY, bold)
+		_label(pane, x + 112, y, 218, 30, controls[i][1], 16)
+	var extra := "左键拖动转向    ·    右键加力    ·    P   航线演示    ·    F2   摄影"
+	if pad:extra = "Y   重新起飞    ·    B   返回    ·    左摇杆   调整方向"
+	_label(pane,36,331,INNER,34,extra,15,MUTED)
+	_actions(["resume", "finish", "retry", "routes", "home"] if stage.relay else ["resume", "retry", "routes", "home"])
+
+func show_supply(next_stage:Dictionary):
+	_open(437, "wings", "航段完成", "下一段  ·  %s     选择一项补给，仅在下一段生效" % next_stage.area)
+	_label(pane, 460, 66, 258, 50, "%.2f km" % (game.relay_distance * .001), 30, SKY, gauge, HORIZONTAL_ALIGNMENT_RIGHT)
+	var cards := [
+		["magnet", "target", "信标吸附", "收集半径 +2.5 m"],
+		["cell", "engine", "加力补给", "初始储量 45% → 100%"],
+		["risk", "medal", "积分加成", "航段得分 ×1.5"]
+	]
+	for i in cards.size():
+		var item:Array = cards[i]
+		var b := _button(item[0], "", 36 + 232 * i, 180, 218, 145)
+		b.accessibility_name = item[2] + " " + item[3]
+		_icon(b, item[1], 91, 18, 36, AMBER if i == 1 else SKY)
+		_label(b, 0, 61, 218, 34, item[2], 21, INK, bold, HORIZONTAL_ALIGNMENT_CENTER)
+		_label(b, 0, 100, 218, 28, item[3], 15, MUTED, regular, HORIZONTAL_ALIGNMENT_CENTER)
+	var finish := _button("finish", "安全返航并结算", 36, 351, INNER, 52)
+	_focus_ring(["magnet", "cell", "risk", "finish"])
+	for card in cards:
+		var choice:Button = buttons[card[0]]
+		choice.focus_neighbor_bottom = choice.get_path_to(finish)
+		choice.focus_neighbor_top = choice.get_path_to(finish)
+
+func _medal(index:int, title:String, goal:String, active:bool, fresh:bool):
+	var x := 36 + index * 231
+	var box := Panel.new()
+	var fill := Color(.21, .44, .52, .40) if active else Color(.025, .06, .09, .40)
+	box.add_theme_stylebox_override("panel", surface(fill, SKY if active else EDGE, 13))
+	_place(pane, box, x, 280, 220, 82)
+	_icon(box, "medal", 12, 23, 36, AMBER if active else Color(.73, .81, .86, .53))
+	_label(box, 56, 11, 113, 29, title, 17, INK if active else MUTED, bold)
+	_label(box, 56, 41, 161, 27, goal, 14, MUTED)
+	if fresh:
+		_label(box, 164, 12, 48, 26, "新获", 14, AMBER, bold)
+	elif active:
+		_icon(box, "check", 180, 15, 20, SKY)
+
+func show_result(data:Dictionary):
+	var stage:Dictionary = game.stage
+	var won:bool = data.won
+	var relay:bool = stage.relay
+	var reason := str(data.get("reason", ""))
+	var heading := "航线完成" if won else "航线未完成"
+	var note := reason if reason != "" else "调整航向后重新起飞"
+	if relay:
+		heading = "接力结束"
+		note = "完成 %d 段    ·    %s" % [data.legs, reason if reason != "" else "安全返航"]
+	elif won:
+		note = "穿过全部航门，已抵达终点"
+		if data.get("unlocked_id", -1) >= 0:
+			note = "已解锁第 %02d 条航线" % (data.unlocked_id + 1)
+		elif stage.id == 8: note = "已抵达生涯最后一条航线的终点"
+	if data.get("best", false): note += "    ·    " + ("最远里程" if relay else "最佳用时") + "更新"
+	if data.get("paint_unlock",-1)>0:
+		note += "    ·    解锁「%s」涂装"%Profile.PAINT_NAMES[data.paint_unlock]
+	var pending:bool=data.get("pending",false)
+	if pending:
+		note=reason+"    ·    可从第 %d 门后复飞一次，保留通关和收集奖励"%game.run.checkpoint.passed
+		heading="航段失误"
+	elif data.get("recovered",false):
+		heading="复飞完成" if won else "复飞结束"
+	_open(479, "wings" if won or relay else "route", heading, note, SKY if won or relay else WARN)
+	_label(pane, 437, 62, 281, 53, ("离场 +%d CR" if pending else "+ %d CR") % data.get("reward", 0), 25 if pending else 30, AMBER, gauge, HORIZONTAL_ALIGNMENT_RIGHT)
+	if data.get("dive_reward",0)>0:
+		_label(pane,454,102,264,22,"含低空双标奖励   + %d CR"%data.dive_reward,14,AMBER,regular,HORIZONTAL_ALIGNMENT_RIGHT)
+	_rule(173)
+	_metric(36, 191, "飞行得分", str(data.score), 169, SKY)
+	_metric(214, 191, "累计里程" if relay else "飞行用时", "%.2f km" % (data.distance * .001) if relay else stopwatch(data.seconds, true))
+	_metric(393, 191, "收集信标", str(data.collected))
+	_metric(566, 191, "最高连击", "× %d" % data.chain)
+	if relay:
+		_rule(269)
+		_metric(36, 287, "飞行用时", stopwatch(data.seconds, true))
+		_metric(214, 287, "精准过门", str(data.perfect))
+		_metric(393, 287, "低空掠行", "%.0f m" % data.skim)
+		_metric(566, 287, "完成航段", str(data.legs))
+	else:
+		var mask:int = data.get("mask", 0)
+		var earned:int = data.get("earned", 0)
+		_medal(0, "抵达终点", "穿过 %d 道航门" % stage.gate_count, mask & 1 != 0, earned & 1 != 0)
+		_medal(1, "信标收集", "收集 %d 枚信标" % stage.quota, mask & 2 != 0, earned & 2 != 0)
+		_medal(2, "限时冲刺", "复飞不计时限" if data.get("recovered",false) else "%.1f 秒内抵达" % stage.par, mask & 4 != 0, earned & 4 != 0)
+	var actions := ["retry", "bay", "routes", "home"]
+	if pending:actions.push_front("recover")
+	if won and not relay: actions.push_front("next" if stage.id < 8 else "relay")
+	_actions(actions)

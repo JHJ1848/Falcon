@@ -1,0 +1,3341 @@
+[
+ {
+  "id": "NF-01",
+  "name": "夜隼",
+  "call": "NIGHTFALCON",
+  "type": "多用途战机",
+  "power": "AX-72A",
+  "sweep": "可变后掠翼",
+  "tail": "双垂尾",
+  "price": 0,
+  "need": 0,
+  "base": [
+   212,
+   64,
+   68,
+   74,
+   65,
+   78,
+   960,
+   54
+  ],
+  "grade": "I",
+  "hint": "均衡操控，适合峡谷转弯",
+  "parts": [
+   {
+    "name": "引擎",
+    "titles": "PROPULSION",
+    "levels": [
+     {
+      "cr": 1450,
+      "stats": [
+       {
+        "name": "双发加力推力",
+        "unit": "kN",
+        "current": 212,
+        "next": 219,
+        "max": 300
+       },
+       {
+        "name": "低压转子响应",
+        "unit": "%",
+        "current": 74,
+        "next": 77,
+        "max": 100
+       },
+       {
+        "name": "燃油效率",
+        "unit": "%",
+        "current": 51,
+        "next": 53,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 2450,
+      "stats": [
+       {
+        "name": "双发加力推力",
+        "unit": "kN",
+        "current": 219,
+        "next": 226,
+        "max": 300
+       },
+       {
+        "name": "低压转子响应",
+        "unit": "%",
+        "current": 77,
+        "next": 80,
+        "max": 100
+       },
+       {
+        "name": "燃油效率",
+        "unit": "%",
+        "current": 53,
+        "next": 55,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 3850,
+      "stats": [
+       {
+        "name": "双发加力推力",
+        "unit": "kN",
+        "current": 226,
+        "next": 233,
+        "max": 300
+       },
+       {
+        "name": "低压转子响应",
+        "unit": "%",
+        "current": 80,
+        "next": 83,
+        "max": 100
+       },
+       {
+        "name": "燃油效率",
+        "unit": "%",
+        "current": 55,
+        "next": 57,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 5900,
+      "stats": [
+       {
+        "name": "双发加力推力",
+        "unit": "kN",
+        "current": 233,
+        "next": 240,
+        "max": 300
+       },
+       {
+        "name": "低压转子响应",
+        "unit": "%",
+        "current": 83,
+        "next": 86,
+        "max": 100
+       },
+       {
+        "name": "燃油效率",
+        "unit": "%",
+        "current": 57,
+        "next": 59,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 0,
+      "stats": [
+       {
+        "name": "双发加力推力",
+        "unit": "kN",
+        "current": 240,
+        "next": 240,
+        "max": 300
+       },
+       {
+        "name": "低压转子响应",
+        "unit": "%",
+        "current": 86,
+        "next": 86,
+        "max": 100
+       },
+       {
+        "name": "燃油效率",
+        "unit": "%",
+        "current": 59,
+        "next": 59,
+        "max": 100
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "name": "尾翼",
+    "titles": "EMPENNAGE",
+    "levels": [
+     {
+      "cr": 950,
+      "stats": [
+       {
+        "name": "航向稳定",
+        "unit": "",
+        "current": 64,
+        "next": 69,
+        "max": 100
+       },
+       {
+        "name": "偏航响应",
+        "unit": "%",
+        "current": 56,
+        "next": 60,
+        "max": 100
+       },
+       {
+        "name": "配平效率",
+        "unit": "%",
+        "current": 64,
+        "next": 66,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 1650,
+      "stats": [
+       {
+        "name": "航向稳定",
+        "unit": "",
+        "current": 69,
+        "next": 74,
+        "max": 100
+       },
+       {
+        "name": "偏航响应",
+        "unit": "%",
+        "current": 60,
+        "next": 64,
+        "max": 100
+       },
+       {
+        "name": "配平效率",
+        "unit": "%",
+        "current": 66,
+        "next": 68,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 2550,
+      "stats": [
+       {
+        "name": "航向稳定",
+        "unit": "",
+        "current": 74,
+        "next": 79,
+        "max": 100
+       },
+       {
+        "name": "偏航响应",
+        "unit": "%",
+        "current": 64,
+        "next": 68,
+        "max": 100
+       },
+       {
+        "name": "配平效率",
+        "unit": "%",
+        "current": 68,
+        "next": 70,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 3900,
+      "stats": [
+       {
+        "name": "航向稳定",
+        "unit": "",
+        "current": 79,
+        "next": 84,
+        "max": 100
+       },
+       {
+        "name": "偏航响应",
+        "unit": "%",
+        "current": 68,
+        "next": 72,
+        "max": 100
+       },
+       {
+        "name": "配平效率",
+        "unit": "%",
+        "current": 70,
+        "next": 72,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 0,
+      "stats": [
+       {
+        "name": "航向稳定",
+        "unit": "",
+        "current": 84,
+        "next": 84,
+        "max": 100
+       },
+       {
+        "name": "偏航响应",
+        "unit": "%",
+        "current": 72,
+        "next": 72,
+        "max": 100
+       },
+       {
+        "name": "配平效率",
+        "unit": "%",
+        "current": 72,
+        "next": 72,
+        "max": 100
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "name": "主翼",
+    "titles": "MAIN WING",
+    "levels": [
+     {
+      "cr": 1200,
+      "stats": [
+       {
+        "name": "转弯能力",
+        "unit": "",
+        "current": 68,
+        "next": 73,
+        "max": 100
+       },
+       {
+        "name": "滚转响应",
+        "unit": "%",
+        "current": 63,
+        "next": 67,
+        "max": 100
+       },
+       {
+        "name": "升阻效率",
+        "unit": "%",
+        "current": 45,
+        "next": 47,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 2050,
+      "stats": [
+       {
+        "name": "转弯能力",
+        "unit": "",
+        "current": 73,
+        "next": 78,
+        "max": 100
+       },
+       {
+        "name": "滚转响应",
+        "unit": "%",
+        "current": 67,
+        "next": 71,
+        "max": 100
+       },
+       {
+        "name": "升阻效率",
+        "unit": "%",
+        "current": 47,
+        "next": 49,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 3200,
+      "stats": [
+       {
+        "name": "转弯能力",
+        "unit": "",
+        "current": 78,
+        "next": 83,
+        "max": 100
+       },
+       {
+        "name": "滚转响应",
+        "unit": "%",
+        "current": 71,
+        "next": 75,
+        "max": 100
+       },
+       {
+        "name": "升阻效率",
+        "unit": "%",
+        "current": 49,
+        "next": 51,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 4900,
+      "stats": [
+       {
+        "name": "转弯能力",
+        "unit": "",
+        "current": 83,
+        "next": 88,
+        "max": 100
+       },
+       {
+        "name": "滚转响应",
+        "unit": "%",
+        "current": 75,
+        "next": 79,
+        "max": 100
+       },
+       {
+        "name": "升阻效率",
+        "unit": "%",
+        "current": 51,
+        "next": 53,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 0,
+      "stats": [
+       {
+        "name": "转弯能力",
+        "unit": "",
+        "current": 88,
+        "next": 88,
+        "max": 100
+       },
+       {
+        "name": "滚转响应",
+        "unit": "%",
+        "current": 79,
+        "next": 79,
+        "max": 100
+       },
+       {
+        "name": "升阻效率",
+        "unit": "%",
+        "current": 53,
+        "next": 53,
+        "max": 100
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "name": "机身",
+    "titles": "AIRFRAME",
+    "levels": [
+     {
+      "cr": 1000,
+      "stats": [
+       {
+        "name": "结构强度",
+        "unit": "",
+        "current": 74,
+        "next": 78,
+        "max": 100
+       },
+       {
+        "name": "抗载能力",
+        "unit": "%",
+        "current": 70,
+        "next": 74,
+        "max": 100
+       },
+       {
+        "name": "重量优化",
+        "unit": "%",
+        "current": 58,
+        "next": 60,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 1750,
+      "stats": [
+       {
+        "name": "结构强度",
+        "unit": "",
+        "current": 78,
+        "next": 82,
+        "max": 100
+       },
+       {
+        "name": "抗载能力",
+        "unit": "%",
+        "current": 74,
+        "next": 78,
+        "max": 100
+       },
+       {
+        "name": "重量优化",
+        "unit": "%",
+        "current": 60,
+        "next": 62,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 2700,
+      "stats": [
+       {
+        "name": "结构强度",
+        "unit": "",
+        "current": 82,
+        "next": 86,
+        "max": 100
+       },
+       {
+        "name": "抗载能力",
+        "unit": "%",
+        "current": 78,
+        "next": 82,
+        "max": 100
+       },
+       {
+        "name": "重量优化",
+        "unit": "%",
+        "current": 62,
+        "next": 64,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 4150,
+      "stats": [
+       {
+        "name": "结构强度",
+        "unit": "",
+        "current": 86,
+        "next": 90,
+        "max": 100
+       },
+       {
+        "name": "抗载能力",
+        "unit": "%",
+        "current": 82,
+        "next": 86,
+        "max": 100
+       },
+       {
+        "name": "重量优化",
+        "unit": "%",
+        "current": 64,
+        "next": 66,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 0,
+      "stats": [
+       {
+        "name": "结构强度",
+        "unit": "",
+        "current": 90,
+        "next": 90,
+        "max": 100
+       },
+       {
+        "name": "抗载能力",
+        "unit": "%",
+        "current": 86,
+        "next": 86,
+        "max": 100
+       },
+       {
+        "name": "重量优化",
+        "unit": "%",
+        "current": 66,
+        "next": 66,
+        "max": 100
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "name": "驾驶舱",
+    "titles": "COCKPIT",
+    "levels": [
+     {
+      "cr": 900,
+      "stats": [
+       {
+        "name": "态势感知",
+        "unit": "",
+        "current": 65,
+        "next": 68,
+        "max": 100
+       },
+       {
+        "name": "投影清晰度",
+        "unit": "%",
+        "current": 52,
+        "next": 56,
+        "max": 100
+       },
+       {
+        "name": "警报响应",
+        "unit": "%",
+        "current": 71,
+        "next": 74,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 1600,
+      "stats": [
+       {
+        "name": "态势感知",
+        "unit": "",
+        "current": 68,
+        "next": 71,
+        "max": 100
+       },
+       {
+        "name": "投影清晰度",
+        "unit": "%",
+        "current": 56,
+        "next": 60,
+        "max": 100
+       },
+       {
+        "name": "警报响应",
+        "unit": "%",
+        "current": 74,
+        "next": 77,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 2450,
+      "stats": [
+       {
+        "name": "态势感知",
+        "unit": "",
+        "current": 71,
+        "next": 74,
+        "max": 100
+       },
+       {
+        "name": "投影清晰度",
+        "unit": "%",
+        "current": 60,
+        "next": 64,
+        "max": 100
+       },
+       {
+        "name": "警报响应",
+        "unit": "%",
+        "current": 77,
+        "next": 80,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 3750,
+      "stats": [
+       {
+        "name": "态势感知",
+        "unit": "",
+        "current": 74,
+        "next": 77,
+        "max": 100
+       },
+       {
+        "name": "投影清晰度",
+        "unit": "%",
+        "current": 64,
+        "next": 68,
+        "max": 100
+       },
+       {
+        "name": "警报响应",
+        "unit": "%",
+        "current": 80,
+        "next": 83,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 0,
+      "stats": [
+       {
+        "name": "态势感知",
+        "unit": "",
+        "current": 77,
+        "next": 77,
+        "max": 100
+       },
+       {
+        "name": "投影清晰度",
+        "unit": "%",
+        "current": 68,
+        "next": 68,
+        "max": 100
+       },
+       {
+        "name": "警报响应",
+        "unit": "%",
+        "current": 83,
+        "next": 83,
+        "max": 100
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "name": "机头",
+    "titles": "RADOME",
+    "levels": [
+     {
+      "cr": 1100,
+      "stats": [
+       {
+        "name": "探测覆盖",
+        "unit": "km",
+        "current": 78,
+        "next": 84,
+        "max": 120
+       },
+       {
+        "name": "目标分辨",
+        "unit": "%",
+        "current": 59,
+        "next": 62,
+        "max": 100
+       },
+       {
+        "name": "信号稳定性",
+        "unit": "%",
+        "current": 52,
+        "next": 56,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 1850,
+      "stats": [
+       {
+        "name": "探测覆盖",
+        "unit": "km",
+        "current": 84,
+        "next": 90,
+        "max": 120
+       },
+       {
+        "name": "目标分辨",
+        "unit": "%",
+        "current": 62,
+        "next": 65,
+        "max": 100
+       },
+       {
+        "name": "信号稳定性",
+        "unit": "%",
+        "current": 56,
+        "next": 60,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 2900,
+      "stats": [
+       {
+        "name": "探测覆盖",
+        "unit": "km",
+        "current": 90,
+        "next": 96,
+        "max": 120
+       },
+       {
+        "name": "目标分辨",
+        "unit": "%",
+        "current": 65,
+        "next": 68,
+        "max": 100
+       },
+       {
+        "name": "信号稳定性",
+        "unit": "%",
+        "current": 60,
+        "next": 64,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 4400,
+      "stats": [
+       {
+        "name": "探测覆盖",
+        "unit": "km",
+        "current": 96,
+        "next": 102,
+        "max": 120
+       },
+       {
+        "name": "目标分辨",
+        "unit": "%",
+        "current": 68,
+        "next": 71,
+        "max": 100
+       },
+       {
+        "name": "信号稳定性",
+        "unit": "%",
+        "current": 64,
+        "next": 68,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 0,
+      "stats": [
+       {
+        "name": "探测覆盖",
+        "unit": "km",
+        "current": 102,
+        "next": 102,
+        "max": 120
+       },
+       {
+        "name": "目标分辨",
+        "unit": "%",
+        "current": 71,
+        "next": 71,
+        "max": 100
+       },
+       {
+        "name": "信号稳定性",
+        "unit": "%",
+        "current": 68,
+        "next": 68,
+        "max": 100
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "name": "油箱",
+    "titles": "FUEL CELL",
+    "levels": [
+     {
+      "cr": 800,
+      "stats": [
+       {
+        "name": "可用油量",
+        "unit": "kg",
+        "current": 960,
+        "next": 1025,
+        "max": 1700
+       },
+       {
+        "name": "供油稳定性",
+        "unit": "%",
+        "current": 66,
+        "next": 70,
+        "max": 100
+       },
+       {
+        "name": "燃油利用率",
+        "unit": "%",
+        "current": 65,
+        "next": 68,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 1350,
+      "stats": [
+       {
+        "name": "可用油量",
+        "unit": "kg",
+        "current": 1025,
+        "next": 1090,
+        "max": 1700
+       },
+       {
+        "name": "供油稳定性",
+        "unit": "%",
+        "current": 70,
+        "next": 74,
+        "max": 100
+       },
+       {
+        "name": "燃油利用率",
+        "unit": "%",
+        "current": 68,
+        "next": 71,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 2100,
+      "stats": [
+       {
+        "name": "可用油量",
+        "unit": "kg",
+        "current": 1090,
+        "next": 1155,
+        "max": 1700
+       },
+       {
+        "name": "供油稳定性",
+        "unit": "%",
+        "current": 74,
+        "next": 78,
+        "max": 100
+       },
+       {
+        "name": "燃油利用率",
+        "unit": "%",
+        "current": 71,
+        "next": 74,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 3200,
+      "stats": [
+       {
+        "name": "可用油量",
+        "unit": "kg",
+        "current": 1155,
+        "next": 1220,
+        "max": 1700
+       },
+       {
+        "name": "供油稳定性",
+        "unit": "%",
+        "current": 78,
+        "next": 82,
+        "max": 100
+       },
+       {
+        "name": "燃油利用率",
+        "unit": "%",
+        "current": 74,
+        "next": 77,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 0,
+      "stats": [
+       {
+        "name": "可用油量",
+        "unit": "kg",
+        "current": 1220,
+        "next": 1220,
+        "max": 1700
+       },
+       {
+        "name": "供油稳定性",
+        "unit": "%",
+        "current": 82,
+        "next": 82,
+        "max": 100
+       },
+       {
+        "name": "燃油利用率",
+        "unit": "%",
+        "current": 77,
+        "next": 77,
+        "max": 100
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "name": "涂层",
+    "titles": "SURFACE",
+    "levels": [
+     {
+      "cr": 950,
+      "stats": [
+       {
+        "name": "隐身效能",
+        "unit": "",
+        "current": 54,
+        "next": 58,
+        "max": 100
+       },
+       {
+        "name": "减阻效率",
+        "unit": "%",
+        "current": 73,
+        "next": 78,
+        "max": 100
+       },
+       {
+        "name": "耐热性能",
+        "unit": "%",
+        "current": 46,
+        "next": 49,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 1650,
+      "stats": [
+       {
+        "name": "隐身效能",
+        "unit": "",
+        "current": 58,
+        "next": 62,
+        "max": 100
+       },
+       {
+        "name": "减阻效率",
+        "unit": "%",
+        "current": 78,
+        "next": 83,
+        "max": 100
+       },
+       {
+        "name": "耐热性能",
+        "unit": "%",
+        "current": 49,
+        "next": 52,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 2550,
+      "stats": [
+       {
+        "name": "隐身效能",
+        "unit": "",
+        "current": 62,
+        "next": 66,
+        "max": 100
+       },
+       {
+        "name": "减阻效率",
+        "unit": "%",
+        "current": 83,
+        "next": 88,
+        "max": 100
+       },
+       {
+        "name": "耐热性能",
+        "unit": "%",
+        "current": 52,
+        "next": 55,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 3900,
+      "stats": [
+       {
+        "name": "隐身效能",
+        "unit": "",
+        "current": 66,
+        "next": 70,
+        "max": 100
+       },
+       {
+        "name": "减阻效率",
+        "unit": "%",
+        "current": 88,
+        "next": 93,
+        "max": 100
+       },
+       {
+        "name": "耐热性能",
+        "unit": "%",
+        "current": 55,
+        "next": 58,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 0,
+      "stats": [
+       {
+        "name": "隐身效能",
+        "unit": "",
+        "current": 70,
+        "next": 70,
+        "max": 100
+       },
+       {
+        "name": "减阻效率",
+        "unit": "%",
+        "current": 93,
+        "next": 93,
+        "max": 100
+       },
+       {
+        "name": "耐热性能",
+        "unit": "%",
+        "current": 58,
+        "next": 58,
+        "max": 100
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "KX-27",
+  "name": "霜矛",
+  "call": "FROSTLANCE",
+  "type": "高速截击机",
+  "power": "AX-91R",
+  "sweep": "后掠三角翼",
+  "tail": "外倾双垂尾",
+  "price": 8000,
+  "need": 2,
+  "base": [
+   254,
+   61,
+   57,
+   69,
+   76,
+   88,
+   840,
+   46
+  ],
+  "grade": "II",
+  "hint": "加速突出，油箱较小",
+  "parts": [
+   {
+    "name": "引擎",
+    "titles": "PROPULSION",
+    "levels": [
+     {
+      "cr": 2000,
+      "stats": [
+       {
+        "name": "双发加力推力",
+        "unit": "kN",
+        "current": 254,
+        "next": 261,
+        "max": 300
+       },
+       {
+        "name": "低压转子响应",
+        "unit": "%",
+        "current": 60,
+        "next": 63,
+        "max": 100
+       },
+       {
+        "name": "燃油效率",
+        "unit": "%",
+        "current": 59,
+        "next": 61,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 3450,
+      "stats": [
+       {
+        "name": "双发加力推力",
+        "unit": "kN",
+        "current": 261,
+        "next": 268,
+        "max": 300
+       },
+       {
+        "name": "低压转子响应",
+        "unit": "%",
+        "current": 63,
+        "next": 66,
+        "max": 100
+       },
+       {
+        "name": "燃油效率",
+        "unit": "%",
+        "current": 61,
+        "next": 63,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 5400,
+      "stats": [
+       {
+        "name": "双发加力推力",
+        "unit": "kN",
+        "current": 268,
+        "next": 275,
+        "max": 300
+       },
+       {
+        "name": "低压转子响应",
+        "unit": "%",
+        "current": 66,
+        "next": 69,
+        "max": 100
+       },
+       {
+        "name": "燃油效率",
+        "unit": "%",
+        "current": 63,
+        "next": 65,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 8250,
+      "stats": [
+       {
+        "name": "双发加力推力",
+        "unit": "kN",
+        "current": 275,
+        "next": 282,
+        "max": 300
+       },
+       {
+        "name": "低压转子响应",
+        "unit": "%",
+        "current": 69,
+        "next": 72,
+        "max": 100
+       },
+       {
+        "name": "燃油效率",
+        "unit": "%",
+        "current": 65,
+        "next": 67,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 0,
+      "stats": [
+       {
+        "name": "双发加力推力",
+        "unit": "kN",
+        "current": 282,
+        "next": 282,
+        "max": 300
+       },
+       {
+        "name": "低压转子响应",
+        "unit": "%",
+        "current": 72,
+        "next": 72,
+        "max": 100
+       },
+       {
+        "name": "燃油效率",
+        "unit": "%",
+        "current": 67,
+        "next": 67,
+        "max": 100
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "name": "尾翼",
+    "titles": "EMPENNAGE",
+    "levels": [
+     {
+      "cr": 1350,
+      "stats": [
+       {
+        "name": "航向稳定",
+        "unit": "",
+        "current": 61,
+        "next": 66,
+        "max": 100
+       },
+       {
+        "name": "偏航响应",
+        "unit": "%",
+        "current": 67,
+        "next": 71,
+        "max": 100
+       },
+       {
+        "name": "配平效率",
+        "unit": "%",
+        "current": 72,
+        "next": 74,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 2300,
+      "stats": [
+       {
+        "name": "航向稳定",
+        "unit": "",
+        "current": 66,
+        "next": 71,
+        "max": 100
+       },
+       {
+        "name": "偏航响应",
+        "unit": "%",
+        "current": 71,
+        "next": 75,
+        "max": 100
+       },
+       {
+        "name": "配平效率",
+        "unit": "%",
+        "current": 74,
+        "next": 76,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 3600,
+      "stats": [
+       {
+        "name": "航向稳定",
+        "unit": "",
+        "current": 71,
+        "next": 76,
+        "max": 100
+       },
+       {
+        "name": "偏航响应",
+        "unit": "%",
+        "current": 75,
+        "next": 79,
+        "max": 100
+       },
+       {
+        "name": "配平效率",
+        "unit": "%",
+        "current": 76,
+        "next": 78,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 5500,
+      "stats": [
+       {
+        "name": "航向稳定",
+        "unit": "",
+        "current": 76,
+        "next": 81,
+        "max": 100
+       },
+       {
+        "name": "偏航响应",
+        "unit": "%",
+        "current": 79,
+        "next": 83,
+        "max": 100
+       },
+       {
+        "name": "配平效率",
+        "unit": "%",
+        "current": 78,
+        "next": 80,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 0,
+      "stats": [
+       {
+        "name": "航向稳定",
+        "unit": "",
+        "current": 81,
+        "next": 81,
+        "max": 100
+       },
+       {
+        "name": "偏航响应",
+        "unit": "%",
+        "current": 83,
+        "next": 83,
+        "max": 100
+       },
+       {
+        "name": "配平效率",
+        "unit": "%",
+        "current": 80,
+        "next": 80,
+        "max": 100
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "name": "主翼",
+    "titles": "MAIN WING",
+    "levels": [
+     {
+      "cr": 1700,
+      "stats": [
+       {
+        "name": "转弯能力",
+        "unit": "",
+        "current": 57,
+        "next": 62,
+        "max": 100
+       },
+       {
+        "name": "滚转响应",
+        "unit": "%",
+        "current": 74,
+        "next": 78,
+        "max": 100
+       },
+       {
+        "name": "升阻效率",
+        "unit": "%",
+        "current": 53,
+        "next": 55,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 2850,
+      "stats": [
+       {
+        "name": "转弯能力",
+        "unit": "",
+        "current": 62,
+        "next": 67,
+        "max": 100
+       },
+       {
+        "name": "滚转响应",
+        "unit": "%",
+        "current": 78,
+        "next": 82,
+        "max": 100
+       },
+       {
+        "name": "升阻效率",
+        "unit": "%",
+        "current": 55,
+        "next": 57,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 4500,
+      "stats": [
+       {
+        "name": "转弯能力",
+        "unit": "",
+        "current": 67,
+        "next": 72,
+        "max": 100
+       },
+       {
+        "name": "滚转响应",
+        "unit": "%",
+        "current": 82,
+        "next": 86,
+        "max": 100
+       },
+       {
+        "name": "升阻效率",
+        "unit": "%",
+        "current": 57,
+        "next": 59,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 6850,
+      "stats": [
+       {
+        "name": "转弯能力",
+        "unit": "",
+        "current": 72,
+        "next": 77,
+        "max": 100
+       },
+       {
+        "name": "滚转响应",
+        "unit": "%",
+        "current": 86,
+        "next": 90,
+        "max": 100
+       },
+       {
+        "name": "升阻效率",
+        "unit": "%",
+        "current": 59,
+        "next": 61,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 0,
+      "stats": [
+       {
+        "name": "转弯能力",
+        "unit": "",
+        "current": 77,
+        "next": 77,
+        "max": 100
+       },
+       {
+        "name": "滚转响应",
+        "unit": "%",
+        "current": 90,
+        "next": 90,
+        "max": 100
+       },
+       {
+        "name": "升阻效率",
+        "unit": "%",
+        "current": 61,
+        "next": 61,
+        "max": 100
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "name": "机身",
+    "titles": "AIRFRAME",
+    "levels": [
+     {
+      "cr": 1450,
+      "stats": [
+       {
+        "name": "结构强度",
+        "unit": "",
+        "current": 69,
+        "next": 73,
+        "max": 100
+       },
+       {
+        "name": "抗载能力",
+        "unit": "%",
+        "current": 56,
+        "next": 60,
+        "max": 100
+       },
+       {
+        "name": "重量优化",
+        "unit": "%",
+        "current": 66,
+        "next": 68,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 2450,
+      "stats": [
+       {
+        "name": "结构强度",
+        "unit": "",
+        "current": 73,
+        "next": 77,
+        "max": 100
+       },
+       {
+        "name": "抗载能力",
+        "unit": "%",
+        "current": 60,
+        "next": 64,
+        "max": 100
+       },
+       {
+        "name": "重量优化",
+        "unit": "%",
+        "current": 68,
+        "next": 70,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 3800,
+      "stats": [
+       {
+        "name": "结构强度",
+        "unit": "",
+        "current": 77,
+        "next": 81,
+        "max": 100
+       },
+       {
+        "name": "抗载能力",
+        "unit": "%",
+        "current": 64,
+        "next": 68,
+        "max": 100
+       },
+       {
+        "name": "重量优化",
+        "unit": "%",
+        "current": 70,
+        "next": 72,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 5850,
+      "stats": [
+       {
+        "name": "结构强度",
+        "unit": "",
+        "current": 81,
+        "next": 85,
+        "max": 100
+       },
+       {
+        "name": "抗载能力",
+        "unit": "%",
+        "current": 68,
+        "next": 72,
+        "max": 100
+       },
+       {
+        "name": "重量优化",
+        "unit": "%",
+        "current": 72,
+        "next": 74,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 0,
+      "stats": [
+       {
+        "name": "结构强度",
+        "unit": "",
+        "current": 85,
+        "next": 85,
+        "max": 100
+       },
+       {
+        "name": "抗载能力",
+        "unit": "%",
+        "current": 72,
+        "next": 72,
+        "max": 100
+       },
+       {
+        "name": "重量优化",
+        "unit": "%",
+        "current": 74,
+        "next": 74,
+        "max": 100
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "name": "驾驶舱",
+    "titles": "COCKPIT",
+    "levels": [
+     {
+      "cr": 1300,
+      "stats": [
+       {
+        "name": "态势感知",
+        "unit": "",
+        "current": 76,
+        "next": 79,
+        "max": 100
+       },
+       {
+        "name": "投影清晰度",
+        "unit": "%",
+        "current": 63,
+        "next": 67,
+        "max": 100
+       },
+       {
+        "name": "警报响应",
+        "unit": "%",
+        "current": 47,
+        "next": 50,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 2200,
+      "stats": [
+       {
+        "name": "态势感知",
+        "unit": "",
+        "current": 79,
+        "next": 82,
+        "max": 100
+       },
+       {
+        "name": "投影清晰度",
+        "unit": "%",
+        "current": 67,
+        "next": 71,
+        "max": 100
+       },
+       {
+        "name": "警报响应",
+        "unit": "%",
+        "current": 50,
+        "next": 53,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 3450,
+      "stats": [
+       {
+        "name": "态势感知",
+        "unit": "",
+        "current": 82,
+        "next": 85,
+        "max": 100
+       },
+       {
+        "name": "投影清晰度",
+        "unit": "%",
+        "current": 71,
+        "next": 75,
+        "max": 100
+       },
+       {
+        "name": "警报响应",
+        "unit": "%",
+        "current": 53,
+        "next": 56,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 5300,
+      "stats": [
+       {
+        "name": "态势感知",
+        "unit": "",
+        "current": 85,
+        "next": 88,
+        "max": 100
+       },
+       {
+        "name": "投影清晰度",
+        "unit": "%",
+        "current": 75,
+        "next": 79,
+        "max": 100
+       },
+       {
+        "name": "警报响应",
+        "unit": "%",
+        "current": 56,
+        "next": 59,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 0,
+      "stats": [
+       {
+        "name": "态势感知",
+        "unit": "",
+        "current": 88,
+        "next": 88,
+        "max": 100
+       },
+       {
+        "name": "投影清晰度",
+        "unit": "%",
+        "current": 79,
+        "next": 79,
+        "max": 100
+       },
+       {
+        "name": "警报响应",
+        "unit": "%",
+        "current": 59,
+        "next": 59,
+        "max": 100
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "name": "机头",
+    "titles": "RADOME",
+    "levels": [
+     {
+      "cr": 1500,
+      "stats": [
+       {
+        "name": "探测覆盖",
+        "unit": "km",
+        "current": 88,
+        "next": 94,
+        "max": 120
+       },
+       {
+        "name": "目标分辨",
+        "unit": "%",
+        "current": 70,
+        "next": 73,
+        "max": 100
+       },
+       {
+        "name": "信号稳定性",
+        "unit": "%",
+        "current": 60,
+        "next": 64,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 2600,
+      "stats": [
+       {
+        "name": "探测覆盖",
+        "unit": "km",
+        "current": 94,
+        "next": 100,
+        "max": 120
+       },
+       {
+        "name": "目标分辨",
+        "unit": "%",
+        "current": 73,
+        "next": 76,
+        "max": 100
+       },
+       {
+        "name": "信号稳定性",
+        "unit": "%",
+        "current": 64,
+        "next": 68,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 4050,
+      "stats": [
+       {
+        "name": "探测覆盖",
+        "unit": "km",
+        "current": 100,
+        "next": 106,
+        "max": 120
+       },
+       {
+        "name": "目标分辨",
+        "unit": "%",
+        "current": 76,
+        "next": 79,
+        "max": 100
+       },
+       {
+        "name": "信号稳定性",
+        "unit": "%",
+        "current": 68,
+        "next": 72,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 6150,
+      "stats": [
+       {
+        "name": "探测覆盖",
+        "unit": "km",
+        "current": 106,
+        "next": 112,
+        "max": 120
+       },
+       {
+        "name": "目标分辨",
+        "unit": "%",
+        "current": 79,
+        "next": 82,
+        "max": 100
+       },
+       {
+        "name": "信号稳定性",
+        "unit": "%",
+        "current": 72,
+        "next": 76,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 0,
+      "stats": [
+       {
+        "name": "探测覆盖",
+        "unit": "km",
+        "current": 112,
+        "next": 112,
+        "max": 120
+       },
+       {
+        "name": "目标分辨",
+        "unit": "%",
+        "current": 82,
+        "next": 82,
+        "max": 100
+       },
+       {
+        "name": "信号稳定性",
+        "unit": "%",
+        "current": 76,
+        "next": 76,
+        "max": 100
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "name": "油箱",
+    "titles": "FUEL CELL",
+    "levels": [
+     {
+      "cr": 1100,
+      "stats": [
+       {
+        "name": "可用油量",
+        "unit": "kg",
+        "current": 840,
+        "next": 905,
+        "max": 1700
+       },
+       {
+        "name": "供油稳定性",
+        "unit": "%",
+        "current": 52,
+        "next": 56,
+        "max": 100
+       },
+       {
+        "name": "燃油利用率",
+        "unit": "%",
+        "current": 73,
+        "next": 76,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 1850,
+      "stats": [
+       {
+        "name": "可用油量",
+        "unit": "kg",
+        "current": 905,
+        "next": 970,
+        "max": 1700
+       },
+       {
+        "name": "供油稳定性",
+        "unit": "%",
+        "current": 56,
+        "next": 60,
+        "max": 100
+       },
+       {
+        "name": "燃油利用率",
+        "unit": "%",
+        "current": 76,
+        "next": 79,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 2900,
+      "stats": [
+       {
+        "name": "可用油量",
+        "unit": "kg",
+        "current": 970,
+        "next": 1035,
+        "max": 1700
+       },
+       {
+        "name": "供油稳定性",
+        "unit": "%",
+        "current": 60,
+        "next": 64,
+        "max": 100
+       },
+       {
+        "name": "燃油利用率",
+        "unit": "%",
+        "current": 79,
+        "next": 82,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 4450,
+      "stats": [
+       {
+        "name": "可用油量",
+        "unit": "kg",
+        "current": 1035,
+        "next": 1100,
+        "max": 1700
+       },
+       {
+        "name": "供油稳定性",
+        "unit": "%",
+        "current": 64,
+        "next": 68,
+        "max": 100
+       },
+       {
+        "name": "燃油利用率",
+        "unit": "%",
+        "current": 82,
+        "next": 85,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 0,
+      "stats": [
+       {
+        "name": "可用油量",
+        "unit": "kg",
+        "current": 1100,
+        "next": 1100,
+        "max": 1700
+       },
+       {
+        "name": "供油稳定性",
+        "unit": "%",
+        "current": 68,
+        "next": 68,
+        "max": 100
+       },
+       {
+        "name": "燃油利用率",
+        "unit": "%",
+        "current": 85,
+        "next": 85,
+        "max": 100
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "name": "涂层",
+    "titles": "SURFACE",
+    "levels": [
+     {
+      "cr": 1350,
+      "stats": [
+       {
+        "name": "隐身效能",
+        "unit": "",
+        "current": 46,
+        "next": 50,
+        "max": 100
+       },
+       {
+        "name": "减阻效率",
+        "unit": "%",
+        "current": 59,
+        "next": 64,
+        "max": 100
+       },
+       {
+        "name": "耐热性能",
+        "unit": "%",
+        "current": 54,
+        "next": 57,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 2300,
+      "stats": [
+       {
+        "name": "隐身效能",
+        "unit": "",
+        "current": 50,
+        "next": 54,
+        "max": 100
+       },
+       {
+        "name": "减阻效率",
+        "unit": "%",
+        "current": 64,
+        "next": 69,
+        "max": 100
+       },
+       {
+        "name": "耐热性能",
+        "unit": "%",
+        "current": 57,
+        "next": 60,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 3600,
+      "stats": [
+       {
+        "name": "隐身效能",
+        "unit": "",
+        "current": 54,
+        "next": 58,
+        "max": 100
+       },
+       {
+        "name": "减阻效率",
+        "unit": "%",
+        "current": 69,
+        "next": 74,
+        "max": 100
+       },
+       {
+        "name": "耐热性能",
+        "unit": "%",
+        "current": 60,
+        "next": 63,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 5500,
+      "stats": [
+       {
+        "name": "隐身效能",
+        "unit": "",
+        "current": 58,
+        "next": 62,
+        "max": 100
+       },
+       {
+        "name": "减阻效率",
+        "unit": "%",
+        "current": 74,
+        "next": 79,
+        "max": 100
+       },
+       {
+        "name": "耐热性能",
+        "unit": "%",
+        "current": 63,
+        "next": 66,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 0,
+      "stats": [
+       {
+        "name": "隐身效能",
+        "unit": "",
+        "current": 62,
+        "next": 62,
+        "max": 100
+       },
+       {
+        "name": "减阻效率",
+        "unit": "%",
+        "current": 79,
+        "next": 79,
+        "max": 100
+       },
+       {
+        "name": "耐热性能",
+        "unit": "%",
+        "current": 66,
+        "next": 66,
+        "max": 100
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "VX-09",
+  "name": "玄鳐",
+  "call": "MANTA",
+  "type": "远程隐身机",
+  "power": "AX-80S",
+  "sweep": "大展弦比飞翼",
+  "tail": "分裂式方向舵",
+  "price": 16000,
+  "need": 3,
+  "base": [
+   232,
+   59,
+   77,
+   80,
+   85,
+   81,
+   1340,
+   81
+  ],
+  "grade": "III",
+  "hint": "低可探测，续航更长",
+  "parts": [
+   {
+    "name": "引擎",
+    "titles": "PROPULSION",
+    "levels": [
+     {
+      "cr": 2600,
+      "stats": [
+       {
+        "name": "双发加力推力",
+        "unit": "kN",
+        "current": 232,
+        "next": 239,
+        "max": 300
+       },
+       {
+        "name": "低压转子响应",
+        "unit": "%",
+        "current": 71,
+        "next": 74,
+        "max": 100
+       },
+       {
+        "name": "燃油效率",
+        "unit": "%",
+        "current": 67,
+        "next": 69,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 4450,
+      "stats": [
+       {
+        "name": "双发加力推力",
+        "unit": "kN",
+        "current": 239,
+        "next": 246,
+        "max": 300
+       },
+       {
+        "name": "低压转子响应",
+        "unit": "%",
+        "current": 74,
+        "next": 77,
+        "max": 100
+       },
+       {
+        "name": "燃油效率",
+        "unit": "%",
+        "current": 69,
+        "next": 71,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 6900,
+      "stats": [
+       {
+        "name": "双发加力推力",
+        "unit": "kN",
+        "current": 246,
+        "next": 253,
+        "max": 300
+       },
+       {
+        "name": "低压转子响应",
+        "unit": "%",
+        "current": 77,
+        "next": 80,
+        "max": 100
+       },
+       {
+        "name": "燃油效率",
+        "unit": "%",
+        "current": 71,
+        "next": 73,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 10600,
+      "stats": [
+       {
+        "name": "双发加力推力",
+        "unit": "kN",
+        "current": 253,
+        "next": 260,
+        "max": 300
+       },
+       {
+        "name": "低压转子响应",
+        "unit": "%",
+        "current": 80,
+        "next": 83,
+        "max": 100
+       },
+       {
+        "name": "燃油效率",
+        "unit": "%",
+        "current": 73,
+        "next": 75,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 0,
+      "stats": [
+       {
+        "name": "双发加力推力",
+        "unit": "kN",
+        "current": 260,
+        "next": 260,
+        "max": 300
+       },
+       {
+        "name": "低压转子响应",
+        "unit": "%",
+        "current": 83,
+        "next": 83,
+        "max": 100
+       },
+       {
+        "name": "燃油效率",
+        "unit": "%",
+        "current": 75,
+        "next": 75,
+        "max": 100
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "name": "舵面",
+    "titles": "EMPENNAGE",
+    "levels": [
+     {
+      "cr": 1750,
+      "stats": [
+       {
+        "name": "航向稳定",
+        "unit": "",
+        "current": 59,
+        "next": 64,
+        "max": 100
+       },
+       {
+        "name": "偏航响应",
+        "unit": "%",
+        "current": 53,
+        "next": 57,
+        "max": 100
+       },
+       {
+        "name": "配平效率",
+        "unit": "%",
+        "current": 48,
+        "next": 50,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 2950,
+      "stats": [
+       {
+        "name": "航向稳定",
+        "unit": "",
+        "current": 64,
+        "next": 69,
+        "max": 100
+       },
+       {
+        "name": "偏航响应",
+        "unit": "%",
+        "current": 57,
+        "next": 61,
+        "max": 100
+       },
+       {
+        "name": "配平效率",
+        "unit": "%",
+        "current": 50,
+        "next": 52,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 4600,
+      "stats": [
+       {
+        "name": "航向稳定",
+        "unit": "",
+        "current": 69,
+        "next": 74,
+        "max": 100
+       },
+       {
+        "name": "偏航响应",
+        "unit": "%",
+        "current": 61,
+        "next": 65,
+        "max": 100
+       },
+       {
+        "name": "配平效率",
+        "unit": "%",
+        "current": 52,
+        "next": 54,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 7050,
+      "stats": [
+       {
+        "name": "航向稳定",
+        "unit": "",
+        "current": 74,
+        "next": 79,
+        "max": 100
+       },
+       {
+        "name": "偏航响应",
+        "unit": "%",
+        "current": 65,
+        "next": 69,
+        "max": 100
+       },
+       {
+        "name": "配平效率",
+        "unit": "%",
+        "current": 54,
+        "next": 56,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 0,
+      "stats": [
+       {
+        "name": "航向稳定",
+        "unit": "",
+        "current": 79,
+        "next": 79,
+        "max": 100
+       },
+       {
+        "name": "偏航响应",
+        "unit": "%",
+        "current": 69,
+        "next": 69,
+        "max": 100
+       },
+       {
+        "name": "配平效率",
+        "unit": "%",
+        "current": 56,
+        "next": 56,
+        "max": 100
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "name": "主翼",
+    "titles": "MAIN WING",
+    "levels": [
+     {
+      "cr": 2150,
+      "stats": [
+       {
+        "name": "转弯能力",
+        "unit": "",
+        "current": 77,
+        "next": 82,
+        "max": 100
+       },
+       {
+        "name": "滚转响应",
+        "unit": "%",
+        "current": 60,
+        "next": 64,
+        "max": 100
+       },
+       {
+        "name": "升阻效率",
+        "unit": "%",
+        "current": 61,
+        "next": 63,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 3700,
+      "stats": [
+       {
+        "name": "转弯能力",
+        "unit": "",
+        "current": 82,
+        "next": 87,
+        "max": 100
+       },
+       {
+        "name": "滚转响应",
+        "unit": "%",
+        "current": 64,
+        "next": 68,
+        "max": 100
+       },
+       {
+        "name": "升阻效率",
+        "unit": "%",
+        "current": 63,
+        "next": 65,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 5750,
+      "stats": [
+       {
+        "name": "转弯能力",
+        "unit": "",
+        "current": 87,
+        "next": 92,
+        "max": 100
+       },
+       {
+        "name": "滚转响应",
+        "unit": "%",
+        "current": 68,
+        "next": 72,
+        "max": 100
+       },
+       {
+        "name": "升阻效率",
+        "unit": "%",
+        "current": 65,
+        "next": 67,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 8800,
+      "stats": [
+       {
+        "name": "转弯能力",
+        "unit": "",
+        "current": 92,
+        "next": 97,
+        "max": 100
+       },
+       {
+        "name": "滚转响应",
+        "unit": "%",
+        "current": 72,
+        "next": 76,
+        "max": 100
+       },
+       {
+        "name": "升阻效率",
+        "unit": "%",
+        "current": 67,
+        "next": 69,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 0,
+      "stats": [
+       {
+        "name": "转弯能力",
+        "unit": "",
+        "current": 97,
+        "next": 97,
+        "max": 100
+       },
+       {
+        "name": "滚转响应",
+        "unit": "%",
+        "current": 76,
+        "next": 76,
+        "max": 100
+       },
+       {
+        "name": "升阻效率",
+        "unit": "%",
+        "current": 69,
+        "next": 69,
+        "max": 100
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "name": "机身",
+    "titles": "AIRFRAME",
+    "levels": [
+     {
+      "cr": 1850,
+      "stats": [
+       {
+        "name": "结构强度",
+        "unit": "",
+        "current": 80,
+        "next": 84,
+        "max": 100
+       },
+       {
+        "name": "抗载能力",
+        "unit": "%",
+        "current": 67,
+        "next": 71,
+        "max": 100
+       },
+       {
+        "name": "重量优化",
+        "unit": "%",
+        "current": 74,
+        "next": 76,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 3150,
+      "stats": [
+       {
+        "name": "结构强度",
+        "unit": "",
+        "current": 84,
+        "next": 88,
+        "max": 100
+       },
+       {
+        "name": "抗载能力",
+        "unit": "%",
+        "current": 71,
+        "next": 75,
+        "max": 100
+       },
+       {
+        "name": "重量优化",
+        "unit": "%",
+        "current": 76,
+        "next": 78,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 4900,
+      "stats": [
+       {
+        "name": "结构强度",
+        "unit": "",
+        "current": 88,
+        "next": 92,
+        "max": 100
+       },
+       {
+        "name": "抗载能力",
+        "unit": "%",
+        "current": 75,
+        "next": 79,
+        "max": 100
+       },
+       {
+        "name": "重量优化",
+        "unit": "%",
+        "current": 78,
+        "next": 80,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 7500,
+      "stats": [
+       {
+        "name": "结构强度",
+        "unit": "",
+        "current": 92,
+        "next": 96,
+        "max": 100
+       },
+       {
+        "name": "抗载能力",
+        "unit": "%",
+        "current": 79,
+        "next": 83,
+        "max": 100
+       },
+       {
+        "name": "重量优化",
+        "unit": "%",
+        "current": 80,
+        "next": 82,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 0,
+      "stats": [
+       {
+        "name": "结构强度",
+        "unit": "",
+        "current": 96,
+        "next": 96,
+        "max": 100
+       },
+       {
+        "name": "抗载能力",
+        "unit": "%",
+        "current": 83,
+        "next": 83,
+        "max": 100
+       },
+       {
+        "name": "重量优化",
+        "unit": "%",
+        "current": 82,
+        "next": 82,
+        "max": 100
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "name": "驾驶舱",
+    "titles": "COCKPIT",
+    "levels": [
+     {
+      "cr": 1650,
+      "stats": [
+       {
+        "name": "态势感知",
+        "unit": "",
+        "current": 85,
+        "next": 88,
+        "max": 100
+       },
+       {
+        "name": "投影清晰度",
+        "unit": "%",
+        "current": 74,
+        "next": 78,
+        "max": 100
+       },
+       {
+        "name": "警报响应",
+        "unit": "%",
+        "current": 55,
+        "next": 58,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 2850,
+      "stats": [
+       {
+        "name": "态势感知",
+        "unit": "",
+        "current": 88,
+        "next": 91,
+        "max": 100
+       },
+       {
+        "name": "投影清晰度",
+        "unit": "%",
+        "current": 78,
+        "next": 82,
+        "max": 100
+       },
+       {
+        "name": "警报响应",
+        "unit": "%",
+        "current": 58,
+        "next": 61,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 4450,
+      "stats": [
+       {
+        "name": "态势感知",
+        "unit": "",
+        "current": 91,
+        "next": 94,
+        "max": 100
+       },
+       {
+        "name": "投影清晰度",
+        "unit": "%",
+        "current": 82,
+        "next": 86,
+        "max": 100
+       },
+       {
+        "name": "警报响应",
+        "unit": "%",
+        "current": 61,
+        "next": 64,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 6800,
+      "stats": [
+       {
+        "name": "态势感知",
+        "unit": "",
+        "current": 94,
+        "next": 97,
+        "max": 100
+       },
+       {
+        "name": "投影清晰度",
+        "unit": "%",
+        "current": 86,
+        "next": 90,
+        "max": 100
+       },
+       {
+        "name": "警报响应",
+        "unit": "%",
+        "current": 64,
+        "next": 67,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 0,
+      "stats": [
+       {
+        "name": "态势感知",
+        "unit": "",
+        "current": 97,
+        "next": 97,
+        "max": 100
+       },
+       {
+        "name": "投影清晰度",
+        "unit": "%",
+        "current": 90,
+        "next": 90,
+        "max": 100
+       },
+       {
+        "name": "警报响应",
+        "unit": "%",
+        "current": 67,
+        "next": 67,
+        "max": 100
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "name": "机头",
+    "titles": "RADOME",
+    "levels": [
+     {
+      "cr": 1950,
+      "stats": [
+       {
+        "name": "探测覆盖",
+        "unit": "km",
+        "current": 81,
+        "next": 87,
+        "max": 120
+       },
+       {
+        "name": "目标分辨",
+        "unit": "%",
+        "current": 56,
+        "next": 59,
+        "max": 100
+       },
+       {
+        "name": "信号稳定性",
+        "unit": "%",
+        "current": 68,
+        "next": 72,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 3300,
+      "stats": [
+       {
+        "name": "探测覆盖",
+        "unit": "km",
+        "current": 87,
+        "next": 93,
+        "max": 120
+       },
+       {
+        "name": "目标分辨",
+        "unit": "%",
+        "current": 59,
+        "next": 62,
+        "max": 100
+       },
+       {
+        "name": "信号稳定性",
+        "unit": "%",
+        "current": 72,
+        "next": 76,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 5200,
+      "stats": [
+       {
+        "name": "探测覆盖",
+        "unit": "km",
+        "current": 93,
+        "next": 99,
+        "max": 120
+       },
+       {
+        "name": "目标分辨",
+        "unit": "%",
+        "current": 62,
+        "next": 65,
+        "max": 100
+       },
+       {
+        "name": "信号稳定性",
+        "unit": "%",
+        "current": 76,
+        "next": 80,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 7950,
+      "stats": [
+       {
+        "name": "探测覆盖",
+        "unit": "km",
+        "current": 99,
+        "next": 105,
+        "max": 120
+       },
+       {
+        "name": "目标分辨",
+        "unit": "%",
+        "current": 65,
+        "next": 68,
+        "max": 100
+       },
+       {
+        "name": "信号稳定性",
+        "unit": "%",
+        "current": 80,
+        "next": 84,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 0,
+      "stats": [
+       {
+        "name": "探测覆盖",
+        "unit": "km",
+        "current": 105,
+        "next": 105,
+        "max": 120
+       },
+       {
+        "name": "目标分辨",
+        "unit": "%",
+        "current": 68,
+        "next": 68,
+        "max": 100
+       },
+       {
+        "name": "信号稳定性",
+        "unit": "%",
+        "current": 84,
+        "next": 84,
+        "max": 100
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "name": "油箱",
+    "titles": "FUEL CELL",
+    "levels": [
+     {
+      "cr": 1400,
+      "stats": [
+       {
+        "name": "可用油量",
+        "unit": "kg",
+        "current": 1340,
+        "next": 1405,
+        "max": 1700
+       },
+       {
+        "name": "供油稳定性",
+        "unit": "%",
+        "current": 63,
+        "next": 67,
+        "max": 100
+       },
+       {
+        "name": "燃油利用率",
+        "unit": "%",
+        "current": 49,
+        "next": 52,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 2400,
+      "stats": [
+       {
+        "name": "可用油量",
+        "unit": "kg",
+        "current": 1405,
+        "next": 1470,
+        "max": 1700
+       },
+       {
+        "name": "供油稳定性",
+        "unit": "%",
+        "current": 67,
+        "next": 71,
+        "max": 100
+       },
+       {
+        "name": "燃油利用率",
+        "unit": "%",
+        "current": 52,
+        "next": 55,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 3750,
+      "stats": [
+       {
+        "name": "可用油量",
+        "unit": "kg",
+        "current": 1470,
+        "next": 1535,
+        "max": 1700
+       },
+       {
+        "name": "供油稳定性",
+        "unit": "%",
+        "current": 71,
+        "next": 75,
+        "max": 100
+       },
+       {
+        "name": "燃油利用率",
+        "unit": "%",
+        "current": 55,
+        "next": 58,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 5750,
+      "stats": [
+       {
+        "name": "可用油量",
+        "unit": "kg",
+        "current": 1535,
+        "next": 1600,
+        "max": 1700
+       },
+       {
+        "name": "供油稳定性",
+        "unit": "%",
+        "current": 75,
+        "next": 79,
+        "max": 100
+       },
+       {
+        "name": "燃油利用率",
+        "unit": "%",
+        "current": 58,
+        "next": 61,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 0,
+      "stats": [
+       {
+        "name": "可用油量",
+        "unit": "kg",
+        "current": 1600,
+        "next": 1600,
+        "max": 1700
+       },
+       {
+        "name": "供油稳定性",
+        "unit": "%",
+        "current": 79,
+        "next": 79,
+        "max": 100
+       },
+       {
+        "name": "燃油利用率",
+        "unit": "%",
+        "current": 61,
+        "next": 61,
+        "max": 100
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "name": "涂层",
+    "titles": "SURFACE",
+    "levels": [
+     {
+      "cr": 1750,
+      "stats": [
+       {
+        "name": "隐身效能",
+        "unit": "",
+        "current": 81,
+        "next": 85,
+        "max": 100
+       },
+       {
+        "name": "减阻效率",
+        "unit": "%",
+        "current": 70,
+        "next": 75,
+        "max": 100
+       },
+       {
+        "name": "耐热性能",
+        "unit": "%",
+        "current": 62,
+        "next": 65,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 2950,
+      "stats": [
+       {
+        "name": "隐身效能",
+        "unit": "",
+        "current": 85,
+        "next": 89,
+        "max": 100
+       },
+       {
+        "name": "减阻效率",
+        "unit": "%",
+        "current": 75,
+        "next": 80,
+        "max": 100
+       },
+       {
+        "name": "耐热性能",
+        "unit": "%",
+        "current": 65,
+        "next": 68,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 4600,
+      "stats": [
+       {
+        "name": "隐身效能",
+        "unit": "",
+        "current": 89,
+        "next": 93,
+        "max": 100
+       },
+       {
+        "name": "减阻效率",
+        "unit": "%",
+        "current": 80,
+        "next": 85,
+        "max": 100
+       },
+       {
+        "name": "耐热性能",
+        "unit": "%",
+        "current": 68,
+        "next": 71,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 7050,
+      "stats": [
+       {
+        "name": "隐身效能",
+        "unit": "",
+        "current": 93,
+        "next": 97,
+        "max": 100
+       },
+       {
+        "name": "减阻效率",
+        "unit": "%",
+        "current": 85,
+        "next": 90,
+        "max": 100
+       },
+       {
+        "name": "耐热性能",
+        "unit": "%",
+        "current": 71,
+        "next": 74,
+        "max": 100
+       }
+      ]
+     },
+     {
+      "cr": 0,
+      "stats": [
+       {
+        "name": "隐身效能",
+        "unit": "",
+        "current": 97,
+        "next": 97,
+        "max": 100
+       },
+       {
+        "name": "减阻效率",
+        "unit": "%",
+        "current": 90,
+        "next": 90,
+        "max": 100
+       },
+       {
+        "name": "耐热性能",
+        "unit": "%",
+        "current": 74,
+        "next": 74,
+        "max": 100
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ }
+]

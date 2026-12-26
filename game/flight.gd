@@ -1,0 +1,479 @@
+extends Node3D
+const Course=preload("res://course.gd")
+const Pilot=preload("res://pilot.gd")
+const Valley=preload("res://valley.gd")
+var rewarded=false
+var payment=0
+var airframe=0
+const Contact=preload("res://impact/contact.gd")
+const Crash=preload("res://impact/crash.gd")
+var contact=Contact.new()
+var crash
+var valley
+const Rig=preload("res://propulsion/rig.gd")
+var outlets=[]
+var prop_sound=preload("res://propulsion/engine_audio.gd").new()
+var ship:Node3D
+var cam:Camera3D
+var pilot=Pilot.new()
+var world:Environment
+var sun:DirectionalLight3D
+var classic=true
+var demo=true
+var shooting=false
+var soundstage
+var controller=preload("res://controller.gd").new()
+var leaving=false
+var verify=false
+var captured=false
+var viewmode=0
+var fuel=[]
+var motors=[]
+var lights=[]
+var hud:Control
+var export_folder=""
+var elapsed=0.
+var accumulator=0.
+var cam_style="cut"
+var wings=[]
+var trails=[]
+var paths=[[],[]]
+var last_state=""
+var HUD=preload("res://hud.gd")
+func _ready():
+	var args=OS.get_cmdline_user_args()
+	shooting=args.has("take")
+	if not shooting and not Profile.isolated:Engine.max_fps=RenderQuality.frame_limit()
+	if not shooting:add_child(prop_sound)
+	else:prop_sound.free()
+	if shooting:
+		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_NO_FOCUS,true)
+		export_folder=ProjectSettings.globalize_path("res://../renders/"+args[1])
+		DirAccess.make_dir_recursive_absolute(export_folder)
+		cam_style=args[2]
+	if classic:Course.setup({})
+	lighting()
+	airframe=Profile.active
+	demo=not Profile.manual or shooting
+	Profile.manual=false
+	Profile.configure(pilot)
+	build_space()
+	ship=load(Profile.AIRFRAMES[airframe]).instantiate()
+	add_child(ship)
+	ship.name=Profile.catalog[airframe].call
+	if not shooting:preload("res://career/aircraft_finish.gd").apply(ship,airframe,Profile.levels[airframe],Profile.paint[airframe])
+	for key in ["WingL","WingR"]:wings.append(ship.find_child(key,true,false))
+	for s in [-1,1]:
+		var group=[]
+		for prefix in ["Flap","Stabilator","Foreplane","Yaw"]:group.append(ship.find_child(prefix+("R" if s>0 else "L"),true,false))
+		controls.append(group)
+		# The original fan and nozzle were aft-facing display geometry.
+		var suffix="R" if s>0 else "L"
+		for old_part in ["Fan","Nozzle"]:
+			ship.find_child(old_part+suffix,true,false).visible=false
+		var unit=Rig.new()
+		ship.add_child(unit)
+		unit.load_unit(true)
+		unit.position=Vector3(s*pilot.engine.data.axis_x_m,0.,pilot.engine.data.inlet_z_m)
+		outlets.append(unit)
+		exhaust(s)
+		var vapor=MeshInstance3D.new()
+		vapor.mesh=ImmediateMesh.new()
+		var tm=StandardMaterial3D.new()
+		tm.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+		tm.vertex_color_use_as_albedo=true
+		tm.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+		tm.cull_mode=BaseMaterial3D.CULL_DISABLED
+		vapor.material_override=tm
+		vapor.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(vapor)
+		trails.append(vapor)
+	if not shooting:contact.bind(self)
+	cam=Camera3D.new();add_child(cam);cam.current=true
+	cam.near=.17;cam.far=5300.;cam.fov=59.2
+	hud=HUD.new();hud.game=self
+	var ui=CanvasLayer.new()
+	add_child(ui);ui.add_child(hud);hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if not Course.stage.get("free",false):pilot.actual=Course.center(0)
+	update_pose()
+	if shooting:call_deferred("record",args)
+	else:
+		get_tree().auto_accept_quit=false
+		verify=args.has("--verify-flight")
+		soundstage=preload("res://acoustics.gd").new()
+		add_child(soundstage)
+func build_space():
+	valley=Valley.new()
+	valley.frame_id=airframe
+	add_child(valley)
+
+func lighting():
+	var container=WorldEnvironment.new()
+	add_child(container)
+	world=Environment.new()
+	container.environment=world
+	world.background_mode=Environment.BG_SKY
+	var sky=Sky.new()
+	var panorama=PanoramaSkyMaterial.new()
+	panorama.panorama=preload("res://surface/drackenstein_quarry_puresky_4k.hdr")
+	sky.sky_material=panorama;sky.radiance_size=Sky.RADIANCE_SIZE_256
+	world.sky=sky;world.sky_rotation=Vector3(0,1.06,0)
+	world.background_energy_multiplier=.46
+	world.ambient_light_source=Environment.AMBIENT_SOURCE_SKY;world.ambient_light_energy=.62
+	world.tonemap_mode=Environment.TONE_MAPPER_ACES
+	world.tonemap_exposure=.807
+	world.tonemap_white=5.5
+	world.fog_enabled=true
+	world.fog_density=.00091
+	world.fog_light_color=Color(.675,.749,.827)
+	world.fog_light_energy=.893
+	world.fog_sky_affect=.089
+	world.fog_aerial_perspective=.327
+	world.fog_sun_scatter=.185
+	world.ssao_enabled=true
+	world.ssao_radius=1.03
+	world.ssao_intensity=2.58
+	world.ssao_power=1.7
+	world.glow_enabled=true
+	world.glow_intensity=.39
+	world.glow_strength=.573
+	world.glow_bloom=.003
+	world.glow_hdr_threshold=1.21
+	world.glow_blend_mode=Environment.GLOW_BLEND_MODE_ADDITIVE
+	sun=DirectionalLight3D.new();add_child(sun)
+	sun.light_color=Color(1,.91,.799);sun.light_energy=2.32
+	sun.light_specular=.75
+	sun.shadow_enabled=true
+	sun.directional_shadow_max_distance=510
+	# Allocate the first shadow cascade to the aircraft and close tracking shots.
+	sun.directional_shadow_split_1=.061
+	sun.directional_shadow_split_2=.175
+	sun.directional_shadow_split_3=.43
+	sun.directional_shadow_blend_splits=not Profile.low_fx()
+	sun.directional_shadow_fade_start=.81
+	sun.shadow_bias=.035
+	sun.light_angular_distance=.57
+	sun.rotation_degrees=Vector3(-38,-136,0)
+	if not classic:return
+	for i in range(13):
+		var l=OmniLight3D.new();add_child(l)
+		l.omni_range=31;l.light_energy=18;l.position=Vector3(0,20,-i*30)
+		l.light_color=Color(.695,.833,1)
+func exhaust(s):
+	var axis=s*pilot.engine.data.axis_x_m
+	var outlet_z=pilot.engine.data.inlet_z_m+pilot.engine.data.length_m
+	var body=MeshInstance3D.new()
+	# A small, closed volume bounds the radiance integral in exhaust.gdshader.
+	var volume=BoxMesh.new()
+	volume.size=Vector3(1.76,1.76,7.)
+	body.mesh=volume
+	body.custom_aabb=AABB(Vector3(-.88,-.88,0.),volume.size)
+	body.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var m=ShaderMaterial.new()
+	m.shader=preload("res://exhaust.gdshader")
+	m.set_shader_parameter("seed",s*4.2)
+	m.set_shader_parameter("turbulence",preload("res://impact/turbulence.tres"))
+	m.set_shader_parameter("budget",Profile.low_fx())
+	body.material_override=m
+	ship.add_child(body)
+	body.position=Vector3(axis,0,outlet_z-.032)
+	fuel.append(m)
+	var disk=MeshInstance3D.new()
+	disk.mesh=SphereMesh.new()
+	disk.scale=Vector3(1.113,1.113,.145)
+	disk.position=Vector3(axis,0,outlet_z-.245)
+	disk.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var core=ShaderMaterial.new()
+	core.shader=preload("res://combustion.gdshader")
+	core.set_shader_parameter("seed",s*4.2)
+	disk.material_override=core
+	ship.add_child(disk)
+	motors.append(core)
+	var light=OmniLight3D.new();ship.add_child(light)
+	light.light_color=Color(1.,.434,.168);light.position=Vector3(axis,0,outlet_z+1.07)
+	light.omni_range=3.;light.light_energy=3.;lights.append(light)
+func _notification(what):
+	if what==NOTIFICATION_WM_CLOSE_REQUEST and is_inside_tree() and not shooting:close_player()
+func close_player(exit_status=0):
+	if leaving:return
+	ScoreAudio.stop_all()
+	leaving=true
+	controller.release_pad()
+	if crash:crash.stop_audio()
+	if soundstage:soundstage.release_audio()
+	if is_instance_valid(prop_sound):prop_sound.stop_all()
+	# Allow the audio thread to retire the final stream playback before engine shutdown.
+	var deadline=Time.get_ticks_msec()+250
+	while Time.get_ticks_msec()<deadline:
+		OS.delay_msec(6)
+		await get_tree().process_frame
+	get_tree().quit(exit_status)
+func _unhandled_input(e):
+	if not classic or shooting or leaving or verify:return
+	if crash and not (e is InputEventJoypadButton and e.button_index in [JOY_BUTTON_Y,JOY_BUTTON_START]):return
+	if e is InputEventJoypadButton and e.pressed:
+		controller.device=e.device
+		match e.button_index:
+			JOY_BUTTON_START:reset(false)
+			JOY_BUTTON_Y:reset(true)
+			JOY_BUTTON_X:viewmode=(viewmode+1)%4
+			JOY_BUTTON_BACK:controller.toggle()
+			JOY_BUTTON_A:demo=false
+	elif e is InputEventJoypadMotion and e.axis in [JOY_AXIS_LEFT_X,JOY_AXIS_LEFT_Y,JOY_AXIS_TRIGGER_RIGHT] and absf(e.axis_value)>.27:
+		controller.device=e.device
+		demo=false
+func _unhandled_key_input(e):
+	if not classic or shooting or leaving or not e.pressed or e.echo:return
+	if crash and e.keycode not in [KEY_ESCAPE,KEY_R,KEY_P,KEY_B,KEY_M,KEY_V]:return
+	match e.keycode:
+		KEY_ESCAPE:
+			release_scene()
+			get_tree().change_scene_to_file.call_deferred("res://menu/Menu.tscn")
+		KEY_V:controller.toggle()
+		KEY_R:reset(false)
+		KEY_P:reset(true)
+		KEY_C:viewmode=(viewmode+1)%4
+		KEY_H:hud.visible=not hud.visible
+		KEY_M:
+			Profile.muted=not Profile.muted
+			Profile.apply_audio()
+			Profile.persist()
+		KEY_F11:
+			Profile.fullscreen=get_window().mode!=Window.MODE_FULLSCREEN
+			get_window().mode=Window.MODE_FULLSCREEN if Profile.fullscreen else Window.MODE_WINDOWED
+			Profile.persist()
+		KEY_B:
+			release_scene()
+			get_tree().change_scene_to_file.call_deferred("res://Bench.tscn")
+		KEY_Q,KEY_A,KEY_Z,KEY_X:
+			if e.keycode==KEY_Q:pilot.throttle_trim=-1.
+			else:demo=false
+		KEY_D,KEY_W,KEY_S,KEY_SHIFT,KEY_SPACE,KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN:demo=false
+func release_scene():
+	leaving=true
+	controller.release_pad()
+	if crash:crash.stop_audio()
+	prop_sound.stop_all()
+	soundstage.release_audio()
+
+func reset(auto:bool):
+	if crash:
+		crash.restore()
+		crash=null
+	contact=Contact.new()
+	contact.bind(self)
+	Profile.result=0
+	pilot=Pilot.new();pilot.actual=Course.center(0);demo=auto;elapsed=0;accumulator=0;paths=[[],[]]
+	Profile.configure(pilot)
+	rewarded=false
+	payment=0
+	controller.reset()
+	if soundstage:soundstage.reset()
+func input_vector():
+	pilot.reference_mode=demo
+	if demo:return pilot.demo_input()
+	pilot.burn_command=Input.is_key_pressed(KEY_SHIFT)
+	var adjustment=float(Input.is_key_pressed(KEY_X))-float(Input.is_key_pressed(KEY_Z))
+	if adjustment!=0:
+		if pilot.throttle_trim<0.:pilot.throttle_trim=pilot.engine.demand
+		pilot.throttle_trim=clampf(pilot.throttle_trim+adjustment*.56/120.,0.,1.)
+	var x=float(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))-float(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT))
+	var y=float(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP))-float(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))
+	var axes=controller.axes()
+	if Profile.invert_y:
+		y=-y
+		axes.y=-axes.y
+	pilot.burn_command=pilot.burn_command or axes.w>.92
+	return pilot.assisted(clampf(x+axes.x,-1.,1.),clampf(y+axes.y,-1.,1.),maxf(axes.z,float(Input.is_key_pressed(KEY_SPACE))),maxf(axes.w,float(Input.is_key_pressed(KEY_SHIFT))))
+func _process(dt):
+	if shooting or leaving:return
+	if pilot.failed or pilot.victory:
+		if pilot.failed and crash:
+			crash.advance(dt)
+		soundstage.drive(pilot,dt,viewmode)
+		prop_sound.drive(pilot.engine,dt,0.,0.)
+		elapsed+=dt
+		if verify and elapsed>.28:
+			var good=outlets.size()==2 and outlets[0].petals.size()==18 and outlets[1].petals.size()==18 and pilot.victory and pilot.passed==5 and soundstage.next_gate==5 and soundstage.layers.turbine.playing
+			print("FLIGHT_VERIFY ",JSON.stringify({"ok":good,"gates":pilot.passed,"seconds":pilot.clock,"sweep_margin":pilot.narrow_clearance,"outlets":outlets.size(),"spent_kg":pilot.engine.used*2.,"thrust_pair":pilot.engine.thrust*2.}))
+			close_player(0 if good else 2)
+			return
+		if demo and elapsed>(6.8 if pilot.failed else 2.15):reset(true)
+		return
+	accumulator+=minf(dt,.12)
+	while accumulator>=1./120.:
+		pilot.advance(1./120.,input_vector());accumulator-=1./120.
+		if not pilot.failed and not pilot.victory and contact.touches_terrain(pilot,valley):
+			pilot.failed=true
+		if pilot.failed or pilot.victory:break
+	if pilot.victory and not pilot.failed and pilot.passed==5 and not demo and not rewarded:
+		rewarded=true
+		payment=Profile.completed()
+	update_pose()
+	if not pilot.failed and not pilot.victory and contact.touches_portal(pilot):pilot.failed=true
+	if pilot.failed and not crash:
+		crash=Crash.new()
+		add_child(crash)
+		crash.begin(self,contact)
+	soundstage.drive(pilot,dt,viewmode)
+	prop_sound.drive(pilot.engine,dt,-1. if viewmode==2 else .62,.52)
+	if not demo and not crash:controller.drive(pilot,dt)
+	if verify and not captured and pilot.clock>=15.8:
+		captured=true
+		verification_frame()
+func verification_frame():
+	await RenderingServer.frame_post_draw
+	var image=get_viewport().get_texture().get_image()
+	var out=OS.get_executable_path().get_base_dir().path_join("verify_flight.png") if OS.has_feature("template") else ProjectSettings.globalize_path("res://../checks/verify_flight.png")
+	print("FLIGHT_VIEW ",image.get_size()," result ",image.save_png(out))
+var controls=[]
+func _pose_shell(draw_trail:bool)->Basis:
+	var t:float=pilot.clock
+	var p=pilot.actual
+	var f=pilot.heading
+	var axes=Basis.looking_at(f,Vector3.UP)
+	ship.position=p
+	ship.basis=axes*Basis(Vector3.BACK,-pilot.bank)*Basis(Vector3.RIGHT,pilot.alpha)
+	for k in [0,1]:
+		var s=k*2-1
+		var wing_angle=pilot.fold*.073+clampf((pilot.gforce-1.)*.006,-.013,.036)
+		var tip_pos=Vector3(s*5.06,-.133,4.131)
+		if airframe==0:
+			wings[k].basis=Basis(Vector3.UP,-s*.579*pilot.fold)*Basis(Vector3.BACK,s*wing_angle)
+			var flap_axis=Vector3(1,-s*.036,s*.308).normalized()
+			controls[k][0].basis=Basis(flap_axis,-s*pilot.aileron+.014*(pilot.gforce-1.))
+			controls[k][1].basis=Basis(Vector3.RIGHT,pilot.elevator-s*pilot.aileron*.31)
+			controls[k][2].basis=Basis(Vector3.RIGHT,-pilot.elevator*.51+s*pilot.aileron*.084)
+			controls[k][3].basis=Basis(Vector3(.654*s,1.,.449).normalized(),pilot.rudder)
+		else:
+			wings[k].basis=Basis(Vector3.BACK,s*clampf((pilot.gforce-1.)*.003,-.009,.02))
+			tip_pos=Vector3(s*4.44,.22,4.83) if airframe==1 else Vector3(s*8.4,.21,2.65)
+		if draw_trail:
+			var tip=wings[k].global_transform*tip_pos
+			ribbon(k,tip,t,clampf((pilot.gforce-1.55)*.126+absf(pilot.roll_rate)*.072,0,.428))
+	return axes
+
+func update_pose():
+	var t:float=pilot.clock
+	var axes=_pose_shell(true)
+	for unit in outlets:unit.pose(pilot.engine)
+	var q=(.095*pilot.engine.n1+.82*pilot.engine.burner)*(.94+.06*sin(t*31.))
+	for m in motors:
+		m.set_shader_parameter("stamp",t);m.set_shader_parameter("throttle",q)
+	for light in lights:light.light_energy=3.41*q
+	for fx in fuel:
+		fx.set_shader_parameter("power",.03*pilot.engine.n1+.87*pilot.engine.burner)
+		fx.set_shader_parameter("stamp",t)
+	update_camera(axes)
+	hud.queue_redraw()
+
+func update_camera(axes:Basis):
+	var t:float=pilot.clock
+	var p=pilot.actual
+	var f=pilot.heading
+	var d:float=pilot.d
+	var distance=36.4+3.26*sin(.716*t)
+	var up=7.32-pilot.gforce*.412
+	var bearing=-pilot.bank*.261+pilot.roll_rate*.052
+	var eye=p+axes*Vector3(pilot.roll_rate*1.201-1.61*sin(pilot.bank),up,distance)
+	var target=p+Vector3.UP*3.62+f*2.76
+	var lens=56.79+2.44*pilot.gforce/6.
+	var side=viewmode==1 if not shooting else cam_style=="side"
+	var nose=viewmode==2 if not shooting else cam_style=="nose"
+	var wingcam=viewmode==3 if not shooting else cam_style=="wing"
+	var passby=false
+	var film=shooting and cam_style in ["cut","outro"]
+	var clean=shooting and cam_style=="clean"
+	if film:
+		if t<2.29999:
+			var u=smoothstep(0.,2.3,t)
+			eye=p+axes*Vector3(2.24*(1.-u),2.61+4.34*u,16.43+20.25*u)
+			target=p+Vector3(.31,1.316+2.32*u,0)
+			lens=55.1+1.88*u;bearing=-.081*(1.-u)-pilot.bank*.22
+		elif t>=6.133333 and t<7.633333:wingcam=true
+		elif t>=10.76666 and t<11.93333:passby=true
+		elif t>=17.33333 and t<19.16666:nose=true
+		elif t>=20.83333 and t<22.66666:side=true
+		elif t>=22.66666:
+			var u=smoothstep(22.67,25.62,t)
+			var a=smoothstep(25.62,30.,t)
+			eye=p+axes*Vector3(6.1*u-43.*a,8.7-68.*a,35.3+38.7*u+267.*pow(a,.78))
+			target=p+Vector3.UP*(3.1-56.*a)
+			lens=53.+7.*u-13.*a
+			bearing=lerpf(-pilot.bank*.14,-.116,a)
+	if side:
+		var u=sin(t*2.16)
+		eye=p+axes*Vector3(15.47,3.74,12.893+7.14*u)
+		target=p+Vector3.UP*1.041
+		lens=68.;bearing=-.27-pilot.bank*.134
+	if nose:
+		var u=(t-17.32)/1.83
+		eye=p+axes*Vector3(-6.61*sin(t*3.),4.613,-22.63-4.56*sin(u*PI))
+		target=p+Vector3.UP*1.73;lens=60.41;bearing=pilot.bank*.187
+	if wingcam:
+		var local=ship.basis
+		eye=p+local*Vector3(-7.22,1.996,5.19)
+		target=p+local*Vector3(-2.64,.17,1.16)
+		lens=72.8;bearing=-pilot.bank*.717-.062
+	if passby:
+		var gate=Course.GATES[2]-306.
+		eye=Course.center(gate)+Basis.looking_at(Course.direction(gate),Vector3.UP)*Vector3(-18.37,-8.41,0)
+		target=p+Vector3.UP*.81+f*1.35
+		lens=clampf(1661./(eye.distance_to(p)+5.),14.9,57.84)
+		bearing=-.087
+	var hits=0.
+	for gate in Course.GATES:hits+=exp(-absf(d-gate-18.)*.048)
+	var shake=.012+.052*hits+.010*absf(pilot.gforce-1.)+.009*absf(pilot.roll_rate)
+	if not shooting and not Profile.shake:shake=0.
+	if wingcam:shake*=.241
+	eye+=Vector3(sin(51*t),cos(63*t),sin(47*t))*shake
+	cam.position=eye;cam.look_at(target,Vector3.UP);cam.rotate_object_local(Vector3.BACK,bearing if classic or Profile.sway else 0.)
+	cam.fov=lens
+	if shooting:hud.visible=not clean and not (side or nose or wingcam or passby or t<2.29 or t>21.2)
+
+func ribbon(k,tip,stamp,force):
+	var mesh=trails[k].mesh
+	var points=paths[k]
+	mesh.clear_surfaces()
+	points.push_front([tip,stamp,force])
+	while points.size()>1 and stamp-points[-1][1]>.266:points.pop_back()
+	if points.size()<3:return
+	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	for item in points:
+		var u=(stamp-item[1])/.266
+		var edge=Vector3.UP*(.044+.211*u)
+		for off in [-1,1]:
+			mesh.surface_set_color(Color(.873,.896,.922,item[2]*pow(1.-u,1.82)))
+			mesh.surface_add_vertex(item[0]+edge*off)
+	mesh.surface_end()
+
+func record(args):
+	var start=int(args[3]);var stop=int(args[4]);var step=int(args[5])
+	var file=FileAccess.open(export_folder+"/telemetry.jsonl",FileAccess.WRITE)
+	var frame=0
+	var subframes=3 if args.has("shutter") else 1
+	for k in range(4):await RenderingServer.frame_post_draw
+	print("CAPTURE ",get_viewport().size," ",RenderingServer.get_video_adapter_name())
+	while frame<stop:
+		if frame>=start and (frame-start)%step==0:
+			update_pose()
+			await RenderingServer.frame_post_draw
+			var img=get_viewport().get_texture().get_image()
+			var name=export_folder+("/%04d.jpg"%frame)
+			var err=img.save_jpg(name,.984)
+			assert(err==OK)
+			if frame%30==0:print("SHOT ",frame,"  distance ",pilot.d,"  gates ",pilot.passed)
+			file.store_line(JSON.stringify({"frame":frame,"time":pilot.clock,"d":pilot.d,"position":[ship.position.x,ship.position.y,ship.position.z],"bank":pilot.bank,"fold":pilot.fold,"speed":pilot.speed,"g":pilot.gforce,"alpha":pilot.alpha,"yaw":pilot.yaw,"gamma":pilot.gamma,"roll_rate":pilot.roll_rate,"aileron":pilot.aileron,"elevator":pilot.elevator,"thrust":pilot.request.w,"passed":pilot.passed,"input":[pilot.request.x,pilot.request.y,pilot.request.z,pilot.request.w],"camera":[cam.position.x,cam.position.y,cam.position.z]}))
+		for j in range(4):
+			if pilot.victory:pilot.integrate(1./120.,pilot.profile())
+			else:pilot.advance(1./120.,pilot.demo_input())
+			if j+1<subframes and frame>=start and (frame-start)%step==0:
+				update_pose()
+				await RenderingServer.frame_post_draw
+				var sub=get_viewport().get_texture().get_image()
+				var dst=export_folder+("/%04d_%d.jpg"%[frame,j+1])
+				sub.save_jpg(dst,.97)
+		frame+=1
+	file.close()
+	print("END ",JSON.stringify(pilot.events))
+	get_tree().quit()
