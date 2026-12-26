@@ -1,7 +1,7 @@
 extends Control
 
-const TABS=["tab_display","tab_flight","tab_audio","tab_performance"]
-const PRESETS=["graphics","guides","grade","fps_cap","resolution"]
+const TABS=["tab_display","tab_flight","tab_audio","tab_performance","tab_sortie"]
+const PRESETS=["steering_mode","graphics","guides","grade","fps_cap","resolution"]
 const ROW_TOP=114
 const ROW_HEIGHT=89
 var hub
@@ -19,30 +19,32 @@ func setup(menu,category:int):
 	low_fx=OS.get_cmdline_user_args().has("--low-fx")
 	panel=hub.glass(self,175,55,930,610,32,Color(.014,.04,.066,.86))
 	hub.label(panel,35,21,215,54,"系统设置",30,hub.INK,hub.bold)
-	hub.label(panel,273,28,275,41,["画面与显示","飞行与操控","声音与音量","性能与帧率"][tab],21,hub.INK,hub.bold)
-	hub.label(panel,571,27,242,43,"LB / RB    切换分类" if hub.using_pad else "Q / E    切换分类",15,hub.MUTED,hub.regular,HORIZONTAL_ALIGNMENT_RIGHT)
+	hub.label(panel,273,28,275,41,["画面与显示","飞行与操控","声音与音量","性能与帧率","起降与模拟"][tab],21,hub.INK,hub.bold)
+	hub.label(panel,571,27,242,43,"轻触左侧分类切换" if Profile.touch_ui else ("LB / RB    切换分类" if hub.using_pad else "Q / E    切换分类"),15,hub.MUTED,hub.regular,HORIZONTAL_ALIGNMENT_RIGHT)
 	hub.key_button(panel,"back",848,25,48,48,"","cross",false,18,"关闭",24)
 	hub.line(panel,34,91,862,1,Color(1,1,1,.2))
 	hub.line(panel,240,115,1,457,Color(1,1,1,.15))
 	for i in TABS.size():
-		hub.key_button(panel,TABS[i],31,121+i*73,177,55,["画面","飞行","声音","性能"][i],["full","control","volume","tune"][i],i==tab,18,"",18)
+		hub.key_button(panel,TABS[i],31,121+i*73,177,55,["画面","飞行","声音","性能","起降"][i],["full","control","volume","tune","launch"][i],i==tab,18,"",18)
 	hub.key_button(panel,"quit",31,516,177,55,"退出游戏","off",false,17,"",18)
 	match tab:
 		0:
 			var quality_hint="启动时已锁定节能模式" if low_fx else "调整画质与渲染负载"
 			choice("graphics","画质",quality_hint,["节能","均衡","精细"],0 if low_fx else Profile.graphics,low_fx)
-			choice("guides","航线指引","选择飞行指引的醒目程度",["极简","写实","醒目"],Profile.guides)
+			choice("guides","标记显示","调节信标与地标的显示强度",["极简","写实","醒目"],Profile.guides)
 			choice("grade","画面色调","调整飞行场景的色彩风格",["原色","电影","通透"],Profile.grade)
-			toggle("full","全屏显示","F11    切换全屏与窗口",get_window().mode==Window.MODE_FULLSCREEN)
+			if not OS.has_feature("android"):toggle("full","全屏显示","F11    切换全屏与窗口",get_window().mode==Window.MODE_FULLSCREEN)
 			toggle("motion","背景演示","主菜单视频与机库自动旋转",not Profile.still)
 			initial="guides"+str(Profile.guides) if low_fx else "graphics"+str(Profile.graphics)
 		1:
-			toggle("assist","轻度导航辅助","接近航门时修正小幅偏差",Profile.assist)
+			var tips:=["左键加力，右键回中，WASD 环顾","WASD 飞行，Shift 或右键加力","左键拖动，松开回中，右键加力"]
+			choice("steering_mode","外接操控" if Profile.touch_ui else "操控方式",tips[Profile.steering_mode],["鼠标直控","键盘驾驶","鼠标拖杆"],Profile.steering_mode)
 			toggle("ghost","最佳航迹","显示个人最佳飞行轨迹",Profile.ghost)
 			toggle("sway","转弯镜头倾斜","镜头随战机侧倾",Profile.sway)
-			toggle("shake","镜头震动","飞行中的震动反馈",Profile.shake)
+			toggle("shake","镜头震动","飞行震动与边缘光效动画",Profile.shake)
 			toggle("invert_y","反转垂直输入","对调抬升与下降操作",Profile.invert_y)
-			initial="assist"
+			toggle("assist","起飞时辅助驾驶","轻触右侧档位开关" if Profile.touch_ui else "F1 切换自动 / 手动档",Profile.assist)
+			initial="steering_mode"+str(Profile.steering_mode)
 		2:
 			toggle("sound","游戏声音","控制全部游戏声音",not Profile.muted)
 			toggle("music","飞行音乐","控制飞行时的配乐",Profile.music)
@@ -56,11 +58,19 @@ func setup(menu,category:int):
 			toggle("fps_meter","显示实时帧率","在生涯与自由飞行中显示",Profile.fps_meter)
 			hub.label(panel,273,489,620,40,"主菜单限 30 帧，飞行窗口切至后台会自动降低负载。",15,hub.MUTED)
 			initial="fps_cap"+str(Profile.fps_cap)
+		4:
+			toggle("quick_start","快速起飞","直接进入航线，接力与复飞始终跳过滑跑",Profile.quick_start)
+			toggle("advanced","进阶操控","手动管理着陆构型、刹车与燃油",Profile.advanced)
+			toggle("dynamic_weather","动态天气","自由探索中的昼夜、云雾与侧风",Profile.dynamic_weather)
+			hub.label(panel,273,411,604,32,"左杆操纵，按住推力滑跑，达到 VR 后上推拉起。" if Profile.touch_ui else "I   进近引导      L   起落架      N   襟翼      Ctrl   制动",16,hub.SKY,hub.bold)
+			hub.label(panel,273,460,604,32,"轻触进近引导返航，放下起落架与襟翼，停稳后补给。" if Profile.touch_ui else "F2   自由摄影      F3   回放      U   停稳后补给",16,hub.MUTED)
+			hub.label(panel,273,509,604,32,"进阶模式与辅助驾驶可分别开关。",15,hub.MUTED)
+			initial="quick_start"
 	wire_focus()
 
 func row(title:String,description:String,warning=false)->int:
-	var y=ROW_TOP+rows.size()*ROW_HEIGHT
-	if not rows.is_empty():hub.line(panel,273,y-10,621,1,Color(1,1,1,.12))
+	var y=ROW_TOP+rows.size()*(78 if tab==1 else ROW_HEIGHT)
+	if not rows.is_empty():hub.line(panel,273,y-(8 if tab==1 else 10),621,1,Color(1,1,1,.12))
 	hub.label(panel,273,y+2,249,33,title,19,hub.INK,hub.bold)
 	hub.label(panel,273,y+37,272,26,description,15,hub.AMBER if warning else hub.MUTED)
 	return y+7
@@ -120,7 +130,7 @@ func change_level(amount:float,id:String):
 	Profile.persist()
 
 func wire_focus():
-	var tabs=[hub.buttons.tab_display,hub.buttons.tab_flight,hub.buttons.tab_audio,hub.buttons.tab_performance,hub.buttons.quit]
+	var tabs=[hub.buttons.tab_display,hub.buttons.tab_flight,hub.buttons.tab_audio,hub.buttons.tab_performance,hub.buttons.tab_sortie,hub.buttons.quit]
 	var start=1 if tab==0 and low_fx else 0
 	var close=hub.buttons.back
 	for i in tabs.size():
@@ -155,7 +165,7 @@ func select_option(id:String):
 		return
 	var focus=id
 	match id:
-		"assist","shake","ghost","sway","invert_y","music","vsync","fps_meter":
+		"advanced","dynamic_weather","quick_start","assist","shake","ghost","sway","invert_y","music","vsync","fps_meter":
 			Profile.set(id,not Profile.get(id))
 			if id=="music":Profile.apply_audio()
 			if id=="vsync":RenderQuality.apply_preset()

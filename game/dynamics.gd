@@ -3,6 +3,8 @@ extends RefCounted
 # Parameters are for this fictional airframe. Not an aircraft performance model.
 const G=9.80665
 const EngineModel=preload("res://propulsion/engine_state.gd")
+const Abilities=preload("res://systems/abilities.gd")
+var skills=Abilities.new()
 # Identical linked throttles for the two engines in the corridor build.
 var engine=EngineModel.new()
 var burn_command=false
@@ -60,9 +62,11 @@ func profile()->Vector4:
     return Vector4(mu,path,sweep,.92 if clock<20.1 else 1.)
 func integrate(dt:float,order:Vector4):
     clock+=dt
+    skills.tick(dt)
     request=order
     # A finite actuator bandwidth prevents instantaneous reversals.
-    var roll_demand=clampf(7.63*(order.x-bank),-2.18*roll_gain,2.18*roll_gain)
+    var response=roll_gain*skills.vector_gain()
+    var roll_demand=clampf(7.63*skills.vector_gain()*(order.x-bank),-2.18*response,2.18*response)
     var roll_acc=clampf((roll_demand-roll_rate)*11.,-6.82,6.82)
     roll_rate+=roll_acc*dt
     bank=clampf(bank+roll_rate*dt,-1.345,1.345)
@@ -75,7 +79,12 @@ func integrate(dt:float,order:Vector4):
     # Legacy guidance supplies a desired dry thrust fraction. A player
     # lever takes precedence. Nominal initial mass includes both fuel loads.
     var lever=clampf((order.w-.0625)/.9375,0.,1.) if throttle_trim<0. else throttle_trim
-    engine.step(dt,1. if burn_command else lever,burn_command,true)
+    if skills.active==Abilities.BRAKE:
+        lever=.16
+        burn_command=false
+        drag+=maxf(0.,minf(17.,(speed-112.)*.7))
+    elif skills.extra_speed()>0.:burn_command=true
+    engine.step(dt,1. if burn_command else lever,burn_command,true,skills.fuel_ratio(),1.+skills.extra_speed()*.012)
     aircraft_kg=7870.+2.*(engine.data.mass_kg+engine.fuel_kg)
     var mass=11410.-2.*engine.used if reference_mode else aircraft_kg
     acceleration=(2000.*engine.thrust/mass-drag-G*sin(gamma))

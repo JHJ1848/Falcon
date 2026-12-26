@@ -182,6 +182,6 @@ func _batch(model: int, instances: Array) -> void:
 		chunk.visibility_range_end = limits[lod]
 		if lod == 2 or economy:
 			chunk.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		if near==0. and Course.stage.get("free",false):chunk.set_meta(&"flight_instances",instances)
+		if near==0.:chunk.set_meta(&"flight_instances",instances)
 		terrain.add_child(chunk)
 		near = limits[lod]

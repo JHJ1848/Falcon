@@ -176,7 +176,7 @@ func preview(id:int):
 func other_details(id:int):
 	var relay=id==9
 	hub.label(detail,26,14,450,42,"无限接力" if relay else "经典裂谷",24,hub.INK,hub.bold)
-	var brief="每完成一段即转入下一空域，保留积分，挑战最远航程。" if relay else "穿过五道航门。驾驶夜隼时，在第四道窄门前收翼。"
+	var brief="每完成一段即转入下一空域，保留积分，挑战最远航程。" if relay else "自由选线抵达终点。五道航门均可绕过。"
 	hub.label(detail,26,59,781,31,brief,17,hub.INK)
 	var extra="夜隼收翼    /    空格键 或 手柄 A"
 	if relay:

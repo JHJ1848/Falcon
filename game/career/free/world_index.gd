@@ -8,8 +8,9 @@ class Obstacle:
 	var bounds: AABB
 	var inv: Transform3D
 	var surface: TriangleMesh
-	var rotor: Node3D
-	var previous_rotor: Transform3D
+	var motion: Node3D
+	var mount := Transform3D.IDENTITY
+	var previous_inv: Transform3D
 	var last_tick := -1
 	var is_rock := false
 	var rake: float
@@ -20,21 +21,46 @@ var cells := {}
 var _surfaces := {}
 var _tick := 0
 var _box := BoxMesh.new()
+var _patrols: Array[Obstacle] = []
 
 func nearby(at: Vector3, out: Array[Obstacle]) -> void:
 	out.clear()
 	_tick += 1
 	var key := Vector2i(floori(at.x / CELL), floori(at.z / CELL))
+	# Patrol vehicles change cells during a flight. Refresh their narrow
+	# phase only close to the aircraft; no grid rebuild is necessary.
+	for item in _patrols:
+		if item.motion.global_position.distance_squared_to(at) > 35. * 35.:continue
+		var pose := item.motion.global_transform * item.mount
+		item.bounds = (pose * _box.get_aabb()).grow(MARGIN)
+		if item.bounds.has_point(at):
+			_track(item, pose)
+			out.append(item)
 	if not cells.has(key):
 		return
 	for item: Obstacle in cells[key]:
 		if item.bounds.has_point(at):
-			if item.rotor:
-				var live := item.rotor.global_transform.affine_inverse()
-				item.previous_rotor = item.inv if item.last_tick == _tick - 1 else live
-				item.inv = live
-				item.last_tick = _tick
+			if item.motion:_track(item, item.motion.global_transform)
 			out.append(item)
+
+func _track(item: Obstacle, pose: Transform3D) -> void:
+	var live := pose.affine_inverse()
+	item.previous_inv = item.inv if item.last_tick == _tick - 1 else live
+	item.inv = live
+	item.last_tick = _tick
+
+# For approach planning only. A tall bridge, moving wind-turbine rotor
+# sweep or the snow over an avalanche gallery is absent from the height map.
+# Bounds already include 16 m of lateral margin for the widest aircraft.
+func obstacle_top(at: Vector3) -> float:
+	var key := Vector2i(floori(at.x / CELL), floori(at.z / CELL))
+	var top := -INF
+	if not cells.has(key):return top
+	for item: Obstacle in cells[key]:
+		var box := item.bounds
+		if at.x >= box.position.x and at.x <= box.end.x and at.z >= box.position.z and at.z <= box.end.z:
+			top = maxf(top, box.end.y - MARGIN)
+	return top
 
 func clear_motion() -> void:
 	_tick += 1
@@ -100,9 +126,16 @@ func build(terrain) -> void:
 		var basis: Transform3D = spec[0]
 		if not rendered.has(basis.origin):
 			_static(_box, basis.scaled_local(spec[1]), _triangles(_box), _box.get_aabb())
+	if terrain.has_meta(&"apron_traffic"):
+		for spec in terrain.get_meta(&"apron_traffic"):
+			var patrol := Obstacle.new()
+			patrol.motion = spec[0]
+			patrol.mount = Transform3D(Basis.from_scale(spec[1]), spec[2])
+			patrol.surface = _triangles(_box)
+			_patrols.append(patrol)
 	for hub: MeshInstance3D in terrain._rotors:
 		var blade := Obstacle.new()
-		blade.rotor = hub
+		blade.motion = hub
 		blade.surface = _triangles(hub.mesh)
 		var hub_pose := hub.global_transform
 		_index(blade, hub_pose * AABB(Vector3(-52,-52,-4),Vector3(104,104,8)))

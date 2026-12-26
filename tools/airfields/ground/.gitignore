@@ -1,0 +1,4 @@
+# Private CAD working files and isolated Godot geometry probes.
+.scratch/
+__pycache__/
+forge-*/

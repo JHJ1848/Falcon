@@ -4,6 +4,7 @@ render_mode unshaded, cull_front, depth_draw_never, depth_test_disabled, shadows
 
 uniform float ignition = 0.0;
 uniform float opacity = 1.0;
+uniform int samples = 10;
 varying vec3 eye;
 varying vec3 exit_point;
 
@@ -27,14 +28,14 @@ void fragment() {
 	if (stop <= start) { discard; }
 	// Keep the integration lattice independent of scene depth. Clipping the last
 	// interval avoids reprojecting the texture onto gate walls and debris.
-	float dt = (mid + chord - start) / 18.0;
+	float dt = (mid + chord - start) / float(samples);
 	float t = start + dt * 0.5;
 	float warmth = 0.63 * exp(-life * 2.66) + 0.14 * ignition;
 	float cooling = smoothstep(0.32, 1.3, life);
 	vec3 drift = vec3(0.026, -0.24, 0.14) * life;
 	vec3 radiance = vec3(0.0);
 	float transmission = 1.0;
-	for (int i = 0; i < 18; ++i) {
+	for (int i = 0; i < samples; ++i) {
 		vec3 p = eye + dir * t;
 		vec3 q = p * 0.34 + drift;
 		float body = eddy(q + vec3(0.72, 0.23, 0.43));

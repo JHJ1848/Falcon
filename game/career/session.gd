@@ -4,6 +4,7 @@ extends "res://flight.gd"
 const Stages = preload("res://career/stages.gd")
 const Aviator = preload("res://career/aviator.gd")
 const Landscape = preload("res://career/landscape.gd")
+const WorldContact = preload("res://career/free/contact.gd")
 const Run = preload("res://career/run.gd")
 const Overlay = preload("res://career/overlay.gd")
 const Nav = preload("res://career/signals.gd")
@@ -13,7 +14,8 @@ var run
 var paused := false
 var result_shown := false
 var supply := false
-var countdown := 2.
+var _ended := false
+var countdown := 0. # Kept for legacy photo and demonstration consumers.
 var overlay
 var signals
 var surface_fx
@@ -27,26 +29,19 @@ var shake := 0.
 var steer := Vector3.ZERO
 var transition := false
 var hide_instruments := false
-var intro := 2.
+var _force_launch:=false
 var lost_focus := false
-var prefer_mouse := false
-var pointer_anchor := Vector2.ZERO
-var pointer := Vector2.ZERO
-var pointer_boost := false
 
 func select_flight():
 	HUD = preload("res://career/instruments.gd")
 	if Profile.stage_id < 0 or not Profile.unlocked(Profile.stage_id):
 		Profile.stage_id = 0
 	stage = Stages.get_stage(Profile.stage_id)
-	pilot = Aviator.new()
+	pilot = FreePilot.new() if Profile.manual else Aviator.new()
 	run = Run.new()
 
 func create_panel():
 	return Overlay.new()
-
-func create_contact():
-	return Contact.new()
 
 func _ready():
 	classic=false
@@ -68,6 +63,9 @@ func _ready():
 	panels.add_child(photo)
 	photo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	if not Input.get_connected_joypads().is_empty():controller.device=Input.get_connected_joypads()[0]
+	recording=preload("res://career/recording.gd").new()
+	panels.add_child(recording)
+	recording.attach(self)
 	_begin_leg("")
 	var curtain=RenderQuality.get_node_or_null("Departure")
 	if curtain and curtain.get_child_count():curtain.get_child(0).depart()
@@ -76,11 +74,13 @@ func _ready():
 		if not get_window().has_focus(): action("pause")
 
 func build_space():
-	pilot.setup(stage,Profile.levels[airframe],Profile.assist)
+	pilot.setup(stage,Profile.levels[airframe])
 	valley = Landscape.new()
 	valley.frame_id = airframe
 	add_child(valley)
 	preload("res://career/escarpment/cliffs.gd").populate(valley)
+	if stage.get("free",false) and Profile.operation==1:
+		preload("res://operations/catalog.gd").build_slalom(valley)
 	valley.illuminate(world,sun)
 	if Profile.low_fx():
 		world.ssao_enabled = false
@@ -94,6 +94,7 @@ func _begin_leg(perk:String,from_checkpoint:=false):
 	Profile.result = 0
 	rewarded = false
 	result_shown = false
+	_ended = false
 	supply = false
 	report = {}
 	elapsed = 0.
@@ -105,13 +106,30 @@ func _begin_leg(perk:String,from_checkpoint:=false):
 	if stage.leg>0 and perk!="cell": pilot.energy=.45
 	if from_checkpoint:run.resume_at_gate(pilot)
 	else:run.begin(stage,self,perk)
-	prefer_mouse = false
-	pointer_boost = false
+	if not is_instance_valid(airfield) or airfield.get_parent()!=valley:
+		open_airfield()
+		if stage.get("free",false) and Profile.operation<0:
+			expedition=preload("res://expedition/world.gd").new()
+			valley.add_child(expedition)
+			expedition.build(self)
+	if not stage.get("free",false) or Profile.operation>=0:expedition=null
+	if Profile.operation>=0 and not demo:
+		if not operation:
+			operation=preload("res://operations/operations.gd").new()
+			add_child(operation)
+		operation.begin(self,Profile.operation)
+	airfield.begin(not (demo or stage.relay or from_checkpoint) and (_force_launch or not Profile.quick_start))
+	_force_launch=false
+	countdown=0.
+	recording.reset()
+	arm_controls()
 	controller.reset()
-	if not contact.has_method("touches_world"):
-		contact = create_contact()
+	# Reuse the spatial index across retries only on the same landscape.
+	if not demo and contact is WorldContact and contact.terrain_id==valley.get_instance_id():
+		contact.reset_hit()
+	else:
+		contact=Contact.new() if demo else WorldContact.new()
 		contact.bind(self)
-	else:contact.reset_hit()
 	if is_instance_valid(surface_fx):surface_fx.free()
 	surface_fx=preload("res://career/surface_fx.gd").new()
 	add_child(surface_fx)
@@ -131,6 +149,7 @@ func _begin_leg(perk:String,from_checkpoint:=false):
 
 func _travel(next_stage:Dictionary,perk:String):
 	transition=true
+	disarm_controls()
 	_muffle(true)
 	overlay.close_panel()
 	var curtain=preload("res://career/departure.gd").new()
@@ -146,17 +165,20 @@ func _change_course(next_stage:Dictionary,perk:String,automatic:bool):
 	var rebuild = stage.id != next_stage.id or stage.leg != next_stage.leg
 	stage = next_stage
 	demo = automatic
-	pilot = Aviator.new()
+	var carry = pilot.computer if next_stage.leg>0 and not demo and pilot.navigating else null
+	pilot = Aviator.new() if demo else FreePilot.new()
 	Profile.configure(pilot)
+	if carry:
+		pilot.computer.enabled=carry.enabled
+		pilot.computer.spent=carry.spent
 	if rebuild:
 		Course.setup(stage)
 		remove_child(valley)
 		valley.queue_free()
 		build_space()
 	else:
-		pilot.setup(stage,Profile.levels[airframe],Profile.assist)
-	intro = 1.1 if not rebuild else 1.8
-	countdown = intro
+		pilot.setup(stage,Profile.levels[airframe])
+	countdown = 0.
 	_begin_leg(perk)
 
 func reset(auto:bool):
@@ -180,12 +202,13 @@ func _notification(what):
 		_keep_relay()
 
 func _muffle(stop:bool):
+	radio.pause(stop)
 	for p in soundstage.layers.values()+prop_sound.players+prop_sound.effects+[signals.readout,signals.ticks]:
 		p.stream_paused = stop
 	if stop: controller.reset()
 
 func can_recover()->bool:
-	return pilot.failed and not demo and not stage.relay and not run.recovered and not run.checkpoint.is_empty()
+	return not operation and pilot.failed and not demo and not stage.relay and not run.recovered and not run.checkpoint.is_empty()
 
 func _accept_loss():
 	# A loss with a checkpoint has a provisional award. Commit only if
@@ -197,11 +220,13 @@ func _accept_loss():
 
 func _recover():
 	if not can_recover() or not report.get("pending",false):return
-	pilot=Aviator.new()
+	var carry=pilot.computer
+	pilot=FreePilot.new()
 	Profile.configure(pilot)
-	pilot.setup(stage,Profile.levels[airframe],Profile.assist)
-	countdown=1.45
-	intro=countdown
+	pilot.computer.enabled=carry.enabled
+	pilot.computer.spent=carry.spent
+	pilot.setup(stage,Profile.levels[airframe])
+	countdown=0.
 	_begin_leg("",true)
 	run.announce("已复飞    本局保留通关与收集奖励")
 
@@ -232,11 +257,12 @@ func action(id:String):
 	# Ignore a repeated restart/demo key left down as the previous leg ends.
 	if supply and id not in ["magnet","cell","risk","finish"]:return
 	match id:
+		"assist":
+			if paused and not demo:pilot.computer.toggle()
 		"pause":
 			if pilot.failed or pilot.victory or paused or result_shown:return
 			paused = true
-			prefer_mouse = false
-			pointer_boost = false
+			disarm_controls()
 			_muffle(true)
 			valley.set_process(false)
 			hud.queue_redraw()
@@ -245,13 +271,15 @@ func action(id:String):
 			if not paused or supply or result_shown:return
 			overlay.close_panel()
 			paused = false
+			arm_controls()
 			_muffle(false)
 			valley.set_process(true)
 			hud.queue_redraw()
 		"recover":_recover()
 		"retry","demo":
+			if id=="demo" and operation:return
 			reset(id=="demo")
-		"home","routes","bay":
+		"home","routes","bay","operations","pilot":
 			_menu(id)
 		"next","relay":
 			var next_id:int = 9 if id=="relay" else stage.id+1
@@ -271,11 +299,12 @@ func action(id:String):
 				supply = false
 				_muffle(false)
 				pilot.victory = true
+				_ended=true # Only the legs reaching their finish have been banked.
 				_settle(run.legs>0,"安全返航")
 				_show_result()
 
 func _menu_key():
-	if result_shown:_menu("routes")
+	if result_shown:_menu("operations" if operation else "routes")
 	elif supply:action("finish")
 	elif paused:action("resume")
 	elif pilot.failed or pilot.victory:
@@ -283,8 +312,30 @@ func _menu_key():
 		else: _show_result()
 	else:action("pause")
 
+func skills_available()->bool:
+	return super.skills_available() and not paused and not transition
+
+func _switch_driver():
+	if paused and overlay.buttons.has("assist"):
+		overlay.buttons.assist.pressed.emit()
+	elif not overlay.visible:
+		use_system(KEY_F1)
+
 func _unhandled_key_input(e):
 	if not e.pressed or e.echo or leaving or transition: return
+	if flight_input.enabled and not paused and not overlay.visible:
+		if airfield.command(e.keycode):
+			get_viewport().set_input_as_handled()
+			return
+		if airfield.phase==airfield.Phase.FLIGHT:
+			if operation and e.keycode==KEY_K:
+				operation.command(KEY_K)
+				get_viewport().set_input_as_handled()
+				return
+			if expedition and e.keycode==KEY_J:
+				expedition.command(KEY_J)
+				get_viewport().set_input_as_handled()
+				return
 	match e.keycode:
 		KEY_ESCAPE:_menu_key()
 		KEY_R:action("retry")
@@ -306,7 +357,9 @@ func _unhandled_key_input(e):
 			Profile.apply_audio()
 			Profile.persist()
 		KEY_V:controller.toggle()
-		KEY_Q:pilot.throttle_trim = -1.
+		KEY_F1:_switch_driver()
+		KEY_Q,KEY_E,KEY_T:
+			if not paused and not overlay.visible:use_system(e.keycode)
 		KEY_F11:
 			Profile.fullscreen=get_window().mode!=Window.MODE_FULLSCREEN
 			get_window().mode=Window.MODE_FULLSCREEN if Profile.fullscreen else Window.MODE_WINDOWED
@@ -316,6 +369,15 @@ func _unhandled_key_input(e):
 
 func _input(e):
 	if leaving or not is_node_ready(): return
+	if is_instance_valid(recording) and not photo.active:
+		if recording.active:
+			recording.handle(e)
+			get_viewport().set_input_as_handled()
+			return
+		if e is InputEventKey and e.pressed and e.keycode==KEY_F3 and not e.echo:
+			recording.open()
+			get_viewport().set_input_as_handled()
+			return
 	if is_instance_valid(photo):
 		if photo.active:
 			photo.handle(e)
@@ -335,21 +397,10 @@ func _input(e):
 		elif e.button_index in [JOY_BUTTON_B, JOY_BUTTON_START]:
 			get_viewport().set_input_as_handled()
 			_menu_key()
-	# Releasing the mouse must always brake, including over a UI control.
-	if e is InputEventMouseButton and not e.pressed:
-		if e.button_index==MOUSE_BUTTON_LEFT:prefer_mouse=false
-		if e.button_index==MOUSE_BUTTON_RIGHT:pointer_boost=false
-	if prefer_mouse and e is InputEventMouseMotion:
-		pointer=e.position
+	if not paused and not transition and not overlay.visible:flight_input.handle(e)
 
 func _unhandled_input(e):
 	if leaving:return
-	if e is InputEventMouseButton and e.pressed and not overlay.visible and not demo and not pilot.failed and not pilot.victory:
-		if e.button_index==MOUSE_BUTTON_LEFT:
-			pointer_anchor=e.position
-			pointer=e.position
-			prefer_mouse=true
-		if e.button_index==MOUSE_BUTTON_RIGHT:pointer_boost=true
 	if e is InputEventJoypadMotion:
 		if absf(e.axis_value)>.22:controller.device=e.device
 	elif e is InputEventJoypadButton and e.pressed:
@@ -357,65 +408,78 @@ func _unhandled_input(e):
 		match e.button_index:
 			JOY_BUTTON_START,JOY_BUTTON_B:_menu_key()
 			JOY_BUTTON_Y:action("retry")
+			JOY_BUTTON_LEFT_SHOULDER:_switch_driver()
 			JOY_BUTTON_X:
 				if not overlay.visible and not pilot.failed:cycle_camera()
 			JOY_BUTTON_BACK:controller.toggle()
+			JOY_BUTTON_DPAD_DOWN,JOY_BUTTON_DPAD_UP,JOY_BUTTON_DPAD_LEFT,JOY_BUTTON_DPAD_RIGHT:
+				if not flight_input.enabled or overlay.visible:return
+				if operation and Profile.operation==2:
+					var kind:=[JOY_BUTTON_DPAD_LEFT,JOY_BUTTON_DPAD_UP,JOY_BUTTON_DPAD_DOWN,JOY_BUTTON_DPAD_RIGHT].find(e.button_index)
+					airfield.command(KEY_1+kind)
+				else:
+					match e.button_index:
+						JOY_BUTTON_DPAD_UP:airfield.command(KEY_I)
+						JOY_BUTTON_DPAD_DOWN:airfield.command(KEY_L)
+						JOY_BUTTON_DPAD_LEFT:airfield.command(KEY_N)
+						JOY_BUTTON_DPAD_RIGHT:airfield.command(KEY_ENTER)
+			JOY_BUTTON_RIGHT_STICK:
+				if operation and not overlay.visible and airfield.enroute:operation.command(KEY_K)
+				elif expedition and not overlay.visible and airfield.enroute:expedition.command(KEY_J)
 			JOY_BUTTON_A:
-				if can_recover():action("recover")
+				if airfield.phase==airfield.Phase.PARKED and not paused:airfield.command(KEY_U)
+				elif airfield.phase==airfield.Phase.HOLD and not paused:airfield.command(KEY_ENTER)
+				elif can_recover():action("recover")
 				elif (pilot.failed or pilot.victory) and not overlay.visible and not demo:_show_result()
 
 func _process(dt):
 	if leaving or paused or transition:return
+	airfield.advance(dt)
 	if result_shown or supply:
 		if crash:
 			if elapsed<9.:
 				elapsed+=dt
 				crash.advance(dt)
 				surface_fx.advance(dt)
-		else:_coast(dt)
+		elif not operation and airfield.failure.is_empty():_coast(dt)
 		_quiet(dt)
 		return
 	if pilot.failed or pilot.victory:
+		_finish_leg_once()
 		elapsed += dt
 		if crash:
 			crash.advance(dt)
 			surface_fx.advance(dt)
-		else:_coast(dt)
+		elif not operation and airfield.failure.is_empty():_coast(dt)
 		_quiet(dt)
 		if demo:
 			if elapsed>(6.8 if crash else 2.3):reset(true)
 		elif elapsed>(6.25 if crash else (.74 if pilot.failed else 1.08)):
 			_show_result()
 		return
-	if countdown>0.:
-		countdown = maxf(0.,countdown-minf(dt,.1))
-		update_pose()
-		signals.update(self)
-		soundstage.drive(pilot,dt,viewmode)
-		prop_sound.drive(pilot.engine,dt,.6,.35)
-		return
 	accumulator += minf(dt,.12)
 	while accumulator>=STEP:
 		accumulator -= STEP
-		var command:Vector4 = input_vector()
-		if not demo:
-			if pointer_boost:command.w=1.
-			if prefer_mouse:
-				var steer_mouse := (pointer-pointer_anchor).limit_length(108.)/108.
-				var aim := steer_mouse * Vector2(1.,1. if Profile.invert_y else -1.)
-				command=pilot.assisted(aim.x,aim.y,command.z,command.w)
-		_simulate(command)
+		_simulate(input_vector())
+		if not demo:recording.sample(STEP)
 		if pilot.failed or pilot.victory:break
 	update_pose()
 	signals.update(self)
-	if pilot.failed or pilot.victory:_end_leg()
+	if pilot.failed or pilot.victory:_finish_leg_once()
 	surface_fx.advance(dt)
 	soundstage.drive(pilot,dt,viewmode)
 	prop_sound.drive(pilot.engine,dt,-1. if viewmode in [2,4] else .62,.335 if viewmode==4 else .52)
 	if not demo and not pilot.failed and not pilot.victory:controller.drive(pilot,dt)
 
 func _simulate(command:Vector4):
+	if airfield.before_step(STEP,command):return
 	pilot.advance(STEP,command)
+	if pilot.navigating:
+		_pose_shell(false)
+		if not pilot.victory and contact.touches_world(pilot,valley):pilot.failed=true
+		run.advance(pilot,valley)
+		if operation:operation.step(STEP)
+		return
 	if not pilot.failed and not pilot.victory and contact.touches_terrain(pilot,valley):
 		pilot.failed = true
 	# Evaluate deployed wings and tail at 120 Hz around the timing plane,
@@ -438,21 +502,29 @@ func _settle(won:bool,reason:String):
 	if Profile.isolated:
 		print("SETTLED ",stage.id," ",JSON.stringify(report))
 
+func _finish_leg_once():
+	if _ended:return
+	_ended=true
+	_end_leg()
+
 func _end_leg():
+	if operation:
+		end_operation()
+		return
 	_exit_cabin()
-	prefer_mouse = false
-	pointer_boost = false
+	disarm_controls()
 	controller.reset()
 	signals.hide()
 	hud.queue_redraw()
 	if pilot.failed:
-		var reason = "错过第 %d 道航门"%(pilot.passed+1)
+		var reason = airfield.failure if not airfield.failure.is_empty() else "错过第 %d 道航门"%(pilot.passed+1)
 		if not pilot.missed:
 			crash = Crash.new()
 			add_child(crash)
 			crash.begin(self,contact)
 			reason = contact.name+("触地" if contact.ground_hit else "撞上第 %d 道航门"%(pilot.hit_gate+1))
-			if contact.ground_hit and stage.region==0:reason=contact.name+"触水"
+			if pilot.navigating and not contact.ground_hit:reason=contact.name+"碰撞"
+			if contact.ground_hit and stage.region==0 and contact.point.y<.1:reason=contact.name+"触水"
 		else:signals.pulse(-9.,.68,true)
 		if can_recover():
 			report=run.stats(pilot,false,reason)
@@ -469,6 +541,7 @@ func _end_leg():
 
 func _show_result():
 	if result_shown or supply or demo:return
+	if pilot.failed or pilot.victory:_finish_leg_once()
 	if stage.relay and pilot.victory and report.is_empty():
 		supply = true
 		overlay.show_supply(Stages.get_stage(9,run.legs))
@@ -476,7 +549,8 @@ func _show_result():
 		result_shown = true
 		if crash:crash.hud.hide()
 		hud.hide()
-		overlay.show_result(report)
+		if operation:overlay.show_operation(report)
+		else:overlay.show_result(report)
 
 func _coast(dt:float):
 	# Let the jet clear the timing line and bank into open sky as results arrive.
@@ -484,7 +558,7 @@ func _coast(dt:float):
 	var t = elapsed
 	var k = 1.-exp(-t*.82)
 	var forward:Vector3 = pilot.heading
-	var frame = Basis.looking_at(forward,Vector3.UP)
+	var frame := flight_axes()
 	var at:Vector3 = pilot.actual+forward*154.*k + Vector3.UP*pow(k,2.)*48.
 	at.y = maxf(at.y,valley.ground_y(at)+7.)
 	ship.position = at
@@ -518,17 +592,24 @@ func _fly_from_deck(axes:Basis):
 	cam.set_cull_mask_value(AIRCRAFT_LAYER,false)
 	cam.near=.025
 	cam.fov=74.
-	var t:float=pilot.clock
+	var t:float=airfield.time if airfield and not demo else pilot.clock
 	var eye:Vector3=pilot.actual+ship.basis*Vector3(0.,1.26,-2.7)
 	if Profile.shake:
 		eye+=axes*Vector3(sin(51*t),cos(61*t),0.)*(.0008+.002*pilot.engine.burner)
 	var base:=Course.direction(pilot.d+49.)
-	var ahead:Vector3=pilot.heading if stage.get("free",false) else base.slerp(pilot.heading,.42).normalized()
+	var ahead:Vector3=base.lerp(pilot.heading,.42).normalized() if demo else pilot.heading
 	cam.position=eye
-	cam.look_at(eye+ahead,Vector3.UP)
+	cam.look_at(eye+ahead,Vector3.UP if absf(ahead.y)<.999 else Vector3.BACK)
 	cam.rotate_object_local(Vector3.RIGHT,-.051)
 	if Profile.sway:cam.rotate_object_local(Vector3.BACK,-pilot.bank*.82)
-	deck.advance(get_process_delta_time())
+
+func apply_glance():
+	var offset=flight_input.glance(cam,viewmode,pilot.actual,valley,get_process_delta_time())
+	if viewmode==4:
+		# The cockpit is mounted under the camera. Keep the console fixed
+		# relative to the airframe while the pilot turns their head.
+		deck.basis=offset.transposed()
+		deck.advance(get_process_delta_time())
 
 func update_camera(axes:Basis):
 	if viewmode==4:
@@ -540,16 +621,13 @@ func update_camera(axes:Basis):
 		return
 	var dt := clampf(get_process_delta_time(),.001,.08)
 	var speed_gain := smoothstep(142.,228.,pilot.speed)
-	# Keep the horizon legible while allowing the ship to slip across frame.
-	# Aim along the local course rather than pointing a hundred metres past a
-	# turn with the unfiltered lateral velocity of a keyboard correction.
-	var along := Course.direction(pilot.d+39.)
-	var want:Vector3 = along.lerp(pilot.heading,.27).normalized()
-	steer = want if steer.length_squared()<.5 else steer.slerp(want,1.-exp(-dt*6.7)).normalized()
-	var basis = Basis.looking_at(steer,Vector3.UP)
+	var want:Vector3 = pilot.heading
+	if demo:want=Course.direction(pilot.d+39.).lerp(want,.27).normalized()
+	steer = want if steer.length_squared()<.5 or steer.dot(want)<-.98 else steer.lerp(want,1.-exp(-dt*8.5)).normalized()
+	var basis = Basis.looking_at(steer,Vector3.UP if absf(steer.y)<.999 else Vector3.BACK)
 	var lead:Vector3 = pilot.actual
 	var t:float = pilot.clock
-	var start := smoothstep(0.,1.,countdown/intro)
+	var start := 0.
 	var boost:float = pilot.engine.burner
 	var eye:Vector3 = lead+basis*Vector3(3.8*start-1.02*sin(pilot.bank),7.6+2.*speed_gain-3.2*start,
 		(40. if airframe==2 else 34.)+speed_gain*3.7-start*9.)
@@ -564,3 +642,55 @@ func update_camera(axes:Basis):
 	cam.look_at(target,Vector3.UP)
 	cam.rotate_object_local(Vector3.BACK,bank_trim)
 	cam.fov = 58.5 + speed_gain*5.4 + 1.8*boost - start*4.
+
+func route_started():
+	super.route_started()
+	# Replace only the very first trajectory point. The run ID, medals,
+	# challenge seed and personal record still belong to this sortie.
+	run.previous=pilot.actual
+	run.previous_t=0.
+	if pilot.navigating:
+		pilot.start_range=pilot.actual.distance_to(pilot.destination)
+		if not run.history.is_empty():run.history[0]=Vector4(pilot.actual.x,pilot.actual.y,pilot.actual.z,0.)
+	else:
+		run.highest=pilot.actual.y
+		run.top_speed=pilot.speed
+	if not is_instance_valid(operation) and not stage.get("free",false):run.announce("正式航线    计时开始")
+
+func trigger_emergency():
+	pilot.systems.emergency(pilot)
+
+func finish_operation(won:bool,points:int,detail:String):
+	if not operation or not report.is_empty():return
+	var distance:float=maxf(0.,pilot.d) if pilot.navigating else run.traveled
+	report=Profile.settle_operation(Profile.operation,run.uid,won,points,pilot.clock,distance,stage.region)
+	report.reason=detail
+	report.seconds=pilot.clock
+	report.distance=distance
+	report.won=won
+	report.score=points
+	rewarded=true
+	payment=report.reward
+	pilot.victory=won
+	pilot.failed=not won
+	if won and Profile.operation==5 and Profile.update_ghost(stage.id,pilot.clock):run.save_record(pilot)
+	if not contact.touched_root:radio.say("complete" if won else "missed",true)
+	if recording:recording.mark("任务完成" if won else "任务结束",4.)
+
+func end_operation():
+	_exit_cabin()
+	disarm_controls()
+	controller.reset()
+	signals.hide()
+	if not operation.finished:operation.abort(airfield.failure if airfield.failure!="" else "战机损毁")
+	if contact.touched_root:
+		crash=Crash.new()
+		add_child(crash)
+		crash.begin(self,contact)
+		if not report.won:report.reason=contact.name+("触地" if contact.ground_hit else "碰撞")
+	hud.queue_redraw()
+
+func rearm():
+	if leaving or operation or not stage.get("free",false) or airfield.phase!=airfield.Phase.PARKED:return
+	_force_launch=true
+	reset(false)

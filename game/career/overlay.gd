@@ -1,19 +1,22 @@
 extends "res://career/instrument_style.gd"
 
-const GLASS = preload("res://menu/glass.gdshader")
 const PANEL_WIDTH = 754
 const INSET = 36
 const INNER = PANEL_WIDTH - 2 * INSET
 const LABELS = {
 	"resume": "继续飞行", "retry": "重新起飞", "next": "下一航线",
 	"relay": "无限接力", "routes": "选择航线", "home": "主菜单",
-	"explore": "更换空域", "bay": "机库改装", "finish": "返航结算", "recover": "复飞此段"
+	"operations":"选择任务", "replay":"飞行回放", "explore": "更换空域", "bay": "机库", "finish": "返航结算", "recover": "复飞此段"
 }
 var buttons := {}
-var pane:ColorRect
+var pane:Panel
 
 func _ready():
 	process_mode = PROCESS_MODE_ALWAYS
+	# Reuse the flight fonts so opening the report doesn't rebuild CJK fallbacks.
+	regular=game.hud.regular
+	bold=game.hud.bold
+	gauge=game.hud.gauge
 	hide()
 	resized.connect(_layout)
 
@@ -35,16 +38,10 @@ func close_panel():
 
 func _open(height:int, symbol:String, heading:String, detail:String, accent:Color = SKY):
 	close_panel()
-	pane = ColorRect.new()
+	pane = Panel.new()
 	pane.size = Vector2(PANEL_WIDTH, height)
 	pane.mouse_filter = MOUSE_FILTER_IGNORE
-	var mat := ShaderMaterial.new()
-	mat.shader = GLASS
-	mat.set_shader_parameter("span", pane.size)
-	mat.set_shader_parameter("radius", 25.)
-	mat.set_shader_parameter("tint", Color(.019, .043, .068, .85))
-	mat.set_shader_parameter("shine", .18)
-	pane.material = mat
+	pane.add_theme_stylebox_override("panel",backplate())
 	add_child(pane)
 	_layout()
 	show()
@@ -107,6 +104,7 @@ func _button(id:String, caption:String, x:float, y:float, w:float, h:float, prim
 	b.focus_mode = FOCUS_ALL
 	b.mouse_filter = MOUSE_FILTER_STOP
 	b.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+	ScoreAudio.bind_hover(b)
 	b.pressed.connect(_activate.bind(id))
 	buttons[id] = b
 	return b
@@ -138,20 +136,35 @@ func _metric(x:int, y:int, title:String, value:String, width:int = 161, color:Co
 	_label(pane, x, y, width, 26, title, 15, MUTED)
 	_label(pane, x, y + 26, width, 37, value, 26, color, gauge)
 
+func _mode_button():
+	if game.demo:return
+	var b:=_button("assist","",312,67,158,46)
+	b.tooltip_text="切换驾驶模式"
+	b.pressed.connect(_mode_label)
+	_mode_label()
+	b.focus_neighbor_bottom=b.get_path_to(buttons.resume)
+	buttons.resume.focus_neighbor_top=buttons.resume.get_path_to(b)
+
+func _mode_label():
+	var b:Button=buttons.assist
+	b.text=("LB" if game.controller.device>=0 else "F1")+"    "+("自动档" if game.pilot.computer.enabled else "手动档")
+	b.accessibility_name="切换驾驶模式，当前"+b.text
+
 func show_pause():
 	var stage:Dictionary = game.stage
 	var pad:bool = game.controller.device >= 0
-	var tip := "穿过全部航门    ·    收集 %d 枚信标    ·    %.1f 秒内抵达" % [stage.quota, stage.par]
-	if stage.relay: tip = "依次穿过航门，抵达终点后选择下一段补给。"
+	var tip := "自动档跟随航线，手动档自由飞行"
+	if stage.relay: tip = "抵达终点后选择补给"
 	_open(478, "pause", "飞行暂停", tip)
 	_label(pane, 509, 66, 209, 50, stopwatch(game.pilot.clock, true), 29, SKY, gauge, HORIZONTAL_ALIGNMENT_RIGHT)
 	_rule(173)
 	var controls := [
-		["W / S", "下降 / 抬升" if Profile.invert_y else "抬升 / 下降"], ["A / D", "向左 / 向右"],
-		["Shift", "按住加力"], ["X / Z / Q", "增油 / 减油 / 自动"],
+		["移动鼠标", "操纵 / 右键回中"], ["WASD", "偏转视角"],
+		["左键 / Shift", "按住加力"], ["X / Z / T", "增油 / 减油 / 自动"],
 		["C / Tab", "切换视角 / 座舱"], ["H / M", "仪表 / 静音"],
 		["R", "重新起飞"], ["空格", "按住收翼"] if game.airframe == 0 else ["P", "自动演示"]
 	]
+	game.flight_input.describe(controls)
 	if pad:
 		controls[0] = ["左摇杆", "调整方向"]
 		controls[1] = ["Start", "继续飞行"]
@@ -165,10 +178,12 @@ func show_pause():
 		var y := 188 + floori(i / 2.) * 35
 		_label(pane, x, y, 104, 30, controls[i][0], 16, SKY, bold)
 		_label(pane, x + 112, y, 218, 30, controls[i][1], 16)
-	var extra := "左键拖动转向    ·    右键加力    ·    P   航线演示    ·    F2   摄影"
+	var extra := preload("res://systems/abilities.gd").pair(game.airframe)+"     ·     P   航线演示     ·     F2   摄影    F3   回放"
+	if Profile.touch_ui:extra = preload("res://systems/abilities.gd").pair(game.airframe).replace("Q  ","").replace("E  ","") + ("    ·    长按收翼" if game.airframe==0 else "")
 	if pad:extra = "Y   重新起飞    ·    B   返回    ·    左摇杆   调整方向"
 	_label(pane,36,331,INNER,34,extra,15,MUTED)
-	_actions(["resume", "finish", "retry", "routes", "home"] if stage.relay else ["resume", "retry", "routes", "home"])
+	_actions(["resume", "finish", "retry", "routes", "home"] if stage.relay else ["resume", "retry", "operations" if game.operation else "routes", "home"])
+	_mode_button()
 
 func show_supply(next_stage:Dictionary):
 	_open(437, "wings", "航段完成", "下一段  ·  %s     选择一项补给，仅在下一段生效" % next_stage.area)
@@ -217,7 +232,7 @@ func show_result(data:Dictionary):
 		heading = "接力结束"
 		note = "完成 %d 段    ·    %s" % [data.legs, reason if reason != "" else "安全返航"]
 	elif won:
-		note = "穿过全部航门，已抵达终点"
+		note = "已抵达终点"
 		if data.get("unlocked_id", -1) >= 0:
 			note = "已解锁第 %02d 条航线" % (data.unlocked_id + 1)
 		elif stage.id == 8: note = "已抵达生涯最后一条航线的终点"
@@ -226,7 +241,7 @@ func show_result(data:Dictionary):
 		note += "    ·    解锁「%s」涂装"%Profile.PAINT_NAMES[data.paint_unlock]
 	var pending:bool=data.get("pending",false)
 	if pending:
-		note=reason+"    ·    可从第 %d 门后复飞一次，保留通关和收集奖励"%game.run.checkpoint.passed
+		note=reason+"    ·    可从第 %d 门后复飞一次，保留通关和收集奖励"%game.run.checkpoint.gate
 		heading="航段失误"
 	elif data.get("recovered",false):
 		heading="复飞完成" if won else "复飞结束"
@@ -248,10 +263,28 @@ func show_result(data:Dictionary):
 	else:
 		var mask:int = data.get("mask", 0)
 		var earned:int = data.get("earned", 0)
-		_medal(0, "抵达终点", "穿过 %d 道航门" % stage.gate_count, mask & 1 != 0, earned & 1 != 0)
+		_medal(0, "抵达终点", "自由选线", mask & 1 != 0, earned & 1 != 0)
 		_medal(1, "信标收集", "收集 %d 枚信标" % stage.quota, mask & 2 != 0, earned & 2 != 0)
 		_medal(2, "限时冲刺", "复飞不计时限" if data.get("recovered",false) else "%.1f 秒内抵达" % stage.par, mask & 4 != 0, earned & 4 != 0)
 	var actions := ["retry", "bay", "routes", "home"]
 	if pending:actions.push_front("recover")
 	if won and not relay: actions.push_front("next" if stage.id < 8 else "relay")
 	_actions(actions)
+
+func show_operation(data:Dictionary):
+	var task=preload("res://operations/catalog.gd")
+	var id:int=Profile.operation
+	var accent:Color=SKY if data.won else WARN
+	var title:String=task.TITLES[id]+("   ·   达成" if data.won else "   ·   失败")
+	_open(433,task.GLYPHS[id],title,data.reason,accent)
+	_label(pane,462,62,256,55,"+ %s CR"%Profile.format_cr(data.reward),27,AMBER,gauge,HORIZONTAL_ALIGNMENT_RIGHT)
+	_rule(172)
+	_metric(36,192,"任务得分","%d"%data.score)
+	_metric(215,192,"飞行时间",stopwatch(data.seconds,true))
+	_metric(394,192,"航程","%.2f km"%(data.distance*.001))
+	_metric(566,192,"飞行经验","+%d XP"%data.xp,150,accent)
+	var tag:String="首次达成" if data.get("first",false) else ("刷新最佳" if data.get("best",false) else "挑战记录已更新")
+	if not data.won:tag=task.GOALS[id]
+	_label(pane,36,274,500,32,tag,16,MUTED)
+	_label(pane,526,274,191,32,"F3    精彩回放",16,SKY,bold,HORIZONTAL_ALIGNMENT_RIGHT)
+	_actions(["retry","operations","bay","home"])

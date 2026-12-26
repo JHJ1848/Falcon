@@ -2,7 +2,7 @@ extends RefCounted
 
 # Always inspect a detached pilot. Never swap the player's airframe, levels,
 # active stage or Course just to calculate a preview in the hangar.
-const AVIATOR=preload("res://career/aviator.gd")
+const AVIATOR=preload("res://career/free/pilot.gd")
 
 static func pilot(i:int,levels:Array):
 	var trial=AVIATOR.new()
@@ -12,14 +12,14 @@ static func pilot(i:int,levels:Array):
 		# Profile.configure only accepts the equipped plane. These two gains
 		# feed Aviator.setup when trying a different plane or prospective tier.
 		trial.frame_id=i
-		trial.roll_gain=1.+.025*(levels[2]-1)
+		trial.roll_gain=(1.+.025*(levels[2]-1))*Profile.logbook.roll_factor(i)
 		trial.stability=1.+.04*(levels[1]-1)
-	trial.setup({"rank":0},levels,Profile.assist)
+	trial.setup({"free":true},levels)
 	return trial
 
 static func fleet_stats(i:int)->Array:
 	var a=pilot(i,Profile.levels[i])
-	return ["%.0f km/h"%(a._sprint*3.6),"%.2f s"%a._duration,"%.2f m/s"%a.max_rates().x]
+	return ["%.0f km/h"%(a._sprint*3.6),"%.2f s"%a._duration,"%.0f°/s"%rad_to_deg(a.roll_limit())]
 
 static func comparison(i:int,part:int,upgrade:bool)->Array:
 	var levels=Profile.levels[i]
@@ -33,23 +33,21 @@ static func comparison(i:int,part:int,upgrade:bool)->Array:
 			rows.append(metric("平飞加力","%.0f","km/h",now._sprint*3.6,after._sprint*3.6 if after else null))
 			rows.append(metric("巡航速度","%.0f","km/h",now._cruise*3.6,after._cruise*3.6 if after else null))
 		1:
-			# _rate uses exponential damping. Time until 10% of the initial
-			# sideways/vertical velocity remains after releasing the controls.
-			rows.append(metric("回稳时间","%.0f","ms",1000.*log(10.)/now._brake,1000.*log(10.)/after._brake if after else null))
-			rows.append(["松杆后，横移或升降速度降至 10%",""])
+			rows.append(metric("回中响应","%.2f","/s",now.bank_response(),after.bank_response() if after else null))
+			rows.append(["数值越高，松开转向后机翼回正越快",""])
 		2:
-			rows.append(metric("横移速度","%.2f","m/s",now.max_rates().x,after.max_rates().x if after else null))
-			rows.append(metric("滚转上限","%.1f","°/s",rad_to_deg(2.65*now.roll_gain),rad_to_deg(2.65*after.roll_gain) if after else null))
+			rows.append(metric("最大坡度","%.2f","°",rad_to_deg(now._bank_limit),rad_to_deg(after._bank_limit) if after else null))
+			rows.append(metric("滚转上限","%.1f","°/s",rad_to_deg(now.roll_limit()),rad_to_deg(after.roll_limit()) if after else null))
 		3:
-			rows.append(metric("升降速度","%.2f","m/s",now.max_rates().y,after.max_rates().y if after else null))
-			rows.append(metric("侧倾30°损速","%.1f","km/h",now._loss*PI*3.6,after._loss*PI*3.6 if after else null))
-		4:
-			rows.append(metric("辅助距离","%.1f","m",260.*now._guidance,260.*after._guidance if after else null))
-			rows.append(["接近航门时，提前辅助修正小幅偏差" if Profile.assist else "导航辅助已关闭，开启后生效",""])
-		5:
-			var stage=Profile.selected
-			rows.append(metric("首关拾取半径" if stage==0 else "信标拾取半径","%.1f","m",AVIATOR.beacon_radius(stage,levels[5]),AVIATOR.beacon_radius(stage,trial[5]) if after else null))
-			rows.append(metric("辅助距离" if Profile.assist else "辅助距离·关","%.1f","m",260.*now._guidance,260.*after._guidance if after else null))
+			rows.append(metric("俯仰速率","%.2f","°/s",rad_to_deg(now.pitch_limit()),rad_to_deg(after.pitch_limit()) if after else null))
+			rows.append(metric("机动阻力","%.0f","%",now._loss*100.,after._loss*100. if after else null))
+		4,5:
+			if part==5:
+				var stage=Profile.selected
+				rows.append(metric("首关拾取半径" if stage==0 else "信标拾取半径","%.1f","m",AVIATOR.beacon_radius(stage,levels[5]),AVIATOR.beacon_radius(stage,trial[5]) if after else null))
+			var reach:float=[445.,680.,900.][Profile.guides]
+			rows.append(metric("信标显示距离","%.1f","m",reach*now._guidance,reach*after._guidance if after else null))
+			if part==4:rows.append(["提前发现信标，便于规划飞行路线",""])
 		6:
 			rows.append(metric("加力时长","%.2f","s",now._duration,after._duration if after else null))
 			rows.append(["满能量连续加力，不计途中补能",""])
@@ -89,11 +87,14 @@ static func goal()->String:
 		var f=Profile.catalog[i]
 		var shortage=int(f.price)-Profile.credits
 		var runs=maxi(0,int(f.need)-Profile.runs[i-1])
-		if runs>0:return "解锁%s    ·    驾驶%s再通关 %d 次"%[f.name,Profile.catalog[i-1].name,runs]
+		if runs>0:return "解锁%s    ·    %s再完赛或完成任务 %d 次"%[f.name,Profile.catalog[i-1].name,runs]
 		if shortage>0:return "解锁%s    ·    还差 %s CR"%[f.name,Profile.format_cr(shortage)]
-		return "可在机库解锁%s    ·    %s CR"%[f.name,Profile.format_cr(f.price)]
+		return "可在战机列表解锁%s    ·    %s CR"%[f.name,Profile.format_cr(f.price)]
 	var count=Profile.stars()
 	for i in Profile.PAINT_NEED.size():
 		if count<Profile.PAINT_NEED[i]:
 			return "涂装「%s」    ·    还差 %d 枚勋章"%[Profile.PAINT_NAMES[i],Profile.PAINT_NEED[i]-count]
+	for i in Profile.PAINT_RANK.size():
+		if Profile.logbook.rank()<Profile.PAINT_RANK[i]:
+			return "涂装「%s」    ·    飞行员 Lv.%d"%[Profile.PAINT_NAMES[i+Profile.PAINT_NEED.size()],Profile.PAINT_RANK[i]]
 	return "全部机型及涂装已解锁"

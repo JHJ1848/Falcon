@@ -2,7 +2,12 @@ extends RefCounted
 # Scoring uses swept crossings on the fixed simulation clock. Playback or
 # rendering frame rate cannot change the combo, reward, or sampled record.
 const Course = preload("res://course.gd")
-const SAMPLE_D = 12.
+const SAMPLE_D = 12. # Legacy distance-sampled traces.
+const MAX_SAMPLES := 3600
+var sample_step := .1
+var closest_ranges := PackedFloat32Array()
+var high_water := 0.
+var taken := {}
 var score := 0
 var chain := 0
 var max_chain := 0
@@ -49,7 +54,9 @@ func _init():
 func begin(spec:Dictionary, game, perk:String):
 	stage = spec
 	total = Course.beacons.size()
-	previous = Course.center(0.)
+	previous = game.pilot.actual
+	taken.clear()
+	high_water = 0.
 	previous_t = 0.
 	index = 0
 	gates = 0
@@ -65,10 +72,11 @@ func begin(spec:Dictionary, game, perk:String):
 	multiplier = 1.5 if perk == "risk" else 1.
 	_low_routes(game)
 	history.clear()
-	history.append(Vector4(previous.x, previous.y, 0., 0.))
+	sample_step=.1
+	history.append(Vector4(previous.x,previous.y,previous.z,0.))
 	isolated = Profile.isolated
-	if not spec.relay and Profile.ghost:
-		saved_id = "trail_%d_%d_v1"%[stage.id,stage.seed]
+	if not spec.relay and (Profile.ghost or Profile.operation==5):
+		saved_id = "trail_%d_%d_v2"%[stage.id,stage.seed]
 		_read_best(Profile.record_for(stage.id).time)
 
 # An optional low mark shares a scoring plane with one standard beacon.
@@ -92,31 +100,45 @@ func _low_routes(game):
 		last=k
 		if low_routes.size()>=limit:break
 
+func _read_trace(key:String):
+	if isolated:return reviews.get(key)
+	var path = "user://"+key+".bin"
+	if FileAccess.file_exists(path):
+		var file = FileAccess.open(path, FileAccess.READ)
+		if file and file.get_length()<64000:return file.get_var(false)
+	return null
+
 func _read_best(best:float):
-	if best <= 0.: return
-	var data = null
-	if isolated:
-		data = reviews.get(saved_id)
-	else:
-		var path = "user://"+saved_id+".bin"
-		if FileAccess.file_exists(path):
-			var f = FileAccess.open(path, FileAccess.READ)
-			if f and f.get_length() < 64000: data = f.get_var(false)
-	if not data is PackedVector4Array or data.size() < 2: return
-	if absf(data[-1].z-best) > .05 or data.size() != ceili(stage.length/SAMPLE_D)+1: return
-	var before = -1.
-	for v in data:
-		if not v.is_finite() or v.z <= before or v.z>180.: return
-		before = v.z
-	record = data
+	if best<=0.:return
+	var data=_read_trace(saved_id)
+	if data==null:
+		# Previous releases sampled x, y, clock, bank at fixed -Z intervals.
+		data=_read_trace("trail_%d_%d_v1"%[stage.id,stage.seed])
+		if not data is PackedVector4Array or data.size()!=ceili(stage.length/SAMPLE_D)+1:return
+		data=data.duplicate()
+		for i in data.size():
+			var v:Vector4=data[i]
+			data[i]=Vector4(v.x,v.y,-minf(i*SAMPLE_D,stage.length),v.z)
+	if not data is PackedVector4Array or data.size()<2 or absf(data[-1].w-best)>.05:return
+	var before:=-1.
+	var destination:=Course.finish()
+	var ranges:=PackedFloat32Array()
+	var nearest:=-INF
+	for v:Vector4 in data:
+		if not v.is_finite() or v.w<=before:return
+		before=v.w
+		# First arrival at each range, including records with a detour.
+		nearest=maxf(nearest,-Vector3(v.x,v.y,v.z).distance_to(destination))
+		ranges.append(nearest)
+	closest_ranges=ranges
+	record=data
 
 func save_record(p):
-	if stage.relay or not p.victory: return
-	if saved_id.is_empty(): saved_id = "trail_%d_%d_v1"%[stage.id,stage.seed]
-	# Write a final sample at the true finish for a non-integral interval.
-	var end = Vector4(p.actual.x,p.actual.y,p.clock,p.bank)
-	if history.size() == ceili(stage.length/SAMPLE_D)+1: history[-1] = end
-	else: history.append(end)
+	if stage.relay or not p.victory:return
+	if saved_id.is_empty():saved_id="trail_%d_%d_v2"%[stage.id,stage.seed]
+	var end:=Vector4(p.actual.x,p.actual.y,p.actual.z,p.clock)
+	if p.clock-history[-1].w<.001:history[-1]=end
+	else:history.append(end)
 	if isolated:
 		reviews[saved_id] = history.duplicate()
 		return
@@ -137,67 +159,85 @@ func advance(p, terrain):
 	var dt:float = p.clock-previous_t
 	notice_age += dt
 	segment_time = p.clock
-	var dist:float = p.d + previous.z
+	var dist:=maxf(0.,p.d-high_water)
+	high_water=maxf(high_water,p.d)
 	low = p.actual.y-terrain.ground_y(p.actual) < 10.
 	if low and not p.failed:
 		var prev := floori(skim/25.)
 		skim += dist
 		p.add_energy(.11*dt)
 		if floori(skim/25.) > prev: add_points(20)
-	if index < total and p.d >= -Course.beacons[index].z:
-		var at:Vector3 = Course.beacons[index]
-		var fraction := clampf((previous.z-at.z)/maxf(.001,dist),0.,1.)
-		var crossing:=previous.lerp(p.actual,fraction)
-		var alternative:bool=low_routes.has(index) and crossing.distance_to(low_routes[index])<=minf(radius,4.6)
-		if alternative:at=low_routes[index]
-		if alternative or crossing.distance_to(at)<=radius:
-			last_target=at
-			last_beacon = p.clock
-			chain += 1
-			collected += 1
-			segment_collected += 1
-			max_chain = maxi(max_chain,chain)
-			p.add_energy(.077)
-			var points := add_points(100+mini(chain-1,10)*25)
-			if alternative:
-				dives+=1
-				p.add_energy(.25)
-				points+=add_points(550)
-				last_dive=p.clock
-				announce("低空穿越    +%d    加力 +25%%"%points)
-			elif chain in [3,5,10,15,20,25,30] or chain%10==0: announce("%d 连击    +%d"%[chain,points])
-			elif not stage.relay and collected == stage.quota: announce("信标目标达成")
-		else:
-			if chain >= 3:
-				last_loss = p.clock
-				announce("连击结束    × %d"%chain)
-			chain = 0
-		index += 1
-	if p.passed > gates:
+	# The cursor follows the aircraft in both directions. Missing a beacon
+	# does not consume it. The high and low alternatives share one award.
+	while index<total and p.d>=-Course.beacons[index].z:
+		_beacon(p,index)
+		index+=1
+	while index>0 and p.d< -Course.beacons[index-1].z:
+		index-=1
+		_beacon(p,index)
+	if not p.failed and p.passed > gates:
 		gates = p.passed
 		last_gate = p.clock
 		last_perfect = p.events[-1].perfect
 		var pts := add_points(500 if last_perfect else 250)
 		announce(("精准穿越" if last_perfect else "穿越航门")+"    +%d"%pts)
-		if not stage.relay and not recovered and gates<stage.gate_count:
-			checkpoint={"passed":gates,"energy":p.energy,"time":p.clock,"d":p.d,"perfect":p.perfect,"index":index,
+		if not stage.relay and not recovered and p.navigating:
+			checkpoint={"gate":p.events[-1].gate,"seen":p.gates_seen,"taken":taken.duplicate(),"high_water":high_water,
+				"heading":p.heading,"passed":gates,"energy":p.energy,"time":p.clock,"d":p.d,"perfect":p.perfect,"index":index,
 				"score":score,"dives":dives,"skim":skim,"collected":collected,"chain":chain,"max_chain":max_chain,"events":p.events.duplicate(true)}
-	if not stage.relay:
-		if recovered:
-			previous = p.actual
-			previous_t = p.clock
-			return
-		var mark := history.size()*SAMPLE_D
-		if mark <= p.d and mark < stage.length:
-			var alpha := clampf((mark+previous.z)/maxf(.001,dist),0.,1.)
-			var point := previous.lerp(p.actual,alpha)
-			history.append(Vector4(point.x,point.y,lerpf(previous_t,p.clock,alpha),p.bank))
-		if not record.is_empty() and p.d > 80.:
-			var j := mini(floori(p.d/SAMPLE_D),record.size()-2)
-			var interval := minf(SAMPLE_D,stage.length-j*SAMPLE_D)
-			delta = p.clock - lerpf(record[j].z,record[j+1].z,clampf((p.d-j*SAMPLE_D)/interval,0.,1.))
-	previous = p.actual
-	previous_t = p.clock
+	if not stage.relay and not recovered and p.navigating:
+		_track(p)
+	previous=p.actual
+	previous_t=p.clock
+
+func _beacon(p,i:int):
+	if taken.has(i) or p.failed:return
+	var at:Vector3=Course.beacons[i]
+	if is_equal_approx(previous.z,p.actual.z):return
+	var crossing:=previous.lerp(p.actual,clampf((at.z-previous.z)/(p.actual.z-previous.z),0.,1.))
+	var alternative:bool=low_routes.has(i) and crossing.distance_to(low_routes[i])<=minf(radius,4.6)
+	if alternative:at=low_routes[i]
+	if crossing.distance_to(at)>radius:
+		if chain>=3:
+			last_loss=p.clock
+			announce("连击结束    × %d"%chain)
+		chain=0
+		return
+	taken[i]=true
+	last_target=at
+	last_beacon=p.clock
+	chain+=1
+	collected+=1
+	segment_collected+=1
+	max_chain=maxi(max_chain,chain)
+	p.add_energy(.077)
+	var points:=add_points(100+mini(chain-1,10)*25)
+	if alternative:
+		dives+=1
+		p.add_energy(.25)
+		points+=add_points(550)
+		last_dive=p.clock
+		announce("低空穿越    +%d    加力 +25%%"%points)
+	elif chain in [3,5,10,15,20,25,30] or chain%10==0:announce("%d 连击    +%d"%[chain,points])
+	elif not stage.relay and collected==stage.quota:announce("信标目标达成")
+
+func _track(p):
+	# Recording by time preserves reversals and passes beyond the finish.
+	# Thin very long flights in place to keep memory and file size bounded.
+	if p.clock-history[-1].w>=sample_step-.0001:
+		if history.size()>=MAX_SAMPLES:
+			for i in MAX_SAMPLES/2:history[i]=history[i*2]
+			history.resize(MAX_SAMPLES/2)
+			sample_step*=2.
+		history.append(Vector4(p.actual.x,p.actual.y,p.actual.z,p.clock))
+	if record.is_empty():return
+	var key:float=-p.actual.distance_to(p.destination)
+	var j:=closest_ranges.bsearch(key)
+	if j<=0 or j>=record.size():
+		delta=INF
+		return
+	var alpha:=inverse_lerp(closest_ranges[j-1],closest_ranges[j],key)
+	delta=p.clock-lerpf(record[j-1].w,record[j].w,alpha)
 
 # A single practice continuation restores only banked gates, never the
 # collectibles and credit of the failed section. Timed records require a clean run.
@@ -212,11 +252,17 @@ func resume_at_gate(p):
 	p.events=cp.events
 	p.energy=cp.energy
 	p.cooling=p.energy<.01
-	p.d=Course.GATES[gates-1]+52.
-	p.clock=cp.time+(p.d-cp.d)/p.speed
-	p.pos=Course.guide_offset(p.d)
-	p.actual=Course.guide(p.d)
-	p.heading=Course.direction(p.d)
+	taken=cp.taken
+	high_water=cp.high_water
+	p.gates_seen=cp.seen
+	var i:int=cp.gate-1
+	var axis:=Course.gate_axis(i).z
+	p.heading=axis if axis.dot(cp.heading)>0. else -axis
+	p.actual=Course.gate_center(i)+p.heading*52.+Vector3.UP*12.
+	p.d=-p.actual.z
+	p.clock=cp.time+52./p.speed
+	p.pos=Vector2(p.actual.x,p.actual.y)
+	p.vel=Vector2(p.heading.x,p.heading.y)*p.speed
 	p.yaw=atan2(p.heading.x,-p.heading.z)
 	p.gamma=asin(p.heading.y)
 	previous=p.actual
@@ -230,6 +276,8 @@ func resume_at_gate(p):
 	collected=cp.collected
 	segment_collected=cp.collected
 	index=cp.index
+	while index<total and p.d>=-Course.beacons[index].z:index+=1
+	while index>0 and p.d< -Course.beacons[index-1].z:index-=1
 	notice_age=99.
 	last_beacon=-99.
 	last_loss=-99.
@@ -246,7 +294,9 @@ func bank_leg(p):
 
 func stats(p,won:bool,reason:String) -> Dictionary:
 	var banked:bool = stage.relay and legs > stage.leg
+	var progress:float=p.progress() if p.navigating else clampf(p.d/stage.length,0.,1.)
+	if won and not stage.relay:progress=1.
 	return {"run_id":uid, "recovered":recovered, "won":won, "score":score, "chain":max_chain,
 		"collected":collected, "dives":dives, "skim":skim, "seconds":time_done+(0. if banked else p.clock),
-		"distance":distance_done+(0. if banked else minf(p.d,stage.length)), "legs":legs,
+		"distance":distance_done+(0. if banked else progress*stage.length), "legs":legs,
 		"reason":reason, "perfect":perfect_done+(0 if banked else p.perfect)}

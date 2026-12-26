@@ -71,8 +71,8 @@ func _shader(shader:Shader, order:int) -> ShaderMaterial:
 func _surface():
 	# Sample the same surveyed heights as the aircraft. UVs are metres along
 	# the track, so the disturbance does not slide when the camera swings.
-	var across := 2 if water else (19 if _economy else 33)
-	var rows := 2 if water else (25 if _economy else 45)
+	var across := 2 if water else (13 if _economy else 21)
+	var rows := 2 if water else (17 if _economy else 27)
 	var points := PackedVector3Array()
 	var uv := PackedVector2Array()
 	var idx := PackedInt32Array()
@@ -101,7 +101,7 @@ func _surface():
 	add_child(_root)
 
 func _sheets(side:float):
-	var count := 88 if _economy else 212
+	var count := 60 if _economy else 122
 	_limit = 3 if _economy else 6
 	var mesh := QuadMesh.new()
 	mesh.subdivide_depth = 2 if _economy else 4

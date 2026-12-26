@@ -1,0 +1,50 @@
+# Falcon | light cans, approach rack, PAPI box. All heights in metres.
+# Beam colors and timing are controlled by the optical material on the insert.
+def radial_xy(n,r,z) = [(r*cos(i*2*pi/n),r*sin(i*2*pi/n),z) for i in range(n)]
+Can_Seal = cyl(.218,.038,at=(0,0,-.012),segs=20) | mat("bitumen",color=(.122,.129,.135),roughness=.84)
+Can_Seat = cyl(.194,.026,at=(0,0,.007),segs=20) | bevel(top_rim,.006) | mat("galvanised",color=(.397,.438,.443),metallic=.72,roughness=.39)
+Can_Insert = box(.19,.174,.019,at=(0,0,.022)) | bevel(vertical,.022,2) | mat("barrier",color=(.064,.075,.084),metallic=.51,roughness=.51)
+Can_Prisms = box(.121,.042,.027,at=[(0,-.057,.033),(0,.057,.033)]) | mat("race",color=(1,.934,.78),roughness=.18)
+Can_Bridge = box(.163,.059,.027,at=(0,0,.039)) | bevel(top_rim,.008) | mat("galvanised",color=(.397,.438,.443),metallic=.72,roughness=.39)
+Can_Lock = cyl(.012,.009,segs=6,at=radial_xy(6,.156,.022)) | mat("zinc",color=(.65,.632,.561),metallic=.76,roughness=.42)
+
+EdgeCan_Plinth = cyl(.244,.171,segs=16,z0=-.153) | mat("bitumen",color=(.116,.133,.127),roughness=.73)
+EdgeCan_Cup = cone(.164,.117,.088,segs=16,z0=.018) | mat("marker",color=(.917,.576,.11),metallic=.32,roughness=.5)
+EdgeCan_Hat = cyl(.097,.013,segs=16,z0=.228) | mat("galvanised",color=(.397,.438,.443),metallic=.72,roughness=.39)
+EdgeCan_Lens = cyl(.089,.127,segs=16,z0=.103) | mat("edge",color=(1,.94,.855),roughness=.18)
+EdgeCan_Collar = pipe(.121,.083,.03,segs=16,z0=.095) | mat("zinc",color=(.65,.632,.561),metallic=.76,roughness=.42)
+
+TaxiLight_Root = cyl(.16,.063,segs=12,z0=-.031) | mat("bitumen",color=(.122,.129,.135),roughness=.84)
+TaxiLight_Pipe = cone(.11,.063,.107,segs=12,z0=.032) | mat("marker",color=(.89,.56,.096),metallic=.42,roughness=.49)
+TaxiLight_Lens = cyl(.068,.115,segs=12,z0=.139) | mat("taxi",color=(.091,.545,1),roughness=.19)
+TaxiLight_Switch = cyl(.075,.018,segs=12,z0=.254) | mat("zinc",color=(.56,.57,.58),metallic=.73,roughness=.4)
+
+Threshold_Seal = cyl(.212,.059,segs=12,z0=-.044) | mat("bitumen",color=(.122,.129,.135),roughness=.84)
+Threshold_Enclosure = cyl(.184,.042,segs=12,z0=.011) | mat("galvanised",color=(.397,.438,.443),metallic=.72,roughness=.39)
+Threshold_Inner = box(.21,.16,.037,z0=.053) | mat("threshold",color=(.89,.943,.824),roughness=.13)
+Threshold_Sky = box(.294,.049,.061,z0=.044) | bevel(top_rim,.011) | mat("marker",color=(.89,.56,.096),metallic=.42,roughness=.49)
+
+# Frangible aluminium posts and five lamps on a 9 m spreader.
+def towers(z) = [(-3.1,0,z),(3.1,0,z)]
+def sources(z) = [(i*2.16,0,z) for i in range(-2,3)]
+Rack_Feet = box(.59,.55,.34,at=towers(-.08)) | bevel(top_rim,.029) | mat("base",color=(.53,.535,.526),roughness=.78)
+Rack_Sockets = cyl(.151,.132,segs=12,at=towers(.15)) | mat("zinc",color=(.56,.57,.58),metallic=.73,roughness=.4)
+Rack_Riser = cyl(.068,.442,segs=12,at=towers(.389)) | mat("marker",color=(.89,.56,.096),metallic=.42,roughness=.49)
+Rack_Sleeves = cyl(.079,.133,segs=12,at=towers(.41)) | mat("ivory",color=(.916,.904,.876),metallic=.24,roughness=.53)
+Rack_Channel = box(9.36,.161,.096,z0=.523) | bevel(top_rim,.015) | mat("marker",color=(.89,.56,.096),metallic=.42,roughness=.49)
+Rack_Fixtures = cyl(.071,.137,segs=10,at=sources(.67)) | mat("ivory",color=(.916,.904,.876),metallic=.24,roughness=.53)
+Rack_Buckets = cyl(.154,.293,axis=y,segs=12,at=sources(.861)) | mat("yellow",color=(.91,.614,.157),metallic=.48,roughness=.51)
+Rack_Rims = cyl(.154,.067,axis=y,segs=12,at=[(i*2.16,-.162,.861) for i in range(-2,3)]) | mat("bitumen",color=(.122,.129,.135),roughness=.84)
+Rack_Glass = cyl(.133,.036,axis=y,segs=12,at=[(i*2.16,-.195,.861) for i in range(-2,3)]) | mat("approach",color=(1,.966,.888),roughness=.18)
+Rack_Earth = tube([(-3.1,0,.22),(-3.17,0,.312),(-3.17,0,.45),(-3.01,0,.608),(4.27,0,.633)],r=.016,segs=6) | mat("bitumen",color=(.122,.129,.135),roughness=.84)
+
+# Aiming light, local -Y is viewing side.
+def corners(z) = [(-.442,-.291,z),(.442,-.291,z),(-.442,.291,z),(.442,.291,z)]
+Papi_Pad = box(1.55,1.164,.264,at=(0,0,-.025)) | bevel(vertical,.064,2) | bevel(top_rim,.021) | mat("base",color=(.53,.535,.526),roughness=.78)
+Papi_Pedestal = cyl(.062,.34,segs=8,at=corners(.263)) | mat("zinc",color=(.56,.57,.58),metallic=.73,roughness=.4)
+Papi_Feet = cyl(.102,.048,segs=10,at=corners(.13)) | mat("marker",color=(.89,.56,.096),metallic=.42,roughness=.49)
+Papi_Shell = box(1.18,.83,.416,at=(0,0,.574)) | bevel(all,.026) | mat("red",color=(.803,.143,.086),metallic=.29,roughness=.56)
+Papi_Lid = box(1.235,1.141,.064,at=(0,-.126,.784)) | bevel(vertical,.035) | mat("ivory",color=(.916,.904,.876),metallic=.24,roughness=.53)
+Papi_Hood = box(.041,.36,.292,at=[(-.58,-.534,.607),(.58,-.534,.607)]) | mat("ivory",color=(.916,.904,.876),metallic=.24,roughness=.53)
+Papi_Visor = box(1.1,.086,.345,at=(0,-.417,.575)) | mat("bitumen",color=(.122,.129,.135),roughness=.84)
+Papi_Beams = cyl(.137,.046,axis=y,segs=14,at=[(i*.344,-.469,.569) for i in range(-1,2)]) | mat("papi",color=(.985,.973,.92),roughness=.12)

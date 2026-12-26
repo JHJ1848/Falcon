@@ -5,7 +5,8 @@ const Stations=preload("res://career/scenery/stations.gd")
 const AIRCRAFT_LAYER:=17
 const STRIP=175
 const STEP=6.
-const APPROACH=444.
+const Site=preload("res://airfields/site_plan.gd")
+const APPROACH=444.+Site.EXTENSION
 const TILE=96
 const RELIEF=["shelf","mesa","alpine"]
 const SURFACES=[
@@ -149,7 +150,10 @@ func _materials():
 func _survey():
 	var field=FileAccess.get_file_as_bytes("res://career/scenery/"+RELIEF[region]+".bin").to_float32_array()
 	rows=ceili((Course.END+approach+3900.)/STEP)
-	var available=floori(float(field.size())/STRIP)-1-rows
+	# Extra rows are prepended; keep all original course samples and seeds.
+	var prepend:=0 if Course.stage.get("free",false) else int(Site.EXTENSION/STEP)
+	var survey_rows:=floori(float(field.size())/STRIP)-1
+	var available:=survey_rows-rows+prepend
 	var start=1+posmod(Course.stage.seed,available)
 	var count=rows*STRIP
 	ground.resize(count)
@@ -159,10 +163,10 @@ func _survey():
 	uv.resize(count)
 	for j in rows:
 		var d=j*STEP-approach
-		var x0=Course.axis(d)
+		var x0=Course.axis(d)*(1.-smoothstep(0.,250.,-d))
 		var floor_y=Course.altitude(d)-26.
 		var closing=smoothstep(Course.END+320.,Course.END+2190.,d)
-		var source=(start+j)*STRIP
+		var source=(1+posmod(start-1+j-prepend,survey_rows))*STRIP
 		for k in STRIP:
 			var x=field[k]
 			var y=field[source+k]
@@ -171,6 +175,9 @@ func _survey():
 				var shoulder=field[source+69]
 				y+=closing*(1.-smoothstep(110.,650.,absf(x)))*(shoulder+128.*region)
 			ground[j*STRIP+k]=Vector3(x0+x,floor_y+y,-d)
+	Site.grade(self)
+	if Course.stage.get("free",false) and Profile.operation<0:
+		preload("res://expedition/reserve.gd").grade(self)
 	for j in rows:
 		var a=j*STRIP
 		for k in STRIP:

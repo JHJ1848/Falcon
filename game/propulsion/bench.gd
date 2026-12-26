@@ -146,7 +146,7 @@ func add_burner():
 	add_child(heat)
 	trail=MeshInstance3D.new()
 	var m=BoxMesh.new()
-	m.size=Vector3(1.76,1.76,7.)
+	m.size=Vector3(1.76,1.76,9.)
 	trail.mesh=m
 	trail.custom_aabb=AABB(Vector3(-.88,-.88,0.),m.size)
 	trail.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -203,6 +203,7 @@ func key(k):
 			if not busy:
 				busy=true
 				mixer.stop_all()
+				Profile.manual=not OS.get_cmdline_user_args().has("--verify-flight")
 				get_tree().change_scene_to_file.call_deferred("res://Flight.tscn")
 		KEY_ESCAPE:
 			busy=true
@@ -219,6 +220,7 @@ func shutdown(status:=0):
 		await get_tree().process_frame
 	get_tree().quit(status)
 func _notification(what):
+	if what==NOTIFICATION_WM_GO_BACK_REQUEST and is_node_ready():key(KEY_ESCAPE)
 	if what==NOTIFICATION_WM_CLOSE_REQUEST and is_inside_tree():shutdown()
 	if not is_node_ready() or Profile.isolated:return
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
@@ -271,12 +273,12 @@ func advance(dt):
 func update_model(dt):
 	unit.pose(state,amount)
 	mixer.carriage(amount)
-	var fade=state.n1*state.n1
-	heat.visible=fade>.04 and amount<.001
-	heat.material_override.set_shader_parameter("throttle",.038*fade+.62*state.burner)
+	var jet:float=state.plume()
+	heat.visible=jet>.055 and amount<.001
+	heat.material_override.set_shader_parameter("throttle",jet)
 	heat.material_override.set_shader_parameter("stamp",elapsed)
-	trail.visible=state.burner>.003
-	trail.material_override.set_shader_parameter("power",.95*state.burner)
+	trail.visible=heat.visible
+	trail.material_override.set_shader_parameter("power",jet)
 	trail.material_override.set_shader_parameter("stamp",elapsed)
 	var center=Vector3(0.,0.,target)
 	var factor=maxf(1.,1.76/get_viewport().get_visible_rect().size.aspect())

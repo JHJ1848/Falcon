@@ -4,7 +4,7 @@ const Course = preload("res://course.gd")
 const BACK = Color(.012, .031, .049, .59)
 const TRACK = Color(.81, .91, 1., .28)
 const SHADOW = Color(.01, .025, .035, .64)
-var panel := surface(BACK, Color(EDGE,.20), 12)
+var panel := backplate()
 var chip := surface(Color(.012,.032,.049,.67),Color(EDGE,.20),11)
 var fade_chip := surface(BACK, EDGE, 12)
 var pause_button := Button.new()
@@ -25,6 +25,7 @@ func _ready():
 	pause_button.tooltip_text = "暂停飞行  Esc"
 	pause_button.focus_mode = FOCUS_NONE
 	pause_button.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+	ScoreAudio.bind_hover(pause_button)
 	pause_button.pressed.connect(func(): game.action("pause"))
 	add_child(pause_button)
 	pause_button.set_anchors_preset(PRESET_TOP_RIGHT)
@@ -40,15 +41,19 @@ func _draw():
 	if not game or not game.pilot or not game.run: return
 	var p = game.pilot
 	var flying:bool = not (game.paused or game.crash or p.failed or p.victory)
-	pause_button.visible = flying
+	pause_button.visible = flying and not game.flight_input.enabled and not Profile.touch_ui
 	if not flying:
 		_measured_at=0
 		_measured_fps=0
 		return
-	var ground:float = game.valley.ground_y(p.actual)
+	if not game.airfield or game.airfield.phase!=game.airfield.Phase.FLIGHT:return
+	var ground:float = game.airfield.deck_height(p.actual)
 	var height:float = maxf(0., p.actual.y - ground)
 	_route(p, game.stage, game.run)
-	_gate(p)
+	if game.flight_input.enabled and not Profile.touch_ui:
+		draw_style_box(chip,Rect2(size.x-70,21,46,46))
+		_text(size.x-70,50,46,"Esc",15,INK,gauge,HORIZONTAL_ALIGNMENT_CENTER)
+	if not p.navigating:_gate(p)
 	if Profile.fps_meter:
 		# Count rendered flight frames only. The engine-wide FPS gauge also
 		# includes time spent loading terrain and can show 1–2 on takeoff.
@@ -64,30 +69,21 @@ func _draw():
 		draw_style_box(chip,Rect2(24,105,91,30))
 		var fps_label:="%d  FPS"%_measured_fps if _measured_fps else "–  FPS"
 		_text(29,126,81,fps_label,16,INK,gauge,HORIZONTAL_ALIGNMENT_CENTER)
-	if game.prefer_mouse:
-		var a:Vector2=game.pointer_anchor
-		var pull:Vector2=(game.pointer-a).limit_length(108.)
-		draw_arc(a,108.,0.,TAU,64,Color(INK,.23),1.1,true)
-		draw_circle(a,4.,Color(INK,.65),true,-1.,true)
-		_stroke(a,a+pull,SKY,.63,1.8)
-		draw_circle(a+pull,12.,Color(BACK,.52),true,-1.,true)
-		draw_arc(a+pull,12.,0.,TAU,32,SKY,1.9,true)
-	if game.viewmode!=4:_dials(p, height)
-	_prompts(p, game.stage, game.run, height)
+	if game.viewmode!=4 and not Profile.touch_ui:_dials(p, height)
+	if not game.airfield.guidance:_prompts(p, game.stage, game.run, height)
 
 func _route(p, stage:Dictionary, run):
 	var mid := size.x * .5
 	draw_style_box(panel, Rect2(24, 21, 284, 78))
 	_text(41, 49, 186, route_name(stage), 18, INK, bold)
-	_text(220, 49, 70, "%02d / %02d" % [p.passed, stage.gate_count], 16, SKY, gauge, HORIZONTAL_ALIGNMENT_RIGHT)
-	var progress := clampf(p.d / float(stage.length), 0., 1.)
+	var progress:float = p.progress() if p.navigating else clampf(p.d/stage.length,0.,1.)
+	var remaining:float = p.actual.distance_to(p.destination) if p.navigating else maxf(0.,stage.length-p.d)
+	_text(220, 49, 70, "%d%%"%floori(progress*100.), 16, SKY, gauge, HORIZONTAL_ALIGNMENT_RIGHT)
 	draw_rect(Rect2(42, 61, 248, 3), TRACK)
 	draw_rect(Rect2(42, 61, 248 * progress, 3), SKY)
-	for gate in Course.GATES:
-		var x:float = 42. + 248. * gate / stage.length
-		draw_rect(Rect2(x - 1, 59, 2, 7), SKY if p.d >= gate else MUTED)
-	_text(41, 86, 142, "依次穿过航门" if p.passed < stage.gate_count else "飞向终点", 14, MUTED)
-	_text(191, 86, 99, "%.2f km" % (maxf(0, stage.length - p.d) * .001), 16, INK, gauge, HORIZONTAL_ALIGNMENT_RIGHT)
+	draw_texture_rect(preload("res://menu/icons/target.svg"),Rect2(41,71,18,18),false,SKY)
+	_text(68, 86, 108, "终点" if p.navigating else "演示", 14, MUTED)
+	_text(191, 86, 99, "%.2f km" % (remaining * .001), 16, INK, gauge, HORIZONTAL_ALIGNMENT_RIGHT)
 
 	draw_style_box(chip, Rect2(mid - 105, 21, 210, 46))
 	_text(mid - 93, 52, 99, stopwatch(p.clock), 25, INK, gauge, HORIZONTAL_ALIGNMENT_CENTER)
@@ -95,7 +91,7 @@ func _route(p, stage:Dictionary, run):
 	if run.recovered:
 		_text(mid + 16, 50, 84, "复飞", 16, AMBER, bold, HORIZONTAL_ALIGNMENT_CENTER)
 	elif stage.relay:
-		_text(mid + 17, 50, 83, "%.1f km" % ((game.relay_distance + p.d) * .001), 17, SKY, gauge, HORIZONTAL_ALIGNMENT_CENTER)
+		_text(mid + 17, 50, 83, "%.1f km" % ((game.relay_distance + progress*stage.length) * .001), 17, SKY, gauge, HORIZONTAL_ALIGNMENT_CENTER)
 	else:
 		_text(mid + 16, 50, 84, "≤ %.1fs" % stage.par, 16, SKY if p.clock <= stage.par else MUTED, gauge, HORIZONTAL_ALIGNMENT_CENTER)
 	if is_finite(run.delta) and not stage.relay:
@@ -104,7 +100,7 @@ func _route(p, stage:Dictionary, run):
 
 	var x := size.x - 280.
 	draw_style_box(panel, Rect2(x, 21, 198, 78))
-	_text(x + 17, 52, 46, "得分", 15, MUTED)
+	draw_texture_rect(preload("res://menu/icons/medal.svg"),Rect2(x+16,32,23,23),false,SKY)
 	_text(x + 57, 54, 123, str(run.score), 26, INK, gauge, HORIZONTAL_ALIGNMENT_RIGHT)
 	draw_arc(Vector2(x + 25, 78), 6.2, 0., TAU, 22, AMBER, 2.2, true)
 	draw_circle(Vector2(x + 25, 78), 1.8, AMBER)
@@ -178,7 +174,8 @@ func _dials(p, height:float):
 	var right := size.x - 218.
 	draw_style_box(panel, Rect2(24, base, 194, 104))
 	draw_style_box(panel, Rect2(right, base, 194, 104))
-	_text(41, base + 26, 128, "空速", 15, MUTED)
+	draw_texture_rect(preload("res://menu/icons/jet.svg"),Rect2(41,12+base,20,20),false,SKY)
+	_text(69, base + 27, 88, "空速", 15, MUTED)
 	_text(41, base + 68, 104, "%.0f" % (p.speed * 3.6), 42, INK, gauge)
 	_text(137, base + 66, 61, "km/h", 17, MUTED, gauge)
 	var energy:float = clampf(p.energy, 0., 1.)
@@ -190,7 +187,8 @@ func _dials(p, height:float):
 		r.size.x *= clampf(12 * energy - j, 0., 1.)
 		draw_rect(r, WARN if p.cooling else AMBER)
 	var color := WARN if height < 6. else INK
-	_text(right + 17, base + 26, 122, "离地高度", 15, MUTED)
+	draw_texture_rect(preload("res://menu/icons/up.svg"),Rect2(right+15,12+base,18,18),false,color)
+	_text(right + 41, base + 26, 103, "离地", 15, MUTED)
 	_text(right + 16, base + 68, 112, "%.1f" % height if height < 100 else "%.0f" % height, 39, color, gauge)
 	_text(right + 119, base + 66, 26, "m", 18, MUTED, gauge)
 	_text(right + 17, base + 92, 132, ("低空掠行" if game.stage.get("free",false) else "低空补能") if game.run.low else "升降  %+.1f m/s" % (p.speed * sin(p.gamma)), 14, AMBER if game.run.low else MUTED)
@@ -210,60 +208,30 @@ func _message(value:String, y:float, color:Color = INK, font_size:int = 16, opac
 
 func _plan(p,stage:Dictionary,run,height:float)->String:
 	var pad:bool = game.controller.device >= 0
-	var pitch_up="S" if Profile.invert_y else "W"
-	var pitch_down="W" if Profile.invert_y else "S"
+	var pitch_up=game.flight_input.rotate_hint()
 	var last_axis="向上" if not Profile.invert_y else "向下"
 	var recover=("左摇杆"+last_axis if pad else pitch_up)+"   拉起"
 	if game.demo:return "航线演示     Y   接管重飞" if pad else "航线演示     R   接管重飞"
+	if p.computer.pullup>0.:return "地形保护   ↑   自动拉起"
+	if p.stalling:return "失速    ·    放低机头，恢复油门"
 	if height<5.5:return recover+"    近地警告"
-	if game.countdown>0. and run.recovered:return "从第 %d 道航门后复飞    ·    本局不计时限"%p.passed
 	if p.clock-run.last_dive<1.26:
-		return recover+"    回到主航线" if height<15. else "低空挑战完成    ·    抵达终点另奖 180 CR"
-	if game.countdown>0. or (p.clock<3.1 and stage.id==0):
-		if pad:return "左摇杆    调整方向      RT    加力"
-		if game.prefer_mouse or game.pointer_boost:return "左键拖动调整方向    ·    右键加力"
-		return "A / D    横移      %s / %s    抬升与下降      Shift    加力"%[pitch_up,pitch_down]
-	var fork:int=run.index if run.low_routes.has(run.index) else run.index+1
-	if run.low_routes.has(fork):
-		var gap:float=-run.low_routes[fork].z-p.d
-		if gap<480. and gap>0.:
-			if height<12.:return "瞄准双标    ·    通过后拉起"
-			if gap>132.:return "选线    上方常规信标    ·    下方双标加力 +25%"
-	if p.passed<Course.GATES.size():
-		var gap:float=Course.GATES[p.passed]-p.d
-		var look:float=clampf(gap,.0,p.speed*1.45)
-		var near_lesson=stage.id==0 and p.passed>=2
-		var cue_at:float=p.d+look if near_lesson else Course.GATES[p.passed]
-		var aim:Vector2=Course.guide_offset(cue_at)-(p.pos+p.vel*.118)
-		var tolerance:float=Course.gate_width(p.passed,game.airframe)-Course.SPANS[game.airframe]
-		var ax:=absf(aim.x)
-		var ay:=absf(aim.y)
-		if gap>50. and (near_lesson or gap<390.+p.warning_range) and (Profile.assist or near_lesson):
-			if ax>(3.9 if near_lesson else tolerance*.79) and ax>ay:
-				var dir="左" if aim.x<0. else "右"
-				if game.prefer_mouse:return "向"+dir+"拖动    对准航门"
-				var key=("A" if aim.x<0. else "D")
-				return "摇杆向"+dir+"轻推" if pad else "轻点 "+key+" 向"+dir+"横移    松开后保持航向"
-			if ay>(5.4 if near_lesson else 7.) and p.clock-run.last_dive>1.2:
-				return recover if aim.y>0. else ("摇杆下降" if pad else pitch_down+"   降低高度")
-			if near_lesson and absf(p.vel.x)>4.:return "松开摇杆    保持航向" if pad else "松开方向键    保持航向"
-	if Profile.guides==0 and stage.id!=0:return ""
-	if stage.id==0 and p.passed==0:return "对准航门中心    金色信标补充加力"
-	if stage.id==0 and p.passed==1 and not p.burn_command and p.energy>.32:
-		return "按住 RT 开启加力" if pad else "按住 Shift 开启加力"
-	if p.frame_id==0 and p.fold>.45:return "主翼收拢"
-	if p.throttle_trim>=0.:return "手动油门  %d%%    Q   自动巡航"%roundi(p.throttle_trim*100.)
+		return recover if height<15. else "低空挑战完成    ·    抵达终点另奖 180 CR"
+	if p.clock<3.1 and stage.id==0:
+		if pad:return "左摇杆微调    LB 手动接管" if p.computer.enabled else "左摇杆转向    RT 加力"
+		return game.flight_input.hint(p.computer.enabled)
+	if Profile.guides>0 and p.actual.distance_to(p.destination)<550.:
+		return "终点范围    %d m    ·    任意方向进入"%Course.FINISH_RADIUS
+	if p.throttle_trim>=0.:return "手动油门  %d%%    T   自动巡航"%roundi(p.throttle_trim*100.)
 	return ""
 
 func _prompts(p, stage:Dictionary, run, height:float):
-	if game.countdown>0.:
-		var origin:=Vector2(size.x*.5,size.y*.27)
-		draw_circle(origin,34,BACK,true,-1.,true)
-		draw_arc(origin,34,-PI*.5,-PI*.5+TAU*fposmod(game.countdown,1.),64,SKY,2.,true)
-		_text(origin.x-36,origin.y+13,72,str(ceili(game.countdown)),36,INK,gauge,HORIZONTAL_ALIGNMENT_CENTER)
 	var message:=_plan(p,stage,run,height)
 	if not message.is_empty():
 		var accent:=WARN if height<5.5 else AMBER if message.contains("双标") else INK
-		_message(message,size.y*.644 if game.viewmode==4 else size.y-78.,accent)
-	if run.notice!="" and run.notice_age<1.5 and game.countdown<=0.:
-		_message(run.notice,119.,AMBER if p.clock-run.last_dive<1.5 else SKY,17,1.-smoothstep(1.06,1.5,run.notice_age))
+		_message(message,size.y-151. if Profile.touch_ui else (size.y*.644 if game.viewmode==4 else size.y-78.),accent)
+	if run.notice!="" and run.notice_age<1.5:
+		var offset:=119.
+		if game.radio and not game.radio.caption.is_empty():
+			offset=212. if p.systems.thermal_lock or p.systems.heat>.72 or not p.systems.fault().is_empty() else 169.
+		_message(run.notice,offset,AMBER if p.clock-run.last_dive<1.5 else SKY,17,1.-smoothstep(1.06,1.5,run.notice_age))

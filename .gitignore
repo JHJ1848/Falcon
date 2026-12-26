@@ -6,6 +6,7 @@
 !/game/
 !/reference/
 /reference/*
+!/reference/release/
 !/reference/career/
 /reference/career/*
 !/reference/career/试玩说明.txt
@@ -18,6 +19,13 @@
 !/tools/job.py
 !/tools/verify_career.py
 !/tools/ship_career.py
+!/tools/airfields/
+!/tools/operations/
+!/tools/expedition/
+!/tools/flight/
+!/tools/release/
+!/tools/hangar/
+!/tools/verify_sorties.gd
 
 # Godot generates imports, caches and credentials locally. Keep .import sidecars and .uid files.
 **/.godot/

@@ -1,6 +1,9 @@
 extends Node
 # Two synchronized layers across scene changes. Keep the cockpit and the
 # turbine in the foreground. Pausing ducks the score instead of restarting it.
+const HOVER_GAP_MS := 70
+var hover := AudioStreamPlayer.new()
+var last_hover_ms := -HOVER_GAP_MS
 var menu:AudioStreamPlayer
 var race:AudioStreamPlayer
 var focused := true
@@ -12,9 +15,27 @@ func _ready():
 	cinema = args.has("take") or args.has("--film") or args.has("--impact") or args.has("--verify-flight")
 	menu = _loop(preload("res://sounds/Tidewatch.ogg"))
 	race = _loop(preload("res://sounds/Slipstream.ogg"))
+	hover.bus = "Effects"
+	hover.stream = preload("res://sounds/Hover.wav")
+	hover.volume_db = -19.
+	hover.max_polyphony = 2
+	add_child(hover)
 	var limiter := AudioEffectHardLimiter.new()
 	limiter.ceiling_db = -1.3
 	AudioServer.add_bus_effect(0, limiter)
+
+# Only pointer entry makes a sound. Restoring focus and clicking an
+# already highlighted button must not retrigger the hover accent.
+func bind_hover(button:BaseButton):
+	button.mouse_entered.connect(_hover.bind(button))
+
+func _hover(button:BaseButton):
+	if not focused or cinema or Profile.muted or Profile.fx_level == 0: return
+	if button.disabled or not button.is_visible_in_tree() or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED: return
+	var now := Time.get_ticks_msec()
+	if now - last_hover_ms < HOVER_GAP_MS: return
+	last_hover_ms = now
+	hover.play()
 
 func _notification(what):
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT: focused = false
@@ -55,10 +76,10 @@ func _process(dt):
 
 func stop_all():
 	set_process(false)
-	for player in [menu,race]:
+	for player in [menu,race,hover]:
 		player.stop()
 
 func _exit_tree():
-	for player in [menu,race]:
+	for player in [menu,race,hover]:
 		player.stop()
 		player.stream = null

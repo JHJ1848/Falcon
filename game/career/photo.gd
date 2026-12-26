@@ -1,10 +1,12 @@
 extends "res://career/instrument_style.gd"
-# Native orbit camera. Flight stays at the same 120 Hz sample, and the
+# Orbit and free camera. Flight stays at the same 120 Hz sample, and the
 # screenshot reads the real viewport after the photo controls have cleared.
 var active := false
 var saving := false
 var chrome := true
 var guide := false
+var free_lens := false
+var eye := Vector3.ZERO
 var last_file := ""
 var yaw := 0.
 var pitch := 0.
@@ -30,14 +32,13 @@ func open():
 	_had_pause=game.paused
 	if _had_pause:game.overlay.hide()
 	game.paused=true
-	game.prefer_mouse=false
-	game.pointer_boost=false
+	game.disarm_controls()
 	game._muffle(true)
 	game.valley.set_process(false)
 	game._exit_cabin()
 	game.hud.hide()
 	game.signals.hide()
-	_basis=Basis.looking_at(game.pilot.heading,Vector3.UP)
+	_basis=game.flight_axes()
 	_base=game.pilot.actual
 	active=true
 	chrome=true
@@ -49,6 +50,7 @@ func open():
 	reset_lens()
 
 func reset_lens():
+	free_lens=false
 	yaw=-.81
 	pitch=.213
 	reach=30. if game.airframe==2 else 26.
@@ -57,15 +59,39 @@ func reset_lens():
 	pan=Vector2.ZERO
 	place()
 
+func switch_lens():
+	if free_lens:
+		reset_lens()
+		return
+	free_lens=true
+	eye=game.cam.position
+	var front:Vector3=-game.cam.basis.z
+	yaw=atan2(-front.x,-front.z)
+	pitch=asin(clampf(front.y,-1.,1.))
+	roll=0.
+	place()
+
+func _floor(at:Vector3)->float:
+	return game.airfield.deck_height(at)+.47
+
 func place():
 	pitch=clampf(pitch,-1.49,1.49)
 	reach=clampf(reach,13.5 if game.airframe==2 else 11.8,109.)
 	fov=clampf(fov,15.,82.)
+	if free_lens:
+		eye=_base+(eye-_base).limit_length(1600.)
+		eye.y=maxf(_floor(eye),eye.y)
+		game.cam.near=.085
+		game.cam.fov=fov
+		game.cam.position=eye
+		game.cam.basis=Basis(Vector3.UP,yaw)*Basis(Vector3.RIGHT,pitch)
+		queue_redraw()
+		return
 	var normal:=_basis*Vector3(sin(yaw)*cos(pitch),sin(pitch),cos(yaw)*cos(pitch))
 	var at:=_base+normal*reach
 	# Keep a long lens clear of the valley floor even at a low grazing angle.
 	for j in [1.,.82,.62,.44,.27]:
-		var floor_y:float=game.valley.ground_y(_base.lerp(at,j))+.63
+		var floor_y:float=_floor(_base.lerp(at,j))
 		at.y=maxf(at.y,_base.y+(floor_y-_base.y)/j)
 	var cam:Camera3D=game.cam
 	cam.near=.15
@@ -84,11 +110,14 @@ func close():
 	hide()
 	game.cam.near=.17
 	game.update_camera(_basis)
+	if not game.demo:game.airfield.camera()
+	game.apply_glance()
 	game.paused=_had_pause
 	if _had_pause:
 		game.overlay.show()
 		if game.overlay.buttons.has("resume"):game.overlay.buttons.resume.grab_focus()
 	else:
+		game.arm_controls()
 		game._muffle(false)
 		game.valley.set_process(true)
 	game.signals.visible=not game.hide_instruments
@@ -100,7 +129,16 @@ func _process(dt):
 	var motion:=Input.get_vector("ui_left","ui_right","ui_down","ui_up")
 	var zoom:=float(Input.is_key_pressed(KEY_Q))-float(Input.is_key_pressed(KEY_E))
 	var tilt:=float(Input.is_key_pressed(KEY_A))-float(Input.is_key_pressed(KEY_D))
-	if motion.length_squared()>0. or zoom!=0. or tilt!=0.:
+	if free_lens:
+		var travel:=float(Input.is_key_pressed(KEY_S))-float(Input.is_key_pressed(KEY_W))
+		var stride:Vector3=game.cam.basis*Vector3(-tilt,0.,travel)+Vector3.UP*zoom
+		var pace:=96. if Input.is_key_pressed(KEY_SHIFT) else (2.2 if Input.is_key_pressed(KEY_CTRL) else 17.)
+		if stride.length_squared()>.001 or motion.length_squared()>.001:
+			eye+=stride.limit_length(1.)*pace*minf(dt,.087)
+			yaw-=motion.x*minf(dt,.087)*1.36
+			pitch+=motion.y*minf(dt,.087)*1.15
+			place()
+	elif motion.length_squared()>0. or zoom!=0. or tilt!=0.:
 		yaw+=motion.x*speed*1.26
 		pitch+=motion.y*speed*1.15
 		fov+=zoom*speed*33.
@@ -116,6 +154,7 @@ func handle(e:InputEvent):
 		match e.keycode:
 			KEY_F2,KEY_ESCAPE:close()
 			KEY_H:chrome=not chrome;queue_redraw()
+			KEY_F:switch_lens()
 			KEY_G:guide=not guide;queue_redraw()
 			KEY_R:reset_lens()
 			KEY_F12,KEY_ENTER,KEY_KP_ENTER:capture()
@@ -130,10 +169,15 @@ func handle(e:InputEvent):
 	if e is InputEventMouseButton:
 		if e.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:_drag=e.button_index if e.pressed else 0
 		elif e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
-			reach*=pow(.89 if e.button_index==MOUSE_BUTTON_WHEEL_UP else 1./.89,clampf(e.factor,.1,4.))
+			var factor:=pow(.89 if e.button_index==MOUSE_BUTTON_WHEEL_UP else 1./.89,clampf(e.factor,.1,4.))
+			if free_lens:fov*=factor
+			else:reach*=factor
 			place()
 	elif e is InputEventMouseMotion and _drag!=0:
-		if _drag==MOUSE_BUTTON_LEFT:
+		if free_lens:
+			yaw-=e.relative.x*deg_to_rad(fov)/maxf(size.y,1.)
+			pitch-=e.relative.y*deg_to_rad(fov)/maxf(size.y,1.)
+		elif _drag==MOUSE_BUTTON_LEFT:
 			yaw-=e.relative.x*.006
 			pitch+=e.relative.y*.005
 		else:
@@ -143,6 +187,7 @@ func handle(e:InputEvent):
 func capture():
 	if saving or not active or DisplayServer.get_name()=="headless":return
 	saving=true
+	if is_instance_valid(game.touch_deck):game.touch_deck.hide()
 	hide()
 	await RenderingServer.frame_post_draw
 	if not is_inside_tree():return
@@ -154,7 +199,7 @@ func capture():
 	var target:=dir.path_join(name)
 	var ok:=DirAccess.make_dir_recursive_absolute(dir)==OK and not FileAccess.file_exists(target) and img.save_png(target)==OK
 	if ok:last_file=target
-	_message="已保存 %d × %d     O   查看照片"%[img.get_width(),img.get_height()] if ok else "写入失败，请检查磁盘空间。"
+	_message=("已保存 %d × %d"+("" if Profile.touch_ui else "     O   查看照片"))%[img.get_width(),img.get_height()] if ok else "写入失败，请检查磁盘空间。"
 	_until=Time.get_ticks_msec()+3700
 	show()
 	saving=false
@@ -176,8 +221,10 @@ func _draw():
 	var left:=cx-.5*w
 	var y:=size.y-81.
 	draw_style_box(_box,Rect2(left,y,w,56))
-	draw_string(bold,Vector2(left+19,y+34),"摄影",HORIZONTAL_ALIGNMENT_LEFT,50,17,INK)
-	var data:="%.0f°   ·   %.1f m"%[fov,reach]
+	draw_string(bold,Vector2(left+19,y+34),"自由" if free_lens else "摄影",HORIZONTAL_ALIGNMENT_LEFT,50,17,INK)
+	var data:="%.0f°   ·   %.1f m"%[fov,eye.distance_to(_base) if free_lens else reach]
 	draw_string(gauge,Vector2(left+73,y+34),data,HORIZONTAL_ALIGNMENT_LEFT,145,17,SKY)
-	var text:="左拖 环绕   右拖 构图   滚轮 远近   Q/E 视角   A/D 旋转   G 网格   R 复位   H 隐藏   Enter 拍照   Esc 返回"
+	var text:="F 自由镜头   左拖 环绕   右拖 构图   滚轮 远近   Q/E 视角   A/D 旋转   G 网格   R 复位   H 隐藏   Enter 拍照   Esc 返回"
+	if free_lens:text="F 环绕   WASD 移动   Q/E 升降   Shift 快   Ctrl 慢   拖动 转向   滚轮 变焦   G 网格   H 隐藏   Enter 拍照   Esc 返回"
+	if Profile.touch_ui:text="单指环绕     双指缩放     轻触拍照保存画面"
 	draw_string(regular,Vector2(left+198,y+34),text,HORIZONTAL_ALIGNMENT_RIGHT,w-220,16,INK)

@@ -6,6 +6,7 @@ var args := OS.get_cmdline_user_args()
 
 func _ready():
 	if not Profile.isolated:return
+	Profile.quick_start=true # Legacy in-flight exercises start on the course.
 	if DisplayServer.get_name()!="headless":DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_NO_FOCUS,true)
 	if args.has("--fine"):Profile.graphics=2
 	if args.has("--minimal"):Profile.guides=0
@@ -65,7 +66,7 @@ func photos():
 	var g = get_tree().current_scene
 	if not g.has_method("_begin_leg"): check(false,"flight not started");return
 	g.set_process(false)
-	g.demo=true
+	g.reset(true)
 	for i in 9:
 		if i>0:
 			g.run = g.Run.new()
@@ -140,18 +141,12 @@ func hold(k:int,on:bool):
 	Input.parse_input_event(e)
 
 func steer_keys(v:Vector2, boost:bool):
-	hold(KEY_A,v.x<0)
-	hold(KEY_D,v.x>0)
-	hold(KEY_W,v.y>0)
-	hold(KEY_S,v.y<0)
+	hold(KEY_LEFT,v.x<0)
+	hold(KEY_RIGHT,v.x>0)
+	hold(KEY_UP,v.y>0)
+	hold(KEY_DOWN,v.y<0)
 	hold(KEY_SHIFT,boost)
 	Input.flush_buffered_events()
-
-func keyboard_line(p,lead:float):
-	var target := Course.guide_offset(p.d+lead*p.speed)
-	var correction:Vector2 = target-p.pos-p.vel*.117
-	return Vector2(signf(correction.x) if absf(correction.x)>1.85 else 0.,
-		signf(correction.y) if absf(correction.y)>1.17 else 0.)
 
 func click_on(button:Button):
 	check(button!=null and button.is_visible_in_tree() and not button.disabled,"action disabled")
@@ -168,21 +163,19 @@ func click_on(button:Button):
 func _lap(g):
 	g.set_process(false)
 	var before = Profile.credits
-	var low_pass := false
 	var tick := 0
+	var top:float=g.pilot.actual.y+230.
+	hold(KEY_SHIFT,true)
+	Input.flush_buffered_events()
 	while not g.pilot.failed and not g.pilot.victory and tick<1000:
-		steer_keys(keyboard_line(g.pilot,.115),true)
+		fly_over_ridge(g,top)
 		g._process(.1)
 		tick+=1
-		if not low_pass and g.run.low:
-			low_pass=true
-			if g.stage.id==3 or g.stage.id==7:
-				await snap("sweep"+str(g.stage.id))
 		if g.stage.id==0 and tick==75:await snap("player")
 		if tick%50==0:await frames(1)
 	steer_keys(Vector2.ZERO,false)
 	print("FLY ",g.stage.id,"/",g.stage.leg," ",g.pilot.frame_id," ",g.pilot.passed," time=",g.pilot.clock," chain=",g.run.max_chain," skim=",g.run.skim)
-	check(g.pilot.victory and not g.pilot.failed and g.pilot.passed==g.stage.gate_count,"human-input clear "+str(g.stage.id))
+	check(g.pilot.victory and not g.pilot.failed and g.pilot.passed==0 and g.run.collected==0,"free-route clear "+str(g.stage.id))
 	if fail:return
 	for n in 18:g._process(.1)
 	await frames(10)
@@ -190,12 +183,14 @@ func _lap(g):
 		check(g.supply and Profile.credits==before,"bank until return")
 	else:
 		check(g.result_shown and g.payment>0 and Profile.credits==before+g.payment,"reward once")
-		check(g.report.mask==7,"all medals")
+		check(g.report.mask==(5 if g.pilot.clock<=g.stage.par else 1),"finish medal independent of bonus targets")
 		var paid = Profile.credits
 		for n in 4:g._process(.1)
 		check(Profile.credits==paid,"no repeat payment")
 
 func campaign():
+	# The bypass tests explicitly fly above the gates in manual mode.
+	Profile.assist=false
 	var hub = get_tree().current_scene
 	check(Profile.credits==6200 and Profile.stars()==0 and not Profile.livery_open(4),"isolated pilot")
 	await snap("home")
@@ -216,11 +211,15 @@ func campaign():
 	await click_on(g.overlay.buttons.resume)
 	check(not g.paused,"resume")
 	g.set_process(false)
-	# No correction: the third portal must stop a neutral run. Leave demo off.
-	for n in 320:
+	# A gate bypass is harmless. A deliberate dive still hits the sea.
+	g.countdown=0.
+	for n in 130:g._process(.1)
+	check(not g.pilot.failed and g.pilot.passed==0 and g.pilot.d>Course.GATES[1],"bypass two gates")
+	move_stick(g,Vector2(0.,-1.))
+	for n in 45:
 		if g.pilot.failed:break
 		g._process(.1)
-	check(g.pilot.failed and g.pilot.passed==2 and g.crash!=null,"unattended player cannot clear")
+	check(g.pilot.failed and g.crash!=null and g.contact.ground_hit,"physical impact")
 	check(Profile.runs[0]==0 and Profile.stars()==0 and Profile.credits<7200,"partial salvage only")
 	if fail:return
 	g.set_process(true)
@@ -228,7 +227,9 @@ func campaign():
 	await snap("collision")
 	await frames(39)
 	await snap("burst")
-	await frames(111)
+	for n in 600:
+		if g.result_shown:break
+		await frames(1)
 	await snap("recovery")
 	check(g.result_shown and g.crash.fracture.events>0,"crash and result")
 	if fail:return
@@ -238,10 +239,10 @@ func campaign():
 		check(g.stage.id==i,"next stage")
 		await _lap(g)
 		if fail:return
-		check(Profile.stars()==3*(i+1),"medal growth")
+		check(Profile.stars()>=i+1 and Profile.record_for(i).mask&1,"finish medal saved")
 		if i==0:
 			await snap("first")
-			check(g.report.paint_unlock==1 and g.report.unlocked_id==1,"first award")
+			check(g.report.paint_unlock==-1 and g.report.unlocked_id==1,"first award")
 			await click_on(g.overlay.buttons.retry)
 			check(not g.run.record.is_empty(),"timing trace")
 			for j in 60:g._process(.1)
@@ -253,7 +254,7 @@ func campaign():
 			await press("stage1")
 			await press("fly")
 			g=get_tree().current_scene
-		elif i in [1,5]:
+		elif i in [1,7]:
 			var plane=1 if i==1 else 2
 			await click_on(g.overlay.buttons.bay)
 			await press("fleet")
@@ -261,8 +262,7 @@ func campaign():
 			await press("accept")
 			check(Profile.owned[plane] and Profile.active==plane and Profile.levels[plane][0]==1,"airframe unlock")
 			await press("slot0")
-			await press("upgrade")
-			await press("accept")
+			await hold_upgrade()
 			check(Profile.levels[plane][0]==2 and Profile.levels[0][0]==1,"gear independence")
 			await press("liveries")
 			await press("paint"+str(plane))
@@ -280,7 +280,7 @@ func campaign():
 			await click_on(g.overlay.buttons.next)
 		else:
 			await snap("complete")
-			check(Profile.livery_open(4),"full license")
+			check(Profile.unlocked(9) and not Profile.livery_open(4),"all routes without collection medals")
 			await click_on(g.overlay.buttons.relay)
 	if fail:return
 	var pre=Profile.credits
@@ -311,7 +311,9 @@ func campaign():
 	await pulse(KEY_ESCAPE)
 	await press("bay")
 	await press("liveries")
-	await press("paint4")
+	var tier:=3 if Profile.livery_open(3) else 2
+	var earned:=Profile.stars()
+	await press("paint"+str(tier))
 	await press("equip")
 	await snap("goldpaint")
 	await press("back")
@@ -321,9 +323,41 @@ func campaign():
 	var expected=Profile.credits
 	check(Profile.save_to(path),"temporary save")
 	Profile.restore(path)
-	check(Profile.stars()==27 and Profile.credits==expected and Profile.paint[2]==4 and Profile.record_for(9).distance==16860.,"reload")
+	check(Profile.stars()==earned and Profile.credits==expected and Profile.paint[2]==tier and Profile.record_for(9).distance==16860.,"reload")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	print("GARAGE ",Profile.stars()," / 27 money=",Profile.credits," cleared=",Profile.runs," finishes=",Profile.paint)
+
+# Isolated starting poses for a short approach to a specific feature.
+# Every crossing, collision, continuation and settlement uses the live scene.
+func _approach(g,center:Vector3,nose:Vector3,meters:float):
+	var p=g.pilot
+	p.heading=nose
+	p.yaw=atan2(nose.x,-nose.z)
+	p.gamma=asin(nose.y)
+	p.actual=center-nose*meters
+	p.d=-p.actual.z
+	p.pos=Vector2(p.actual.x,p.actual.y)
+	g.run.previous=p.actual
+	g.run.high_water=maxf(g.run.high_water,p.d)
+	g.countdown=0.
+
+func _checkpoint_loss(g):
+	_approach(g,Course.gate_center(2),-Course.gate_axis(2).z,48.)
+	for n in 6:g._process(.1)
+	move_stick(g,Vector2(0.,-1.))
+	for n in 45:
+		if g.pilot.failed:break
+		g._process(.1)
+	check(g.can_recover() and g.report.pending and g.run.checkpoint.gate==3 and g.pilot.passed==1,"first crossing at gate three")
+
+func _return_to_goal(g):
+	_approach(g,g.pilot.destination+Vector3.UP*(Course.FINISH_RADIUS+50.),Vector3.FORWARD,10.)
+	g._process(.1)
+	check(g.pilot.d>Course.END and not g.pilot.victory and not g.pilot.failed,"overflight outside finish")
+	_approach(g,g.pilot.destination+Vector3.UP*85.,Vector3.BACK,190.)
+	for n in 10:
+		g._process(.1)
+		if g.pilot.victory or g.pilot.failed:break
 
 func practice():
 	await press("settings")
@@ -334,6 +368,7 @@ func practice():
 		await press("graphics2")
 		check(Profile.graphics==2 and get_tree().root.msaa_3d==Viewport.MSAA_4X or DisplayServer.get_name()=="headless","quality preset")
 	await press("tab_flight")
+	await press("assist")
 	await press("invert_y")
 	await press("sway")
 	await snap("flight_config")
@@ -346,7 +381,7 @@ func practice():
 	var path="user://options_test_%d.cfg"%OS.get_process_id()
 	check(Profile.save_to(path),"save preferences")
 	Profile.restore(path)
-	check(Profile.music_level==8 and Profile.fx_level==7 and Profile.invert_y and Profile.guides==0 and not Profile.sway,"restored preferences")
+	check(Profile.music_level==8 and Profile.fx_level==7 and Profile.invert_y and Profile.guides==0 and not Profile.sway and not Profile.assist,"restored preferences")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	await press("back")
 	await press("routes")
@@ -358,84 +393,65 @@ func practice():
 	steer_keys(Vector2.UP,false)
 	g._process(.1)
 	steer_keys(Vector2.ZERO,false)
-	check(g.pilot.pos.y>0.,"inverted pitch")
+	check(g.pilot.heading.y>0.,"inverted pitch")
 	Profile.invert_y=false
 	Profile.guides=1
 	Profile.grade=1
+	Profile.software[0][Profile.Avionics.TERRAIN]=1
 	g.action("retry")
 	g.countdown=0.
 	check(g.run.low_routes.has(4),"coastal dive")
-	for n in 300:
-		if g.pilot.failed:break
-		g._process(.1)
-	check(g.can_recover() and g.report.pending and g.pilot.passed==2 and Profile.credits==6200,"unpaid continuation")
+	g.action("pause")
+	await pulse(KEY_F1)
+	check(g.pilot.computer.enabled and "自动档" in g.overlay.buttons.assist.text,"paused assist key")
+	await click_on(g.overlay.buttons.assist)
+	g.action("resume")
+	_checkpoint_loss(g)
+	check(g.pilot.computer.spent,"terrain pull-up")
+	check(Profile.credits==6200,"unpaid continuation")
 	if fail:return
 	var cp:Dictionary=g.run.checkpoint
 	await pulse(KEY_F)
-	check(g.pilot.passed==2 and g.run.recovered and g.crash==null and g.run.collected==cp.collected and g.run.score==cp.score,"fast recovery")
+	check(g.pilot.passed==1 and g.pilot.d>Course.GATES[2] and g.run.recovered and g.crash==null and g.run.collected==cp.collected and g.run.score==cp.score,"fast recovery")
+	check(g.pilot.computer.guard and g.pilot.computer.spent and not g.pilot.computer.enabled,"recovery preserves guard use and mode")
+	Profile.software[0][Profile.Avionics.TERRAIN]=0
 	await snap("rejoin")
-	for n in 370:
+	move_stick(g,Vector2(0.,-1.))
+	for n in 60:
 		if g.pilot.failed:break
 		g._process(.1)
 	check(not g.can_recover() and g.pilot.failed and Profile.credits==6200+g.payment and g.payment>0,"one chance and one payment")
 	g.action("retry")
 	var paid=Profile.credits
-	for n in 300:
-		if g.pilot.failed:break
-		g._process(.1)
+	_checkpoint_loss(g)
 	g._show_result()
 	await frames(9)
 	await snap("retry_offer")
 	await click_on(g.overlay.buttons.recover)
-	for n in 310:
-		if g.pilot.failed or g.pilot.victory:break
-		steer_keys(keyboard_line(g.pilot,.105),true)
-		g._process(.1)
-	steer_keys(Vector2.ZERO,false)
-	check(g.pilot.victory and g.report.mask==3 and not g.report.best and Profile.record_for(0).time==0. and Profile.credits==paid+g.payment,"clock and medal exclusion")
+	_return_to_goal(g)
+	check(g.pilot.victory and g.report.mask==1 and not g.report.best and Profile.record_for(0).time==0. and Profile.credits==paid+g.payment,"clock and medal exclusion")
 	if fail:return
 	g._show_result()
 	await frames(9)
 	await snap("rejoined")
 	g.action("retry")
-	# Hand-flown, no autopilot or teleportation. Dive through the second
-	# sector's optional signal, recover early enough for the following gate.
+	# Approach both alternatives in opposite directions. One shared point
+	# must produce one collection and a single low-route reward.
 	var top:Vector3=Course.beacons[4]
 	var bottom:Vector3=g.run.low_routes[4]
-	var option:=false
-	var near:=false
-	var gained:=false
-	for n in 620:
-		if g.pilot.failed or g.pilot.victory:break
-		var p=g.pilot
-		var d:float=p.d+.1*p.speed
-		var f:Vector2=keyboard_line(p,.1)
-		var aim:float=lerpf(0.,bottom.y-top.y,smoothstep(0.,1.,1.-absf(d+top.z)/214.))
-		var correction:float=aim-p.pos.y-p.vel.y*.11
-		if absf(d+top.z)<275.:f.y=signf(correction) if absf(correction)>1. else 0.
-		steer_keys(f,false)
-		g._process(.067)
-		if not option and -top.z-p.d<247.:
-			option=true
-			await snap("choice")
-		if not near and -top.z-p.d<34.:
-			near=true
-			await snap("water")
-		if not gained and g.run.dives>0 and p.d+top.z>57.:
-			gained=true
-			await snap("dive")
-	steer_keys(Vector2.ZERO,false)
-	print("OPTIONAL ",g.run.dives," collected ",g.run.collected," of ",g.run.total," skim ",g.run.skim)
-	check(g.pilot.victory and g.run.dives==1 and g.report.dive_reward==180 and g.run.collected==15,"unique low-route reward")
+	_approach(g,bottom,Vector3.FORWARD,18.)
+	for n in 4:g._process(.05)
+	_approach(g,top,Vector3.BACK,18.)
+	for n in 4:g._process(.05)
+	_return_to_goal(g)
+	check(g.pilot.victory and g.run.dives==1 and g.report.dive_reward==180 and g.run.collected==1,"unique low-route reward")
 	if fail:return
 	g._show_result()
 	await frames(10)
 	await snap("diver")
 	# Graceful exit from a pending loss also pays it exactly once.
 	g.action("retry")
-	for n in 340:
-		if g.pilot.failed:break
-		g._process(.1)
+	_checkpoint_loss(g)
 	paid=Profile.credits
 	var due:int=g.report.reward
 	g.action("routes")
@@ -444,6 +460,7 @@ func practice():
 	print("RECOVERY one shot, verified save and options: ", not fail)
 
 func free_flights():
+	Profile.assist=false
 	var hub=get_tree().current_scene
 	var before=Profile.credits
 	await snap("home")
@@ -460,8 +477,7 @@ func free_flights():
 		check(f.stage.id==id and Course.GATES.is_empty() and f.run.marks.size()==3 and not f.demo,"training state")
 		print("SCOUT ",id," ",f.run.marks)
 		f.countdown=0.
-		await pulse(KEY_P)
-		check(f.pilot.autolevel,"flight director")
+		check(f.flight_input.enabled and not f.pilot.navigating,"unrestricted exploration")
 		for j in 16:f._process(.066)
 		await frames(6)
 		await snap("free"+str(id))
@@ -497,6 +513,13 @@ func free_flights():
 		steer_keys(Vector2.ZERO,false)
 		print("CIRCLE ",id," clock=",f.pilot.clock," position=",f.pilot.actual," heading=",prev_yaw," impact=",f.pilot.failed)
 		if id==0:check(wrapped and not f.pilot.failed and absf(prev_yaw)<.2,"360 bank")
+		f.action("retry")
+		f.countdown=0.
+		# No return director or soft ceiling, even beyond the old map limits.
+		_approach(f,Vector3(3200.,1650.,-4800.),Vector3.RIGHT,0.)
+		move_stick(f,Vector2(0.,.9))
+		for k in 12:f._process(.1)
+		check(f.pilot.actual.x>3320. and f.pilot.actual.y>1670. and absf(f.pilot.yaw-PI*.5)<.001 and not f.pilot.failed,"unrestricted axes")
 		f.action("retry")
 		f.countdown=0.
 		# Check actual exploration trigger and idempotence separately from steering.
@@ -561,7 +584,7 @@ func studio():
 	await press("fly")
 	var g=get_tree().current_scene
 	g.set_process(false)
-	g.demo=true
+	g.reset(true)
 	for i in [0,3,6]:
 		if i>0:
 			g.run=g.Run.new()
@@ -692,7 +715,7 @@ func performance_options():
 	await press("fly")
 	var g=get_tree().current_scene
 	g.countdown=0.
-	g.demo=true
+	g.reset(true)
 	await frames(72)
 	await snap("meter")
 	if DisplayServer.get_name()!="headless":
@@ -704,7 +727,7 @@ func details():
 	await press("fly")
 	var g=get_tree().current_scene
 	g.set_process(false)
-	g.demo=true
+	g.reset(true)
 	g.hide_instruments=true
 	g.hud.hide()
 	g.signals.hide()
@@ -756,7 +779,7 @@ func benchmark():
 	await press("fly")
 	var g=get_tree().current_scene
 	g.set_process(false)
-	g.demo=true
+	g.reset(true)
 	for i in [0,3,6]:
 		if i>0:
 			g.run=g.Run.new()

@@ -43,6 +43,9 @@ func advance(dt:float):
 	if _elapsed < _interval: return
 	_elapsed = fposmod(_elapsed, _interval)
 	var p = game.pilot
-	display.sample(p, p.actual.y - game.valley.ground_y(p.actual),game.run)
+	var height:float=p.actual.y-game.airfield.deck_height(p.actual)
+	if game.airfield.on_ground():height=0.
+	display.sample(p,height,game.run)
+	display.navigation(game)
 	combiner.set_shader_parameter("vertical", global_basis.transposed() * Vector3.UP)
 	atlas.render_target_update_mode = SubViewport.UPDATE_ONCE

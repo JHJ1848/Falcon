@@ -108,11 +108,691 @@
     "sample_rate": 48000
   },
   {
+    "layer": "Hover",
+    "source": "ChatGPT Sound",
+    "title": "Hover",
+    "role": "button pointer entry",
+    "game_asset": "sounds/Hover.wav",
+    "sample_rate": 48000
+  },
+  {
     "layer": "Underpass",
     "source": "ChatGPT Sound",
     "title": "Underspan",
     "role": "bridge response",
     "game_asset": "sounds/Underpass.ogg",
     "sample_rate": 48000
+  },
+  {
+    "layer": "HangarEnter",
+    "source": "ChatGPT Sound",
+    "title": "Hangar / Enter",
+    "role": "open the hangar or return to the active aircraft",
+    "game_asset": "sounds/hangar/Enter.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "HangarList",
+    "source": "ChatGPT Sound",
+    "title": "Hangar / List",
+    "role": "open the fleet selector",
+    "game_asset": "sounds/hangar/List.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "HangarBack",
+    "source": "ChatGPT Sound",
+    "title": "Hangar / Back",
+    "role": "leave a hangar view",
+    "game_asset": "sounds/hangar/Back.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "HangarFocus",
+    "source": "ChatGPT Sound",
+    "title": "Hangar / Focus",
+    "role": "recenter the camera or preview an aircraft or finish",
+    "game_asset": "sounds/hangar/Focus.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "HangarAirframe",
+    "source": "ChatGPT Sound",
+    "title": "Hangar / Airframe",
+    "role": "switch to another owned aircraft",
+    "game_asset": "sounds/hangar/Airframe.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "HangarAuthorize",
+    "source": "ChatGPT Sound",
+    "title": "Hangar / Authorize",
+    "role": "request aircraft purchase confirmation",
+    "game_asset": "sounds/hangar/Authorize.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "HangarDelivery",
+    "source": "ChatGPT Sound",
+    "title": "Hangar / Delivery",
+    "role": "confirm a completed aircraft purchase",
+    "game_asset": "sounds/hangar/Delivery.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "HangarHardware",
+    "source": "ChatGPT Sound",
+    "title": "Hangar / Hardware",
+    "role": "engage the mechanical controls",
+    "game_asset": "sounds/hangar/Hardware.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "HangarSoftware",
+    "source": "ChatGPT Sound",
+    "title": "Hangar / Software",
+    "role": "engage the avionics console",
+    "game_asset": "sounds/hangar/Software.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "HangarDetent",
+    "source": "ChatGPT Sound",
+    "title": "Hangar / Detent",
+    "role": "select the engine or a propulsion map",
+    "game_asset": "sounds/hangar/Detent.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "HangarTrim",
+    "source": "ChatGPT Sound",
+    "title": "Hangar / Trim",
+    "role": "select tail controls or an aerodynamic map",
+    "game_asset": "sounds/hangar/Trim.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "HangarContact",
+    "source": "ChatGPT Sound",
+    "title": "Hangar / Contact",
+    "role": "select the cockpit or its palette controls",
+    "game_asset": "sounds/hangar/Contact.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "HangarCouple",
+    "source": "ChatGPT Sound",
+    "title": "Hangar / Couple",
+    "role": "select the fuel system",
+    "game_asset": "sounds/hangar/Couple.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "HangarModule",
+    "source": "ChatGPT Sound",
+    "title": "Hangar / Module",
+    "role": "select the flight director",
+    "game_asset": "sounds/hangar/Module.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "HangarAuto",
+    "source": "ChatGPT Sound",
+    "title": "Hangar / Auto",
+    "role": "engage automatic assistance",
+    "game_asset": "sounds/hangar/Auto.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "HangarManual",
+    "source": "ChatGPT Sound",
+    "title": "Hangar / Manual",
+    "role": "switch to manual control",
+    "game_asset": "sounds/hangar/Manual.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "HangarStage",
+    "source": "ChatGPT Sound",
+    "title": "Hangar / Stage",
+    "role": "change the demonstration stage",
+    "game_asset": "sounds/hangar/Stage.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "HangarSwatch",
+    "source": "ChatGPT Sound",
+    "title": "Hangar / Swatch",
+    "role": "preview a finish or select the coating station",
+    "game_asset": "sounds/hangar/Swatch.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "HangarPaint",
+    "source": "ChatGPT Sound",
+    "title": "Hangar / Paint",
+    "role": "apply an unlocked livery",
+    "game_asset": "sounds/hangar/Paint.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "HangarBlocked",
+    "source": "ChatGPT Sound",
+    "title": "Hangar / Blocked",
+    "role": "locked, fully upgraded or insufficient funds",
+    "game_asset": "sounds/hangar/Blocked.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "HangarRelease",
+    "source": "ChatGPT Sound",
+    "title": "Hangar / Release",
+    "role": "cancel a hold or dismiss a purchase",
+    "game_asset": "sounds/hangar/Release.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "HangarTension",
+    "source": "ChatGPT Sound",
+    "title": "Hangar / Tension",
+    "role": "hold to start the engine service fixture",
+    "game_asset": "sounds/hangar/Tension.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "HangarUpload",
+    "source": "ChatGPT Sound",
+    "title": "Hangar / Upload",
+    "role": "software transfer during an installation hold",
+    "game_asset": "sounds/hangar/Upload.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "HangarVerified",
+    "source": "ChatGPT Sound",
+    "title": "Hangar / Verified",
+    "role": "confirm an accepted software installation",
+    "game_asset": "sounds/hangar/Verified.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "HangarNozzle",
+    "source": "ChatGPT Sound",
+    "title": "Hangar / Nozzle",
+    "role": "extract, seat and clamp the engine assembly",
+    "game_asset": "sounds/hangar/Nozzle.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "HangarHinge",
+    "source": "ChatGPT Sound",
+    "title": "Hangar / Hinge",
+    "role": "drive and pin the control surface hinge",
+    "game_asset": "sounds/hangar/Hinge.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "HangarWing",
+    "source": "ChatGPT Sound",
+    "title": "Hangar / Wing",
+    "role": "engage the left and right wing clamps",
+    "game_asset": "sounds/hangar/Wing.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "HangarFrame",
+    "source": "ChatGPT Sound",
+    "title": "Hangar / Frame",
+    "role": "torque and lock the frame fittings",
+    "game_asset": "sounds/hangar/Frame.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "HangarCanopy",
+    "source": "ChatGPT Sound",
+    "title": "Hangar / Canopy",
+    "role": "seal the canopy and energize the cockpit",
+    "game_asset": "sounds/hangar/Canopy.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "HangarSensor",
+    "source": "ChatGPT Sound",
+    "title": "Hangar / Sensor",
+    "role": "dock the nose assembly and verify contacts",
+    "game_asset": "sounds/hangar/Sensor.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "HangarFuel",
+    "source": "ChatGPT Sound",
+    "title": "Hangar / Fuel",
+    "role": "seat a fuel coupling and release line pressure",
+    "game_asset": "sounds/hangar/Fuel.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "HangarCoating",
+    "source": "ChatGPT Sound",
+    "title": "Hangar / Coating",
+    "role": "sweep the coating applicator and return it to rest",
+    "game_asset": "sounds/hangar/Coating.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "HangarActuate",
+    "source": "ChatGPT Sound",
+    "title": "Hangar / Actuate",
+    "role": "hold to drive a tail control actuator",
+    "game_asset": "sounds/hangar/Actuate.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "HangarLift",
+    "source": "ChatGPT Sound",
+    "title": "Hangar / Lift",
+    "role": "hold to raise the pair of wing fixtures",
+    "game_asset": "sounds/hangar/Lift.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "HangarTorque",
+    "source": "ChatGPT Sound",
+    "title": "Hangar / Torque",
+    "role": "hold to spin up the frame tool",
+    "game_asset": "sounds/hangar/Torque.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "HangarCabin",
+    "source": "ChatGPT Sound",
+    "title": "Hangar / Cabin",
+    "role": "hold to energize the canopy drive",
+    "game_asset": "sounds/hangar/Cabin.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "HangarPower",
+    "source": "ChatGPT Sound",
+    "title": "Hangar / Power",
+    "role": "hold to power the forward sensor carriage",
+    "game_asset": "sounds/hangar/Power.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "HangarPrime",
+    "source": "ChatGPT Sound",
+    "title": "Hangar / Prime",
+    "role": "hold to prime the fuel line",
+    "game_asset": "sounds/hangar/Prime.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "HangarPurge",
+    "source": "ChatGPT Sound",
+    "title": "Hangar / Purge",
+    "role": "hold to purge the coating nozzle",
+    "game_asset": "sounds/hangar/Purge.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "HangarTerrain",
+    "source": "ChatGPT Sound",
+    "title": "Hangar / Terrain",
+    "role": "select terrain protection",
+    "game_asset": "sounds/hangar/Terrain.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "HangarSequence",
+    "source": "ChatGPT Sound",
+    "title": "Hangar / Sequence",
+    "role": "select the ability scheduler",
+    "game_asset": "sounds/hangar/Sequence.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "HangarRecovery",
+    "source": "ChatGPT Sound",
+    "title": "Hangar / Recovery",
+    "role": "select energy recovery",
+    "game_asset": "sounds/hangar/Recovery.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "HangarClamps",
+    "source": "ChatGPT Sound",
+    "title": "Hangar / Clamps",
+    "role": "select the pair of wing fixtures",
+    "game_asset": "sounds/hangar/Clamps.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "HangarBrace",
+    "source": "ChatGPT Sound",
+    "title": "Hangar / Brace",
+    "role": "select a fuselage brace",
+    "game_asset": "sounds/hangar/Brace.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "HangarScan",
+    "source": "ChatGPT Sound",
+    "title": "Hangar / Scan",
+    "role": "select the nose sensors",
+    "game_asset": "sounds/hangar/Scan.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "HangarCalibrate",
+    "source": "ChatGPT Sound",
+    "title": "Hangar / Calibrate",
+    "role": "authorize and load a newly purchased configuration",
+    "game_asset": "sounds/hangar/Calibrate.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "HangarReconnect",
+    "source": "ChatGPT Sound",
+    "title": "Hangar / Reconnect",
+    "role": "apply an owned or factory configuration",
+    "game_asset": "sounds/hangar/Reconnect.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "HangarDrum",
+    "source": "ChatGPT Sound",
+    "title": "Hangar / Drum",
+    "role": "advance or reverse an aircraft number wheel",
+    "game_asset": "sounds/hangar/Drum.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "HangarFlare",
+    "source": "ChatGPT Sound",
+    "title": "Hangar / Flare",
+    "role": "confirm an exhaust color setting",
+    "game_asset": "sounds/hangar/Flare.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "HangarPanel",
+    "source": "ChatGPT Sound",
+    "title": "Hangar / Panel",
+    "role": "apply a cockpit instrument palette",
+    "game_asset": "sounds/hangar/Panel.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "HangarStamp",
+    "source": "ChatGPT Sound",
+    "title": "Hangar / Stamp",
+    "role": "apply or restore an aircraft number",
+    "game_asset": "sounds/hangar/Stamp.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "BenchCatch",
+    "source": "ChatGPT Sound",
+    "title": "Component test / Catch",
+    "role": "actuator latch release",
+    "game_asset": "menu/hangar/foley/catch.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "BenchFuel",
+    "source": "ChatGPT Sound",
+    "title": "Component test / Fuel",
+    "role": "conformal tank pump loop",
+    "game_asset": "menu/hangar/foley/fuel.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "BenchRelay",
+    "source": "ChatGPT Sound",
+    "title": "Component test / Relay",
+    "role": "avionics power and fuel valve relay",
+    "game_asset": "menu/hangar/foley/relay.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "BenchReturn",
+    "source": "ChatGPT Sound",
+    "title": "Component test / Return",
+    "role": "radar tracking and echo return",
+    "game_asset": "menu/hangar/foley/return.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "BenchSeat",
+    "source": "ChatGPT Sound",
+    "title": "Component test / Seat",
+    "role": "mechanical return to rest",
+    "game_asset": "menu/hangar/foley/seat.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "BenchServo",
+    "source": "ChatGPT Sound",
+    "title": "Component test / Servo",
+    "role": "control surface servo motor loop",
+    "game_asset": "menu/hangar/foley/servo.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "BenchSweep",
+    "source": "ChatGPT Sound",
+    "title": "Component test / Sweep",
+    "role": "HUD calibration and emission sweep",
+    "game_asset": "menu/hangar/foley/sweep.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "BenchTest",
+    "source": "ChatGPT Sound",
+    "title": "Component test / Test",
+    "role": "instrument self-test complete",
+    "game_asset": "menu/hangar/foley/test.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "BenchTraverse",
+    "source": "ChatGPT Sound",
+    "title": "Component test / Traverse",
+    "role": "variable sweep carriage travel",
+    "game_asset": "menu/hangar/foley/traverse.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "BenchVent",
+    "source": "ChatGPT Sound",
+    "title": "Component test / Vent",
+    "role": "bleed valve pressure release",
+    "game_asset": "menu/hangar/foley/vent.wav",
+    "sample_rate": 48000
+  },
+  {
+    "layer": "AirfieldBreak",
+    "source": "ChatGPT Sound",
+    "title": "Airfield / break",
+    "role": "Lost visual. I'll circle back.",
+    "game_asset": "airfields/radio/break.wav",
+    "sample_rate": 24000
+  },
+  {
+    "layer": "AirfieldClimb",
+    "source": "ChatGPT Sound",
+    "title": "Airfield / climb",
+    "role": "Positive climb. Gear up.",
+    "game_asset": "airfields/radio/climb.wav",
+    "sample_rate": 24000
+  },
+  {
+    "layer": "AirfieldComplete",
+    "source": "ChatGPT Sound",
+    "title": "Airfield / complete",
+    "role": "Objective complete. Good work.",
+    "game_asset": "airfields/radio/complete.wav",
+    "sample_rate": 24000
+  },
+  {
+    "layer": "AirfieldDeck",
+    "source": "ChatGPT Sound",
+    "title": "Airfield / deck",
+    "role": "Falcon One, the deck is yours.",
+    "game_asset": "airfields/radio/deck.wav",
+    "sample_rate": 24000
+  },
+  {
+    "layer": "AirfieldDivert",
+    "source": "ChatGPT Sound",
+    "title": "Airfield / divert",
+    "role": "Priority landing approved.",
+    "game_asset": "airfields/radio/divert.wav",
+    "sample_rate": 24000
+  },
+  {
+    "layer": "AirfieldEngine",
+    "source": "ChatGPT Sound",
+    "title": "Airfield / engine",
+    "role": "Left engine failure.",
+    "game_asset": "airfields/radio/engine.wav",
+    "sample_rate": 24000
+  },
+  {
+    "layer": "AirfieldGear",
+    "source": "ChatGPT Sound",
+    "title": "Airfield / gear",
+    "role": "Check landing gear.",
+    "game_asset": "airfields/radio/gear.wav",
+    "sample_rate": 24000
+  },
+  {
+    "layer": "AirfieldHeat",
+    "source": "ChatGPT Sound",
+    "title": "Airfield / heat",
+    "role": "Engine temperature high.",
+    "game_asset": "airfields/radio/heat.wav",
+    "sample_rate": 24000
+  },
+  {
+    "layer": "AirfieldInbound",
+    "source": "ChatGPT Sound",
+    "title": "Airfield / inbound",
+    "role": "Falcon One, cleared to land.",
+    "game_asset": "airfields/radio/inbound.wav",
+    "sample_rate": 24000
+  },
+  {
+    "layer": "AirfieldJoin",
+    "source": "ChatGPT Sound",
+    "title": "Airfield / join",
+    "role": "Falcon Two, joining formation.",
+    "game_asset": "airfields/radio/join.wav",
+    "sample_rate": 24000
+  },
+  {
+    "layer": "AirfieldLanded",
+    "source": "ChatGPT Sound",
+    "title": "Airfield / landed",
+    "role": "Welcome back, Falcon.",
+    "game_asset": "airfields/radio/landed.wav",
+    "sample_rate": 24000
+  },
+  {
+    "layer": "AirfieldLaunch",
+    "source": "ChatGPT Sound",
+    "title": "Airfield / launch",
+    "role": "Falcon One, cleared for takeoff.",
+    "game_asset": "airfields/radio/launch.wav",
+    "sample_rate": 24000
+  },
+  {
+    "layer": "AirfieldMissed",
+    "source": "ChatGPT Sound",
+    "title": "Airfield / missed",
+    "role": "Mission ended. Return to base.",
+    "game_asset": "airfields/radio/missed.wav",
+    "sample_rate": 24000
+  },
+  {
+    "layer": "AirfieldPull",
+    "source": "ChatGPT Sound",
+    "title": "Airfield / pull",
+    "role": "Pull up. Pull up!",
+    "game_asset": "airfields/radio/pull.wav",
+    "sample_rate": 24000
+  },
+  {
+    "layer": "AirfieldReady",
+    "source": "ChatGPT Sound",
+    "title": "Airfield / ready",
+    "role": "Two's in position.",
+    "game_asset": "airfields/radio/ready.wav",
+    "sample_rate": 24000
+  },
+  {
+    "layer": "AirfieldRolling",
+    "source": "ChatGPT Sound",
+    "title": "Airfield / rolling",
+    "role": "tire contact with the runway and expansion joints",
+    "game_asset": "airfields/radio/rolling.wav",
+    "sample_rate": 24000
+  },
+  {
+    "layer": "AirfieldRotate",
+    "source": "ChatGPT Sound",
+    "title": "Airfield / rotate",
+    "role": "Rotate.",
+    "game_asset": "airfields/radio/rotate.wav",
+    "sample_rate": 24000
+  },
+  {
+    "layer": "AirfieldSonic",
+    "source": "ChatGPT Sound",
+    "title": "Airfield / sonic",
+    "role": "pressure wave at the sound barrier",
+    "game_asset": "airfields/radio/sonic.wav",
+    "sample_rate": 24000
+  },
+  {
+    "layer": "AirfieldStall",
+    "source": "ChatGPT Sound",
+    "title": "Airfield / stall",
+    "role": "Stall. Lower your nose.",
+    "game_asset": "airfields/radio/stall.wav",
+    "sample_rate": 24000
+  },
+  {
+    "layer": "AirfieldSupply",
+    "source": "ChatGPT Sound",
+    "title": "Airfield / supply",
+    "role": "Fuel and hydraulics checked.",
+    "game_asset": "airfields/radio/supply.wav",
+    "sample_rate": 24000
+  },
+  {
+    "layer": "AirfieldSync",
+    "source": "ChatGPT Sound",
+    "title": "Airfield / sync",
+    "role": "Steady. Hold that line.",
+    "game_asset": "airfields/radio/sync.wav",
+    "sample_rate": 24000
+  },
+  {
+    "layer": "AirfieldTouchdown",
+    "source": "ChatGPT Sound",
+    "title": "Airfield / touchdown",
+    "role": "strut compression and tire spin-up on touchdown",
+    "game_asset": "airfields/radio/touchdown.wav",
+    "sample_rate": 24000
+  },
+  {
+    "layer": "AirfieldWaveoff",
+    "source": "ChatGPT Sound",
+    "title": "Airfield / waveoff",
+    "role": "Go around, go around!",
+    "game_asset": "airfields/radio/waveoff.wav",
+    "sample_rate": 24000
   }
 ]

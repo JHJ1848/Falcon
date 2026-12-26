@@ -3,8 +3,19 @@ extends Node3D
 const Piece=preload("res://impact/fragment.gd")
 const Site=preload("res://impact/site.gd")
 const ImpactFront=preload("res://impact/impact_front.gd")
-const BRAKE=.68
-const BURST=2.22
+const BRAKE=.29
+const BURST=.68
+const SLOW=.12
+const LAUNCH_RATE=.28
+const INHERIT_SPEED=.91
+const ENGINE_DRAG=.004
+var incoming:=Vector3.ZERO
+var spin_in:=Vector3.ZERO
+var groups:={}
+var hulls:={}
+var queue:Array=[]
+var prepared:=[]
+var budget:=false
 const HEAT=preload("res://impact/hotspot.gdshader")
 const FIRE=preload("res://impact/fire.gdshader")
 const WAKE=preload("res://impact/wake.gdshader")
@@ -62,11 +73,24 @@ var focus_dir=1.
 
 func begin(flight,hit):
 	game=flight
+	budget=Profile.low_fx()
 	contact=hit
 	contact.resolve(game)
 	site=Site.new()
 	add_child(site)
-	site.setup(game.valley,contact.point)
+	incoming=game.pilot.heading*game.pilot.speed
+	spin_in=game.pilot.heading*game.pilot.roll_rate
+	# The heavy engines travel furthest. Integrate their quadratic drag over
+	# the chase shot so the terrain doesn't end under the faster fragments.
+	var range_m:=log(1.+ENGINE_DRAG*incoming.length()*INHERIT_SPEED*5.)/ENGINE_DRAG
+	site.setup(game.valley,contact.point,contact.point+game.pilot.heading*range_m)
+	# Reuse the collision inventory. Only the parent pose changes before rupture.
+	for info in contact.assemblies:
+		if not groups.has(info[0]):
+			groups[info[0]]=[]
+			queue.append(info[0])
+		groups[info[0]].append(info[1])
+		hulls[info[1]]=info[2]
 	shared_surface.friction=.64
 	shared_surface.bounce=.31
 	if ImpactFront.eligible(game,contact):
@@ -154,14 +178,17 @@ func advance(dt):
 	for pl in sound:pl.volume_db=-80. if game.soundstage.muted else pl.get_meta("gain")
 	# Integral of the local speed curve gives identical deformation at 30 and 60 Hz.
 	var u=clampf(age/BRAKE,0.,1.)
-	rate=.001+.999*pow(1.-u,5.)
-	time=.001*age+.999*BRAKE*(1.-pow(1.-u,6.))/6.
+	rate=SLOW+(1.-SLOW)*pow(1.-u,3.)
+	time=SLOW*minf(age,BURST)+(1.-SLOW)*BRAKE*(1.-pow(1.-u,4.))/4.
 	if not exploded:
 		approach()
+		if dt>0.:
+			site.prepare(age>=BURST)
+			prepare_parts(queue.size() if age>=BURST else 3)
 		if age>=BURST:rupture()
 	if exploded:
 		var elapsed=age-BURST
-		rate=lerpf(.075,1.,smoothstep(.22,1.83,elapsed))
+		rate=lerpf(LAUNCH_RATE,1.,smoothstep(.08,1.18,elapsed))
 		var step=(age-maxf(old,BURST))*rate
 		fire_time+=step
 		integrate_parts(step)
@@ -184,7 +211,7 @@ func approach():
 	game.ship.global_transform=Transform3D(after,centre_at)
 	tint.set_shader_parameter("point",mark())
 	tint.set_shader_parameter("clock",age)
-	tint.set_shader_parameter("gain",smoothstep(.08,.45,age)*(.73+.17*cos(age*9.))*(1.-smoothstep(1.86,BURST,age)))
+	tint.set_shader_parameter("gain",smoothstep(.08,.45,age)*(.73+.17*cos(age*9.))*(1.-smoothstep(BURST-.17,BURST,age)))
 	flare.position=mark()+frame.z*.68+Vector3.UP*.4
 	flare.light_energy=6.+18.*exp(-age*13.)+sin(age*17.)*1.6
 	for m in game.motors:m.set_shader_parameter("stamp",game.pilot.clock+time)
@@ -195,24 +222,12 @@ func clear_tint():
 		if is_instance_valid(pair[0]):pair[0].material_overlay=pair[1]
 	contact_surfaces.clear()
 
-func rupture():
-	exploded=true
-	clear_tint()
-	centre=game.ship.global_position
-	track=centre
-	# Split the actual imported assemblies in their current pose. Reuse shared GPU meshes.
-	for group in game.ship.get_children():
-		if not (group is Node3D) or not group.visible or group is Light3D or group is MeshInstance3D:continue
-		var pieces=group.find_children("*","MeshInstance3D",true,false)
-		if pieces.is_empty():continue
-		var world_box=AABB()
-		var started=false
-		for m in pieces:
-			if not m.is_visible_in_tree() or not m.mesh:continue
-			var bounds=m.global_transform*m.get_aabb()
-			world_box=world_box.merge(bounds) if started else bounds
-			started=true
-		if not started:continue
+func prepare_parts(limit:int):
+	for index in mini(limit,queue.size()):
+		var group=queue.pop_front()
+		var pieces=groups[group]
+		var world_box=pieces[0].global_transform*pieces[0].get_aabb()
+		for m in pieces:world_box=world_box.merge(m.global_transform*m.get_aabb())
 		var body=Piece.new()
 		var tag=String(group.name)
 		body.name="Fragment_"+tag
@@ -232,12 +247,14 @@ func rupture():
 		body.center_of_mass_mode=RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
 		body.center_of_mass=Vector3.ZERO
 		body.inertia=(body.mass/12.)*Vector3(sq.y+sq.z,sq.x+sq.z,sq.x+sq.y).max(Vector3.ONE*.04)
-		body.resistance=.011 if engine else (.024 if fuselage else (.039 if wing else .052))
+		body.resistance=ENGINE_DRAG if engine else (.007 if fuselage else (.011 if wing else .017))
 		body.custom_integrator=true
-		body.continuous_cd=true
+		body.continuous_cd=engine or wing or fuselage
 		body.physics_material_override=shared_surface
-		body.collision_layer=4
-		body.collision_mask=2
+		body.freeze=true
+		body.hide()
+		body.collision_layer=0
+		body.collision_mask=0
 		body.contact_monitor=true
 		body.max_contacts_reported=6
 		body.body_entered.connect(struck.bind(body))
@@ -254,36 +271,53 @@ func rupture():
 				copy.set_surface_override_material(i,m.get_surface_override_material(i))
 			body.add_child(copy)
 			copy.global_transform=m.global_transform
-			for info in contact.assemblies:
-				if info[1]!=m:continue
-				var hull=CollisionShape3D.new()
-				hull.shape=info[2]
-				hull.transform=copy.transform
-				body.add_child(hull)
-				break
-		var extent=world_box.size.length()
+			var hull=CollisionShape3D.new()
+			hull.shape=hulls[m]
+			hull.transform=copy.transform
+			body.add_child(hull)
+		prepared.append([body,game.ship.global_transform.affine_inverse()*body.transform,world_box.size.length(),group])
+
+func rupture():
+	exploded=true
+	clear_tint()
+	centre=game.ship.global_position
+	track=centre
+	for item in prepared:
+		var body=item[0]
+		body.transform=game.ship.global_transform*item[1]
+		body.collision_layer=4
+		body.collision_mask=2
+		body.freeze=false
+		body.show()
+		var extent:float=item[2]
+		var group=item[3]
 		var side=signf((body.position-centre).dot(frame.x))
 		var dir=(body.position-centre).normalized()+frame*Vector3(rng.randf_range(-.68,.68),rng.randf_range(-.32,.85),rng.randf_range(-.25,.91))
-		var speed=rng.randf_range(16.,32.)*clampf(7./maxf(extent,.25),.57,1.24)
-		# Start with translational + angular velocity at the assembly's centre of mass.
-		var inherited=game.pilot.heading*game.pilot.speed+(-frame.z*game.pilot.roll_rate).cross(body.position-centre)
-		var retained=.52 if engine else (.37 if fuselage else (.25 if wing else .32))
-		var v=inherited*retained+dir.normalized()*speed*1.47
+		var speed=rng.randf_range(10.,25.)*clampf(7./maxf(extent,.25),.57,1.24)
+		# The explosion mostly separates parts across the flight path. Only the
+		# struck assembly receives the surface impulse, preserving tangential speed.
+		body.inherited=incoming+spin_in.cross(body.position-centre)
+		var kick=dir.normalized()*speed
+		var v=body.inherited*INHERIT_SPEED+kick.slide(game.pilot.heading)+kick*.18
 		if group==contact.group:
-			v=v.bounce(contact.normal)*.45+contact.normal*8.+frame.y*7.
+			var normal:Vector3=contact.normal
+			v-=normal*minf(0.,v.dot(normal))*(1.+shared_surface.bounce)
+			v+=normal*6.
 		var angular=frame*Vector3(rng.randf_range(-2.,2.),rng.randf_range(-3.,3.),side*rng.randf_range(.9,3.7))
 		if extent>10.:angular*=.48
+		body.rate=LAUNCH_RATE
+		body.previous=LAUNCH_RATE
 		body.initial=v
 		body.linear_velocity=v*body.rate
-		body.angular_velocity=angular*body.rate
+		body.angular_velocity=(angular+spin_in)*body.rate
 		debris.append(body)
-		if group.name in [&"TurbineL",&"TurbineR",&"WingL",&"Spine",&"Keel"]:
+		if group.name in [&"TurbineL",&"TurbineR"] or (not budget and group.name in [&"WingL",&"Spine",&"Keel"]):
 			trail_body(body)
 	fracture.arm(self)
 	game.ship.hide()
 	game.world.glow_intensity=.81
 	particles.clear()
-	storm(centre,210,false)
+	storm(centre,88 if budget else 164,false)
 	storm(mark(),53,false)
 	cue(BLAST,-1.)
 	pulse(.89,.85,.34)
@@ -306,7 +340,7 @@ func struck(other,body):
 func integrate_parts(step):
 	var centre_sum=Vector3.ZERO
 	var weight=0.
-	var speed_scale=lerpf(.095,.95,smoothstep(.46,2.95,age-BURST))
+	var speed_scale=rate
 	drag_clock+=step
 	fracture.advance(self)
 	for body in debris:
@@ -316,7 +350,7 @@ func integrate_parts(step):
 		var w=clampf(body.mass/400.,.22,1.)
 		centre_sum+=body.position*w
 		weight+=w
-	track=track.lerp(centre_sum/maxf(weight,.01),1.-exp(-5.*step))
+	track=track.lerp(centre_sum/maxf(weight,.01),1.-exp(-14.*step))
 	if not lead and age-BURST>1.45:
 		var best=-INF
 		for body in debris:
@@ -369,7 +403,8 @@ func burn(t):
 		flare.light_energy*=strength
 		sublight.light_energy*=strength
 	draw_volume(blast,origin,fire_axes*radius,a,reignite,1.-smoothstep(2.2,5.4,a))
-	draw_volume(vent,mark()+Vector3.UP*a*5.,Vector3(1.,1.23,1.)*(1.4+growth*5.4)*vent_scale,a*1.6,exp(-t*4.),1.-smoothstep(.08,.36,a))
+	if not budget:
+		draw_volume(vent,mark()+Vector3.UP*a*5.,Vector3(1.,1.23,1.)*(1.4+growth*5.4)*vent_scale,a*1.6,exp(-t*4.),1.-smoothstep(.08,.36,a))
 
 func prepare_volume(node):
 	node.mesh=BoxMesh.new()
@@ -377,6 +412,7 @@ func prepare_volume(node):
 	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var material=ShaderMaterial.new()
 	material.shader=FIRE
+	material.set_shader_parameter("samples",6 if budget else (14 if Profile.graphics==2 else 10))
 	material.set_shader_parameter("flow",FLOW)
 	node.material_override=material
 	add_child(node)
@@ -397,7 +433,7 @@ func storm(at,count,hit):
 		if hit:ray+=contact.normal*.55
 		if ray.length()<.01:continue
 		var v=ray.normalized()*rng.randf_range(8.,38. if hit else 65.)
-		if not hit:v-=frame.z*5.
+		if not exploded or not hit:v+=incoming*(.39 if hit else .52)*exp(-fire_time*2.)
 		particles.append([at,v,rng.randf_range(.09,.28) if hit else rng.randf_range(.22,1.24),rng.randf_range(.009,.033),fire_time if exploded else 0.])
 
 func sparks(clock):
@@ -421,8 +457,8 @@ func sparks(clock):
 	else:particles.clear()
 
 func cinematography():
-	var pan=smoothstep(.02,1.33,age)
-	var retreat=smoothstep(1.63,2.74,age)
+	var pan=smoothstep(.01,BURST*.7,age)
+	var retreat=smoothstep(BURST*.62,BURST+.28,age)
 	var home=game.ship.global_position if front else original.origin
 	var linger=maxf(0.,age-BURST)
 	var focus=mark()+frame*Vector3(-focus_dir*1.54,0.,.25)
@@ -430,12 +466,12 @@ func cinematography():
 	var to=focus.lerp(home+Vector3.UP*minf(3.,fire_time*1.53),retreat)
 	var eye=zoom.lerp(home+frame*Vector3(focus_dir*(3.+4.6*sin(linger*.63)),6.1+minf(4.,fire_time*1.14),23.8+6.*(1.-exp(-linger*.93))),retreat)
 	if exploded:
-		var fall=smoothstep(.24,1.29,fire_time)
+		var fall=smoothstep(.04,.38,fire_time)
 		var follow=track+Vector3.UP*1.1
 		to=to.lerp(follow,fall)
 		eye+=frame.x*(track-centre).dot(frame.x)*fall*.6
 		eye+=Vector3.UP*clampf(track.y-centre.y,-18.,4.)*.21*fall
-		eye+=frame.z*minf(13.,absf((track-centre).dot(frame.z)))*.37*fall
+		eye+=frame.z*(track-centre).dot(frame.z)*.72*fall
 		if contact.ground_hit:eye.y=maxf(eye.y,game.valley.ground_y(eye)+2.)
 	# Cut through the smoke to a downstream tracking shot of an actual moving assembly.
 	var tracking=lead!=null and linger>=1.58
@@ -546,7 +582,7 @@ func burning_parts():
 		if not path.is_empty():
 			distance=path[0][2]+source.distance_to(path[0][1])+3.8*(fire_time-path[0][0])
 		var knot=[fire_time,source,distance,carrier.rising]
-		if path.size()>1 and path[0][0]-path[1][0]<SAMPLE_DT:
+		if path.size()>1 and path[0][0]-path[1][0]<(SAMPLE_DT if piece==lead else SAMPLE_DT*2.):
 			path[0]=knot
 		else:
 			path.push_front(knot)
@@ -561,7 +597,9 @@ func burning_parts():
 		mat.set_shader_parameter("oxygen",power*(1.+.13*cos(fire_time*16.+phase)))
 		mat.set_shader_parameter("strength",(.99 if hero or carrier.motor else .83)*smoothstep(.035,.15,fire_time))
 		var size=1. if hero or carrier.motor else .63
-		sweep(carrier,path,size,phase)
+		if hero or fire_time>=carrier.get("refresh",0.):
+			sweep(carrier,path,size,phase)
+			carrier.refresh=fire_time+.027
 		if hero and fire_time>=next_ember and fire_time<5.7:
 			next_ember=fire_time+.083
 			var speed=piece.linear_velocity/maxf(piece.rate,.05)

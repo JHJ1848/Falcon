@@ -11,6 +11,12 @@ var tick:=0.
 var progress:=0.
 var has_pad:=false
 var held:Array[Resource]=[]
+const Missions=preload("res://operations/catalog.gd")
+const Site=preload("res://airfields/site_plan.gd")
+const KITS=[
+	["carrier/Tideway","carrier/FlightSystems"],
+	["ground/apron","land/Azimuth","land/MesaButtes","land/MesaTower","land/MesaVault","land/Spur04"],
+	["ground/apron","land/Azimuth","land/PolarBerms","land/PolarTower","land/PolarVault","land/IceStation"]]
 const Landscape=preload("res://career/landscape.gd")
 const Outcrops=preload("res://career/escarpment/cliffs.gd")
 
@@ -41,6 +47,11 @@ func warm():
 	var photo=Landscape.SKY_INDEX[spec.region][spec.weather]
 	var files=[Profile.AIRFRAMES[Profile.active],"res://surface/"+Landscape.SKIES[photo]+"_4k.hdr",
 		"res://propulsion/AX72_outlet.glb","res://impact/hulls.res","res://impact/fractures.res"]
+	for kit in KITS[spec.region]:files.append("res://airfields/"+kit+".glb")
+	for i in (2 if Profile.low_fx() else 3):
+		files.append("res://airfields/ramp/parked_%d.glb"%((spec.region+i)%3))
+	files.append("res://airfields/gear/parked.glb")
+	files.append("res://airfields/gear/gear_lite.glb" if Profile.low_fx() else "res://airfields/gear/gear.glb")
 	for atlas in Landscape.SURFACES[spec.region]:
 		for part in ["_albedo","_normal"]:
 			files.append("res://career/stone/"+atlas+part+".jpg")
@@ -85,11 +96,22 @@ func _draw():
 	var y:=size.y-160.
 	var title="自由飞行" if free_roam else spec.name
 	var sub=spec.area+"     /     "+("探索地标" if free_roam else "第 %02d 航段"%(spec.leg+1) if spec.relay else "%02d   ·   %.2f km"%[spec.id+1,spec.length/1000.])
+	if free_roam:sub=Site.BASES[spec.region]
+	if Profile.operation>=0:
+		title=Missions.TITLES[Profile.operation]
+		sub=spec.area+"    /    "+Missions.GOALS[Profile.operation]
 	draw_string(bold,Vector2(x,y-20),sub,HORIZONTAL_ALIGNMENT_LEFT,size.x-2.*x,19,SKY)
 	draw_string(bold,Vector2(x-2,y+38),title,HORIZONTAL_ALIGNMENT_LEFT,size.x-2.*x,47,INK)
 	var hint:String=spec.brief
-	if free_roam:hint="左摇杆转弯与俯仰     LB 改平     RB 切换地标" if has_pad else "A / D 倾斜转弯      W / S 俯仰      P 改平      G 切换地标"
-	elif spec.id==0:hint="左摇杆调整飞行方向，轻点修正。RT 加力，穿过航门。" if has_pad else "A / D 横移      W / S 调整高度      Shift 加力      依次穿过航门"
+	if free_roam:hint="LB 切换驾驶    RB 切换地标" if has_pad else "F1 切换驾驶    G 切换地标"
+	elif spec.id==0:hint="LB 切换驾驶    RT 加力" if has_pad else preload("res://systems/flight_input.gd").hint(Profile.assist)
+	if Profile.operation>=0:hint=Missions.TIPS[Profile.operation]
+	elif free_roam and not has_pad:hint="G 切换地标    J 侦听呼叫    I 返航    U 落地补给"
+	if Profile.touch_ui and not has_pad:
+		if Profile.operation>=0:hint=Missions.GOALS[Profile.operation]
+		elif free_roam:hint="左杆操纵    触摸呼叫侦听信号    进近引导返航    停稳后补给"
+	if not spec.relay and not Profile.quick_start and Profile.operation<0:
+		hint="按住 RT 推进    到达 VR 后拉起" if has_pad else preload("res://systems/flight_input.gd").power_hint()+"推进    到达 VR 后拉起    "+("轻触快速起飞" if Profile.touch_ui else "Enter 快速起飞")
 	draw_string(regular,Vector2(x,y+83),hint,HORIZONTAL_ALIGNMENT_LEFT,size.x-375.,19,MUTED)
 	var tail:=size.x-x
 	var phase:="准备起飞" if not moving else "载入空域"

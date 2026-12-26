@@ -20,6 +20,7 @@ var best=-INF
 func bind(game):
 	var hulls=HULLS.get_meta("aircraft")
 	for root in game.ship.get_children():
+		if root.is_in_group("undercarriage"):continue
 		if not (root is Node3D) or not root.visible or root is Light3D or root is MeshInstance3D:continue
 		var shapes=hulls[3 if root in game.outlets else game.airframe]
 		for mesh in root.find_children("*","MeshInstance3D",true,false):
@@ -30,24 +31,40 @@ func bind(game):
 			else:push_error("Missing collision hull: "+mesh.name)
 
 # Detect leading-edge contact in front of the scoring plane at the current model pose.
+func near_portal(p)->bool:
+	for d in Course.GATES:
+		if absf(d-p.d)<100.:return true
+	return false
+
 func touches_portal(p)->bool:
-	var next=p.passed
+	if p.navigating:
+		for i in Course.GATES.size():
+			if absf(Course.GATES[i]-p.d)<100. and _touches_gate(p,i):return true
+		return false
+	return _touches_gate(p,p.passed)
+
+func _touches_gate(p,next:int)->bool:
 	if next>=Course.GATES.size():return false
 	var d=Course.GATES[next]
 	var classic=Course.stage.is_empty()
-	if d-p.d>28. or (classic and d<p.d):return false
+	if not p.navigating and (d-p.d>28. or (classic and d<p.d)):return false
 	var local=Transform3D(Course.gate_axis(next),Course.gate_center(next)).affine_inverse()
 	var w=Course.gate_width(next,p.frame_id)
 	var height=Course.gate_height(next)
 	for info in assemblies:
 		var tr=local*info[1].global_transform
 		var bounds=tr*info[1].get_aabb()
-		if bounds.position.z>(4.35 if classic else 1.):continue
+		if bounds.position.z>(4.35 if classic else 1.) or (p.navigating and bounds.end.z< -4.35):continue
 		if bounds.position.x>-w and bounds.end.x<w and bounds.end.y<height and (classic or bounds.position.y> -height):continue
 		for v in info[3]:
 			var q=tr*v
 			if classic:
-				if (absf(q.x)>=w and q.z<=4.31) or (q.y>=height and q.z<=3.27):
+				# Only the pillars and overhead span are solid. The timing plane
+				# itself is open, including when approaching from the far side.
+				var pillar:bool=absf(q.x)>=w and absf(q.x)<=w+11.68 and q.y>=-height-21. and q.y<=height+2. and absf(q.z)<=4.31
+				var bridge:bool=absf(q.x)<=77. and q.y>=height and q.y<=height+3.9 and absf(q.z)<=3.27
+				if pillar or bridge:
+					touched_root=info[0]
 					p.hit_gate=next
 					return true
 			elif absf(q.z)<=1.:
@@ -63,7 +80,7 @@ func touches_portal(p)->bool:
 
 # Cheap terrain probes at flight-step frequency. The gate test remains the pilot's authority.
 func touches_terrain(p,terrain)->bool:
-	if Course.stage.is_empty():
+	if Course.stage.is_empty() and not p.navigating:
 		if p.d<366. or p.actual.y>36.:return false
 	elif p.actual.y-terrain.ground_y(p.actual)>14.:
 		return false
@@ -81,7 +98,7 @@ func touches_terrain(p,terrain)->bool:
 func resolve(game):
 	var p=game.pilot
 	gate=p.hit_gate
-	ground_hit=gate<0 and (not Course.stage.is_empty() or wing_hit!="" or absf(p.pos.x)<=22.)
+	ground_hit=gate<0 and (p.navigating or not Course.stage.is_empty() or wing_hit!="" or absf(p.pos.x)<=22.)
 	axis=Basis.looking_at(p.heading,Vector3.UP)
 	pivot=p.actual
 	if gate>=0:

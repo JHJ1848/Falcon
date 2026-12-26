@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://yhq8nuagwdih"
 path.s3tc="res://.godot/imported/aerial_rocks_02_albedo.jpg-4ec3ce4c4d787c60e36f9f6c035470dc.s3tc.ctex"
+path.etc2="res://.godot/imported/aerial_rocks_02_albedo.jpg-4ec3ce4c4d787c60e36f9f6c035470dc.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://career/stone/aerial_rocks_02_albedo.jpg"
-dest_files=["res://.godot/imported/aerial_rocks_02_albedo.jpg-4ec3ce4c4d787c60e36f9f6c035470dc.s3tc.ctex"]
+dest_files=["res://.godot/imported/aerial_rocks_02_albedo.jpg-4ec3ce4c4d787c60e36f9f6c035470dc.s3tc.ctex", "res://.godot/imported/aerial_rocks_02_albedo.jpg-4ec3ce4c4d787c60e36f9f6c035470dc.etc2.ctex"]
 
 [params]
 

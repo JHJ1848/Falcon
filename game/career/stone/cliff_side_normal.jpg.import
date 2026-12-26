@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://5depil7fqffc"
 path.s3tc="res://.godot/imported/cliff_side_normal.jpg-a9a609f6105c1900d4b32b0af129af97.s3tc.ctex"
+path.etc2="res://.godot/imported/cliff_side_normal.jpg-a9a609f6105c1900d4b32b0af129af97.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://career/stone/cliff_side_normal.jpg"
-dest_files=["res://.godot/imported/cliff_side_normal.jpg-a9a609f6105c1900d4b32b0af129af97.s3tc.ctex"]
+dest_files=["res://.godot/imported/cliff_side_normal.jpg-a9a609f6105c1900d4b32b0af129af97.s3tc.ctex", "res://.godot/imported/cliff_side_normal.jpg-a9a609f6105c1900d4b32b0af129af97.etc2.ctex"]
 
 [params]
 

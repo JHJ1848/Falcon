@@ -1,6 +1,7 @@
 extends Control
 
 # Independent practice selection. No campaign unlocks or saved stage changes.
+const BASES=["海隼号航空母舰","岩巢山地基地","霜线前沿机场"]
 const TIMES=["晴空","晨雾","夕照","晴空","正午","落日","晴空","薄雾","暮色"]
 const COVER=preload("res://menu/region.gdshader")
 const STAGES=preload("res://career/stages.gd")
@@ -11,6 +12,7 @@ var cards:Array[Button]=[]
 var covers:Array[TextureRect]=[]
 var captions:Array[Label]=[]
 var heading:Label
+var base_name:Label
 var launch:Button
 var previous:TextureRect
 var wash:TextureRect
@@ -44,9 +46,12 @@ func setup(menu):
 	wash.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	hub.field.add_child(wash)
 	wash.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	var site=hub.glass(self,46,344,252,42,14)
+	hub.icon(site,"launch",13,9,24,24,hub.SKY)
+	base_name=hub.label(site,48,0,196,42,"",18,hub.INK,hub.bold)
 	heading=hub.label(self,44,393,893,64,"",44,hub.INK,hub.bold)
 	hub.icon(self,"target",48,466,20,20,hub.AMBER)
-	hub.label(self,79,457,590,38,"每处地标首次打卡  +%d CR"%Profile.EXPLORE_PAY,17,hub.INK)
+	hub.label(self,79,457,590,38,"首次打卡  +%d CR     ·     J  侦听呼叫     ·     I  返航着陆"%Profile.EXPLORE_PAY,17,hub.INK)
 	launch=hub.key_button(self,"launch",1006,418,228,63,"开始飞行","launch",true,20)
 	hub.icon(launch,"arrow",177,20,24,24,hub.DARK)
 	var found=0
@@ -111,6 +116,7 @@ func preview(id:int):
 	else:
 		previous.modulate.a=0.
 	selected=id
+	base_name.text=BASES[id/3]
 	hub.field.texture=photos[id]
 	heading.text=STAGES.AREAS[id/3]+"  ·  "+TIMES[id]
 	for i in cards.size():

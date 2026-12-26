@@ -54,7 +54,7 @@ func drive(p,dt,view):
     var speed=clampf((p.speed-145.)/122.,0.,1.05)
     var load_factor=clampf((p.gforce-.85)/6.,0.,1.)
     var roll=absf(p.roll_rate)*.46
-    var tunnel=1.-smoothstep(327.,414.,p.d) if Course.stage.is_empty() else 0.
+    var tunnel=1.-smoothstep(327.,414.,p.d) if Course.stage.is_empty() and not p.navigating else 0.
     var nozzle=1. if view==0 else (.63 if view==2 else .79)
     set_layer("turbine",(.095+.034*speed+.04*tunnel+.02*load_factor)*nozzle*p.engine.n1,
               .71+.13*speed+.21*p.engine.n2)
@@ -65,7 +65,8 @@ func drive(p,dt,view):
     if move!=0 and move!=moving:strike("actuator",.35,1.03 if move==1 else .82)
     if moving!=0 and move==0 and (p.fold<.001 or p.fold>.999):strike("lock",.516,.86)
     last_fold=p.fold;moving=move
-    if next_gate<Course.GATES.size() and p.d+p.speed*.14>=Course.GATES[next_gate]:
+    var passed:bool=next_gate<p.passed if p.navigating else next_gate<Course.GATES.size() and p.d+p.speed*.14>=Course.GATES[next_gate]
+    if passed:
         strike("gate",.63 if Course.stage.is_empty() and next_gate==Course.NARROW else .41,.83+.27*speed)
         next_gate+=1
 func release_audio():

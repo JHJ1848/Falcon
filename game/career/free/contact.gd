@@ -4,6 +4,7 @@ extends "res://impact/contact.gd"
 # ailerons, before this detector runs at the 120 Hz flight step.
 const Index = preload("res://career/free/world_index.gd")
 const SKIN := 0.025
+var terrain_id: int
 var _world: Index
 var _near: Array[Index.Obstacle] = []
 var _ship: Node3D
@@ -26,6 +27,7 @@ func bind(game):
 		for vertex: Vector3 in info[3]:
 			center += vertex
 		info.append(center / float(info[3].size()))
+	terrain_id = game.valley.get_instance_id()
 	_world = Index.new()
 	_world.build(game.valley)
 	reset_hit()
@@ -79,6 +81,9 @@ func _max_height(terrain, at: Vector3) -> float:
 			if ground[i].x > at.x + 30.0:
 				break
 	return _high_ground
+
+func obstacle_top(at: Vector3) -> float:
+	return _world.obstacle_top(at)
 
 func touches_world(p, terrain) -> bool:
 	if touched_root:
@@ -145,7 +150,7 @@ func _ground(part: Array, pose: Transform3D, previous: Transform3D, terrain, cei
 func _scenery(part: Array, pose: Transform3D, old: Transform3D, item: Index.Obstacle) -> void:
 	var inv := item.inv
 	var tr := inv * pose
-	var from := (item.previous_rotor if item.rotor else inv) * old
+	var from := (item.previous_inv if item.motion else inv) * old
 	var surface := item.surface
 	var mid: Vector3 = tr * part[4]
 	if item.is_rock:

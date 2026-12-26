@@ -4,13 +4,19 @@ extends "res://career/instruments.gd"
 func _route(p,stage:Dictionary,run):
 	draw_style_box(panel,Rect2(24,21,248,77))
 	_text(41,50,200,stage.area,20,INK,bold)
-	_text(41,82,200,"自由飞行    /    %.2f km"%(run.traveled*.001),15,MUTED)
+	_text(41,82,200,("自由飞行" if not game.operation else preload("res://operations/catalog.gd").TITLES[Profile.operation])+"    /    %.2f km"%(run.traveled*.001),15,MUTED)
 	var x:=size.x-315.
 	draw_style_box(panel,Rect2(x,21,232,77))
-	_text(x+17,49,132,"地标探索",16,INK,bold)
-	_text(x+139,49,76,"%d / 3"%run.count_marks(),17,SKY,gauge,HORIZONTAL_ALIGNMENT_RIGHT)
-	_text(x+17,81,178,"本次发现",14,MUTED)
-	_text(x+94,82,121,"+ %d CR"%run.paid,18,AMBER,gauge,HORIZONTAL_ALIGNMENT_RIGHT)
+	if game.operation:
+		_text(x+17,49,132,"任务积分",16,INK,bold)
+		_text(x+99,49,116,str(game.operation.score),18,SKY,gauge,HORIZONTAL_ALIGNMENT_RIGHT)
+		_text(x+17,81,178,"完成奖励",14,MUTED)
+		_text(x+94,82,121,"+ %d CR"%Profile.logbook.bounty(Profile.operation),18,AMBER,gauge,HORIZONTAL_ALIGNMENT_RIGHT)
+	else:
+		_text(x+17,49,132,"航线地标",16,INK,bold)
+		_text(x+139,49,76,"%d / 3"%run.count_marks(),17,SKY,gauge,HORIZONTAL_ALIGNMENT_RIGHT)
+		_text(x+17,81,178,"本次发现",14,MUTED)
+		_text(x+94,82,121,"+ %d CR"%run.paid,18,AMBER,gauge,HORIZONTAL_ALIGNMENT_RIGHT)
 	var mid:=size.x*.5
 	var heading:=fposmod(rad_to_deg(p.yaw),360.)
 	draw_style_box(chip,Rect2(mid-193.,21.,386.,48.))
@@ -24,7 +30,7 @@ func _route(p,stage:Dictionary,run):
 			var label:String={0:"N",90:"E",180:"S",270:"W"}.get(value,str(value))
 			_text(mid+offset-17.,56.,34.,label,14,INK,gauge,HORIZONTAL_ALIGNMENT_CENTER)
 	_text(mid-49.,53.,98.,"%03d°"%(roundi(heading)%360),24,SKY,gauge,HORIZONTAL_ALIGNMENT_CENTER)
-	if run.target>=0:
+	if run.target>=0 and not game.operation and not game.airfield.guidance:
 		var mark:Dictionary=run.marks[run.target]
 		var delta:Vector3=mark.pos-p.actual
 		var turn:float=wrapf(atan2(delta.x,-delta.z)-p.yaw,-PI,PI)
@@ -41,7 +47,7 @@ func _route(p,stage:Dictionary,run):
 
 func _gate(p):
 	var run=game.run
-	if run.target<0 or Profile.guides==0:return
+	if run.target<0 or Profile.guides==0 or game.operation or game.airfield.guidance:return
 	var mark:Dictionary=run.marks[run.target]
 	var eye=game.cam
 	var at:Vector3=mark.pos
@@ -66,29 +72,25 @@ func _gate(p):
 		draw_string(regular,point+Vector2(radius+5.,6.),hint,HORIZONTAL_ALIGNMENT_LEFT,112,15,tint)
 
 func _prompts(p,_stage:Dictionary,run,height:float):
-	var y:float=size.y*.644 if game.viewmode==4 else size.y-78.
+	var y:float=size.y-151. if Profile.touch_ui else (size.y*.644 if game.viewmode==4 else size.y-78.)
 	var pad:bool=game.controller.device>=0
-	var up:String=("左摇杆" if pad else ("S" if Profile.invert_y else "W"))
-	if game.countdown>0.:
-		_message("自由飞行    ·    飞入地标 185 m 范围自动记录",y,INK)
+	var up:String=("左摇杆" if pad else game.flight_input.rotate_hint())
+	if game.airfield.guidance or game.airfield.waiting_exit:return
+	if p.computer.pullup>0.:
+		_message("地形保护   ↑   自动拉起",y,AMBER,18)
 	elif p.stalling:
 		_message("失速    ·    放低机头，恢复油门",y,WARN,18)
 	elif run.warning_ground or height<8.:
 		_message("地形接近    "+up+"  拉起",y,WARN,18)
-	elif run.returning:
-		_message("航区边缘    ·    自动转回",y,AMBER)
-	elif p.actual.y>run.SOFT_HEIGHT-160.:
-		_message("接近练习空域上限",y,AMBER)
+	elif game.operation:return
 	elif run.notice_age<2.35:
 		_message(run.notice,y,SKY)
-	elif p.autolevel:
-		_message("自动改平    操作方向退出",y,SKY)
 	elif p.clock<7.:
-		var axes:="左摇杆转向与俯仰    LB 改平    RB 切地标" if pad else "A / D    侧倾转向     W / S    俯仰     P    改平     G    切地标"
+		var axes:String="LB 切换驾驶    RB 切地标" if pad else game.flight_input.hint(p.computer.enabled)
 		_message(axes,y,INK)
 	elif p.throttle_trim>=0.:
-		_message("手动油门  %d%%    Q   自动巡航"%roundi(p.throttle_trim*100.),y,INK)
+		_message("手动油门  %d%%    T   自动巡航"%roundi(p.throttle_trim*100.),y,INK)
 	elif p.clock<14. and game.viewmode==0:
-		_message("X    座舱视角" if pad else "Tab    座舱视角     ·     Esc    查看操作",y,MUTED)
+		_message("进近返航    ·    J 侦听呼叫    ·    更多操作" if Profile.touch_ui else ("X    座舱视角" if pad else "I   进近返航    ·    J   侦听呼叫    ·    Esc   查看操作"),y,MUTED)
 	elif run.count_marks()==3 and run.target<0 and p.clock-run.last_ping<6.:
-		_message("已集齐当前空域地标",y,AMBER)
+		_message("已集齐 3 个航线地标",y,AMBER)

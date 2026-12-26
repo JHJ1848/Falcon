@@ -7,10 +7,11 @@ const FULL_HD=Vector2i(1920,1080)
 func _ready():
 	if DisplayServer.get_name()=="headless":return
 	var window=get_tree().root
+	window.title=ProjectSettings.get_setting("application/config/name")
 	var low=Profile.low_fx()
 	apply_preset()
 	var review=Profile.isolated
-	if not review and not Engine.is_embedded_in_editor():
+	if not review and not Profile.touch_ui and not Engine.is_embedded_in_editor():
 		fit_window(window,BASE_SIZE if low else FULL_HD)
 		if Profile.fullscreen:window.mode=Window.MODE_FULLSCREEN
 	if review:
@@ -27,7 +28,7 @@ func apply_preset():
 	var scale_3d:float=[.70,.85,1.][Profile.resolution]
 	# Scale only the scene, leaving the canvas, instruments and input in
 	# native window coordinates. FSR1 avoids temporal ghosting on the flight HUD.
-	window.scaling_3d_mode=Viewport.SCALING_3D_MODE_FSR if scale_3d<1. else Viewport.SCALING_3D_MODE_BILINEAR
+	window.scaling_3d_mode=Viewport.SCALING_3D_MODE_FSR if scale_3d<1. and not Profile.touch_ui else Viewport.SCALING_3D_MODE_BILINEAR
 	window.scaling_3d_scale=scale_3d
 	if not Profile.isolated and not Engine.is_embedded_in_editor():
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if Profile.vsync else DisplayServer.VSYNC_DISABLED)

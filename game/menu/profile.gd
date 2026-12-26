@@ -2,6 +2,8 @@ extends Node
 
 # One garage shared by the menu and the actual canyon scene, with independent airframe progress.
 const DATA = preload("res://menu/catalog.json")
+const Avionics = preload("res://systems/avionics.gd")
+const Logbook = preload("res://pilot_log/logbook.gd")
 const AIRFRAMES = ["res://Nightfalcon.glb", "res://menu/KX27.glb", "res://menu/VX09.glb"]
 const SAVE = "user://hangar_v1.cfg"
 const CAREER_STAGES := 9
@@ -9,8 +11,10 @@ const RELAY_ID := 9
 const MEDAL_FINISH := 1
 const MEDAL_COLLECT := 2
 const MEDAL_TIME := 4
-const PAINT_NAMES := ["原厂", "海巡", "赤隼", "极地", "日冕"]
+const PAINT_NAMES := ["原厂", "海巡", "赤隼", "极地", "日冕", "青鸢", "锈沙", "夜辉"]
 const PAINT_NEED := [0, 3, 9, 18, 27]
+const PAINT_RANK := [3, 6, 9]
+const SITE_REWARD := 650
 
 var catalog: Array = DATA.data
 var credits := 6200
@@ -18,9 +22,16 @@ var active := 0
 var owned := [true, false, false]
 var runs := [0, 0, 0]
 var levels: Array = []
+var software: Array = []
+var assist := true
+var logbook := Logbook.new()
+var quick_start := false
+var advanced := false
+var dynamic_weather := true
+var operation := -1
 var muted := false
 var still := false
-var manual := false
+var manual := true
 var isolated := false
 var result := 0
 var last_part := 0
@@ -32,7 +43,6 @@ var free_variant:=0
 var survey:=[0,0,0]
 const EXPLORE_PAY:=450
 var return_page := ""
-var assist := true
 var shake := true
 var ghost := true
 var music := true
@@ -46,6 +56,10 @@ var grade := 1
 var sway := true
 var fullscreen := false
 var invert_y := false
+# Stable numeric IDs keep the original mouse feel on existing saves.
+enum Steering { DIRECT, KEYBOARD, DRAG }
+var steering_mode := Steering.DIRECT
+var touch_ui := OS.has_feature("android") or OS.get_cmdline_user_args().has("--touch-ui")
 var music_level := 7
 var fx_level := 8
 var paint := [0, 0, 0]
@@ -54,6 +68,7 @@ var recent_settlements: Array = []
 
 
 func _ready() -> void:
+	if touch_ui:get_tree().quit_on_go_back=false
 	var args := OS.get_cmdline_user_args()
 	isolated = args.has("--impact") or args.has("--showcase") or args.has("--hangar-test") or args.has("--verify-flight") or args.has("--test-stand") or args.has("--career-test") or args.has("--career-film") or args.has("--career-sim") or args.has("--career-review") or args.has("take") or args.has("--film") or args.has("--guide") or args.has("--still")
 	restore("" if isolated else SAVE)
@@ -82,11 +97,19 @@ func _reset_defaults() -> void:
 	owned = [true, false, false]
 	runs = [0, 0, 0]
 	levels.clear()
+	software.clear()
+	assist = true
+	logbook = Logbook.new()
+	quick_start = false
+	advanced = false
+	dynamic_weather = true
+	operation = -1
 	for i in 3:
 		levels.append([1, 1, 1, 1, 1, 1, 1, 1])
+		software.append(Avionics.DEFAULTS.duplicate())
 	muted = false
-	still = false
-	manual = false
+	still = touch_ui
+	manual = true
 	result = 0
 	last_part = 0
 	stage_id = -1
@@ -94,13 +117,12 @@ func _reset_defaults() -> void:
 	free_variant=0
 	survey=[0,0,0]
 	return_page = ""
-	assist = true
 	shake = true
 	ghost = true
 	music = true
-	graphics = 1
-	resolution = 2
-	fps_cap = 1
+	graphics = 0 if touch_ui else 1
+	resolution = 0 if touch_ui else 2
+	fps_cap = 0 if touch_ui else 1
 	fps_meter = false
 	vsync = true
 	guides = 1
@@ -108,6 +130,7 @@ func _reset_defaults() -> void:
 	sway = true
 	fullscreen = false
 	invert_y = false
+	steering_mode = Steering.DIRECT
 	music_level = 7
 	fx_level = 8
 	paint = [0, 0, 0]
@@ -138,17 +161,20 @@ func restore(path: String) -> void:
 
 	credits = clampi(_safe_int(cfg.get_value("pilot", "credits", 6200), 6200), 0, 2147483000)
 	muted = _safe_bool(cfg.get_value("pilot", "muted", false), false)
-	still = _safe_bool(cfg.get_value("pilot", "still", false), false)
-	assist = _safe_bool(cfg.get_value("pilot", "assist", true), true)
+	still = _safe_bool(cfg.get_value("pilot", "still", still), still)
 	shake = _safe_bool(cfg.get_value("pilot", "shake", true), true)
 	ghost = _safe_bool(cfg.get_value("pilot", "ghost", true), true)
 	music = _safe_bool(cfg.get_value("pilot", "music", true), true)
 	fullscreen = _safe_bool(cfg.get_value("pilot","fullscreen",false),false)
 	sway = _safe_bool(cfg.get_value("pilot","sway",true),true)
 	invert_y = _safe_bool(cfg.get_value("pilot","invert_y",false),false)
+	assist = _safe_bool(cfg.get_value("pilot","assist",true),true)
+	quick_start = _safe_bool(cfg.get_value("pilot","quick_start",false),false)
+	advanced = _safe_bool(cfg.get_value("pilot","advanced",false),false)
+	dynamic_weather = _safe_bool(cfg.get_value("pilot","dynamic_weather",true),true)
 	fps_meter = _safe_bool(cfg.get_value("pilot","fps_meter",false),false)
 	vsync = _safe_bool(cfg.get_value("pilot","vsync",true),true)
-	for name_id in ["graphics","resolution","fps_cap","guides","grade","music_level","fx_level"]:
+	for name_id in ["steering_mode","graphics","resolution","fps_cap","guides","grade","music_level","fx_level"]:
 		var initial:int=get(name_id)
 		set(name_id,clampi(_safe_int(cfg.get_value("pilot",name_id,initial),initial),0,10 if name_id.ends_with("_level") else 2))
 	for i in 3:
@@ -159,6 +185,10 @@ func restore(path: String) -> void:
 		if parts is Array and parts.size() == 8:
 			for p in 8:
 				levels[i][p] = clampi(_safe_int(parts[p], 1), 1, 5)
+		var installed:Variant = cfg.get_value(key,"software",[])
+		if installed is Array:
+			for n in mini(installed.size(), Avionics.MODULES.size()):
+				software[i][n] = clampi(_safe_int(installed[n]), Avionics.DEFAULTS[n], Avionics.MODULES[n].prices.size())
 	var saved_active := clampi(_safe_int(cfg.get_value("pilot", "active", 0)), 0, 2)
 	if owned[saved_active]:
 		active = saved_active
@@ -176,6 +206,7 @@ func restore(path: String) -> void:
 	var finds=cfg.get_value("pilot","survey",[])
 	if finds is Array and finds.size()==3:
 		for i in 3:survey[i]=clampi(_safe_int(finds[i]),0,7)
+	logbook.restore(cfg,self)
 	var saved_selected := _safe_int(cfg.get_value("pilot", "selected", 0))
 	if saved_selected == -1 or unlocked(saved_selected):
 		selected = saved_selected
@@ -192,8 +223,78 @@ func visit(region:int,landmark:int)->int:
 	if (int(survey[region])&bit)!=0:return 0
 	survey[region]=int(survey[region])|bit
 	credits=mini(2147483000,credits+EXPLORE_PAY)
+	logbook.award(70)
 	persist()
 	return EXPLORE_PAY
+
+
+func discover_site(region:int,index:int)->int:
+	if region<0 or region>2 or index<0 or index>1 or logbook.discovered(region,index):return 0
+	logbook.sites|=1<<(region*2+index)
+	credits=mini(2147483000,credits+SITE_REWARD)
+	logbook.award(90)
+	persist()
+	return SITE_REWARD
+
+
+func _remember(token:String):
+	recent_settlements.append(token)
+	if recent_settlements.size()>128:recent_settlements.pop_front()
+
+
+func _no_payment()->Dictionary:
+	return {"reward":0,"xp":0,"first":false,"best":false,"won":false,"score":0,"duplicate":true}
+
+
+func _credit_once(token:String,summary:Dictionary)->Dictionary:
+	_remember(token)
+	credits=mini(2147483000,credits+summary.reward)
+	persist()
+	return summary
+
+
+# Timed encounters can happen mid-flight. Only the final operation or landing
+# may close the sortie and add its distance to the aircraft's flight hours.
+func event_result(uid:String,region:int,event:int,won:bool,score:int)->Dictionary:
+	var token:="event:"+uid.strip_edges()
+	if token=="event:" or token in recent_settlements or region<0 or region>2:return _no_payment()
+	if event<region*2 or event>=region*2+2:return _no_payment()
+	return _credit_once(token,logbook.resolve(event,won,score,true))
+
+
+func _sortie_open(uid:String)->bool:
+	if uid.is_empty() or "sortie:"+uid in recent_settlements:return false
+	for id in CAREER_STAGES+1:
+		if "id:%d:%s"%[id,uid] in recent_settlements:return false
+	return true
+
+
+func settle_operation(id:int,uid:String,won:bool,score:int,seconds:=0.,distance:=0.,region:=0)->Dictionary:
+	uid=uid.strip_edges()
+	if id<0 or id>=Logbook.ASSIGNMENTS.size() or region<0 or region>2 or not _sortie_open(uid):
+		return _no_payment()
+	var summary:=logbook.resolve(id,won,score,false)
+	if won:runs[active]=mini(2147483000,runs[active]+1)
+	var title:String=["海岸","盆地","雪岭"][region]+"·"+Logbook.ASSIGNMENTS[id]
+	logbook.log_flight(active,title,won,_clean_float(seconds),_clean_float(distance),summary.reward,summary.xp)
+	return _credit_once("sortie:"+uid,summary)
+
+
+func record_landing(uid:String,region:int,distance:float,seconds:float,clean:=false)->Dictionary:
+	uid=uid.strip_edges()
+	if region<0 or region>2 or _clean_float(distance)<1200. or _clean_float(seconds)<=0. or not _sortie_open(uid):
+		return _no_payment()
+	var summary:=logbook.return_home(active,region,_clean_float(distance),_clean_float(seconds),clean)
+	return _credit_once("sortie:"+uid,summary)
+
+
+func update_ghost(id:int,seconds:float)->bool:
+	if id<0 or id>=CAREER_STAGES or not unlocked(id) or not is_finite(seconds) or seconds<=0.:return false
+	var record:Dictionary=career_records[id]
+	if record.time<=0. or seconds>=record.time or not (record.mask&MEDAL_FINISH):return false
+	record.time=seconds
+	persist()
+	return true
 
 
 func low_fx() -> bool:
@@ -226,17 +327,22 @@ func save_to(path: String) -> bool:
 	if path.is_empty() or (isolated and path == SAVE):
 		return false
 	var cfg := ConfigFile.new()
-	for key in ["credits", "active", "muted", "still", "selected", "assist", "shake", "ghost", "music", "paint", "graphics", "resolution", "fps_cap", "fps_meter", "vsync", "guides", "grade", "sway", "fullscreen", "invert_y", "music_level", "fx_level", "free_variant", "survey"]:
+	for key in ["credits", "active", "muted", "still", "selected", "shake", "ghost", "music", "paint", "graphics", "resolution", "fps_cap", "fps_meter", "vsync", "guides", "grade", "sway", "fullscreen", "invert_y", "steering_mode", "music_level", "fx_level", "free_variant", "survey"]:
 		cfg.set_value("pilot", key, get(key))
+	cfg.set_value("pilot", "assist", assist)
+	for key in ["quick_start","advanced","dynamic_weather"]:
+		cfg.set_value("pilot",key,get(key))
 	cfg.set_value("pilot", "career_version", 2)
 	for i in 3:
 		var key: String = catalog[i].id
 		cfg.set_value(key, "owned", owned[i])
 		cfg.set_value(key, "runs", runs[i])
 		cfg.set_value(key, "parts", levels[i])
+		cfg.set_value(key, "software", software[i])
 	for i in CAREER_STAGES + 1:
 		cfg.set_value("career", "record_%d" % i, career_records[i])
 	cfg.set_value("career", "recent_settlements", recent_settlements)
+	logbook.save_to(cfg)
 
 	var temp_path := path + ".pending"
 	var backup_path := path + ".bak"
@@ -308,6 +414,46 @@ func upgrade(i: int, p: int) -> bool:
 	return true
 
 
+func software_cost(i:int, module:int) -> int:
+	if i<0 or i>=software.size() or module<0 or module>=Avionics.MODULES.size():return 0
+	var level:int=software[i][module]
+	var prices:Array=Avionics.MODULES[module].prices
+	return prices[level] if level<prices.size() else 0
+
+
+func upgrade_software(i:int, module:int) -> bool:
+	var price:=software_cost(i,module)
+	if price<=0 or credits<price or not owned[i]:return false
+	credits-=price
+	software[i][module]+=1
+	persist()
+	return true
+
+
+func equip_map(station:int,option:int)->bool:
+	if not owned[active] or station<0 or station>=Logbook.Tune.STOCK.size() or option<0 or option>2:return false
+	if logbook.rank()<Logbook.Tune.required(station,option):return false
+	var craft:Dictionary=logbook.fleet[active]
+	if craft.maps[station]==option:return true
+	var price:=logbook.map_price(active,station,option)
+	if credits<price:return false
+	credits-=price
+	craft.licenses[station]|=1<<option
+	craft.maps[station]=option
+	persist()
+	return true
+
+
+func equip_style(kind:int,index:int)->bool:
+	if not owned[active] or not logbook.can_equip(kind,index):return false
+	var craft:Dictionary=logbook.fleet[active]
+	var key:String=["flame","panel","serial"][kind]
+	if craft[key]!=index:
+		craft[key]=index
+		persist()
+	return true
+
+
 func available(i: int) -> bool:
 	if i < 0 or i >= catalog.size():
 		return false
@@ -325,7 +471,7 @@ func select(i: int) -> bool:
 	return true
 
 
-func completed() -> int:
+func completed(seconds:=0.,distance:=0.) -> int:
 	# Legacy canyon reward path retained for the original Flight scene.
 	var score = row(active, [2, 0, 7][active]).stats[0]
 	result = 3700 + 1500 * active + roundi(900.0 * score.current / score.max)
@@ -333,6 +479,8 @@ func completed() -> int:
 		result += 55 * (level - 1)
 	runs[active] += 1
 	credits += result
+	logbook.award(100)
+	logbook.log_flight(active,"峡谷竞速",true,_clean_float(seconds),_clean_float(distance),result,100)
 	persist()
 	return result
 
@@ -372,7 +520,9 @@ func stars() -> int:
 
 
 func livery_open(index: int) -> bool:
-	return index >= 0 and index < PAINT_NEED.size() and stars() >= PAINT_NEED[index]
+	if index < 0 or index >= PAINT_NAMES.size():return false
+	if index < PAINT_NEED.size():return stars() >= PAINT_NEED[index]
+	return logbook.rank() >= PAINT_RANK[index-PAINT_NEED.size()]
 
 
 func equip_paint(index: int) -> bool:
@@ -471,6 +621,7 @@ func _settlement_result(stats: Dictionary, mask: int, earned: int, best: bool, r
 	output["unlocked_id"] = unlocked_id
 	output["previous"] = previous
 	output["paint_unlock"] = paint_unlock
+	output["xp"] = 0
 	return output
 
 
@@ -518,7 +669,7 @@ func settle(stage: Dictionary, stats: Dictionary) -> Dictionary:
 		return _settlement_result(stats, run_mask, 0, false, 0, -1, previous)
 
 	var token := _settlement_token(id, stats)
-	if recent_settlements.has(token):
+	if recent_settlements.has(token) or "sortie:"+str(stats.get("run_id","")).strip_edges() in recent_settlements:
 		return _settlement_result(stats, run_mask, 0, false, 0, -1, previous)
 
 	var record: Dictionary = career_records[id]
@@ -573,26 +724,33 @@ func settle(stage: Dictionary, stats: Dictionary) -> Dictionary:
 			selected = unlocked_id
 		elif id == CAREER_STAGES - 1 and not relay_was_unlocked:
 			unlocked_id = RELAY_ID
-	recent_settlements.append(token)
-	if recent_settlements.size() > 128:
-		recent_settlements = recent_settlements.slice(recent_settlements.size() - 128, recent_settlements.size())
+	_remember(token)
 	result = reward if won else 0
+	var gain := completed_legs*100 if relay else (115+_bit_count(earned)*35 if won else 0)
+	logbook.award(gain)
+	logbook.log_flight(active,"接力" if relay else "航线 %02d"%(id+1),won,seconds,distance,reward,gain)
 	persist()
-	return _settlement_result(stats, run_mask, earned, best, reward, unlocked_id, previous, paint_unlock)
+	var summary := _settlement_result(stats, run_mask, earned, best, reward, unlocked_id, previous, paint_unlock)
+	summary["xp"] = gain
+	return summary
 
 
 func configure(pilot) -> void:
 	var i := clampi(active, 0, 2)
 	var engine = pilot.engine
 	# Preserve the calibrated dry cruise for auto guidance. Reheat uses the equipped engine.
-	engine.data = engine.data.duplicate(true)
+	# Reset from the untouched factory spec so reconfiguring a pilot cannot
+	# compound the wet/dry fuel multipliers or retain an old calibration.
+	engine.data = engine.SPEC.data.duplicate(true)
 	engine.data.wet_kN = value(i, 0) * 0.5
 	engine.spool_gain = 1.0 + 0.03 * (levels[i][0] - 1)
 	engine.data.tsfc_wet *= 1.0 - 0.02 * (levels[i][0] - 1)
 	engine.data.tsfc_dry *= 1.0 - 0.02 * (levels[i][0] - 1)
 	engine.fuel_kg = 0.5 * value(i, 6)
 	pilot.frame_id = i
-	pilot.roll_gain = 1.0 + 0.025 * (levels[i][2] - 1)
+	if "computer" in pilot:pilot.computer.configure(assist,software[i],pilot.skills)
+	logbook.configure(pilot,i)
+	pilot.roll_gain = (1.0 + 0.025 * (levels[i][2] - 1)) * logbook.roll_factor(i)
 	pilot.load_limit = 6.92 + 0.08 * (levels[i][3] - 1)
 	pilot.drag_factor = 1.0 - 0.02 * (levels[i][7] - 1)
 	pilot.stability = 1.0 + 0.04 * (levels[i][1] - 1)

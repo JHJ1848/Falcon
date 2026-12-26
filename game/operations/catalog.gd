@@ -1,0 +1,34 @@
+extends RefCounted
+
+# Stable IDs are also the keys in the pilot's logbook.
+enum { LOW, PASSAGE, AEROBATICS, EMERGENCY, FORMATION, GHOST, RECON }
+const TITLES := ["极限低空", "峡谷穿梭", "空中特技", "紧急迫降", "编队飞行", "幽灵竞速", "空中侦察"]
+const GLYPHS := ["sweep", "route", "orbit", "shield", "wings", "cycle", "target"]
+const LIMITS := [65., 75., 90., 180., 80., 0., 115.]
+const GOALS := [
+	"保持离地 30 米以内，累积 3 000 分",
+	"依次穿过岩隙、石拱、桥底和双岩洞",
+	"完成 3 种不同动作，累积 3 000 分",
+	"单侧发动机失效后，返场着陆并停稳",
+	"保持编队 12 秒，其中同步转弯 2 秒",
+	"抢在自己的历史最佳航迹前抵达终点",
+	"依次拍摄地标和大桥，带回两张照片",
+]
+const TIPS := [
+	"速度至少 486 km/h。贴地越久，连击倍率越高。",
+	"瞄准方框中心。漏过任一通道即告失败。",
+	"1 滚筒    2 筋斗    3 倒飞满 2 秒后再按一次    4 眼镜蛇",
+	"I 进近引导    L 起落架    N 襟翼    Ctrl 减速",
+	"跟住领机左后方的指示框，模仿它的倾斜方向。",
+	"橙色幽灵机沿个人最佳航迹飞行。可自由选择路线。",
+	"距离 180–1 050 米，离地 55–400 米。对准后按 K 或 R3。",
+]
+const TRICKS := ["滚筒", "筋斗", "倒飞", "眼镜蛇"]
+const LOW_GOAL := 3000
+const TRICK_GOAL := 3000
+const JOIN_TIME := 12.
+const TURN_TIME := 2.
+const SITES := 2
+
+static func build_slalom(terrain) -> void:
+	preload("res://operations/slalom.gd").build(terrain)

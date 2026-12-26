@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://sm1lh6wecy2i"
 path.s3tc="res://.godot/imported/dry_ground_rocks_albedo.jpg-81040425160abec059d3cc024b14ccac.s3tc.ctex"
+path.etc2="res://.godot/imported/dry_ground_rocks_albedo.jpg-81040425160abec059d3cc024b14ccac.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://career/stone/dry_ground_rocks_albedo.jpg"
-dest_files=["res://.godot/imported/dry_ground_rocks_albedo.jpg-81040425160abec059d3cc024b14ccac.s3tc.ctex"]
+dest_files=["res://.godot/imported/dry_ground_rocks_albedo.jpg-81040425160abec059d3cc024b14ccac.s3tc.ctex", "res://.godot/imported/dry_ground_rocks_albedo.jpg-81040425160abec059d3cc024b14ccac.etc2.ctex"]
 
 [params]
 

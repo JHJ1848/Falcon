@@ -1,0 +1,18 @@
+# World-space paving polygons in runway plan (X, Godot Z). No coplanar
+# overlapping strips at turns. Top is Y=0, bottom below the graded soil.
+def pave(points) = extrude2d([(v[0],-v[1]) for v in points],z0=-.35,z1=0)
+def pad(xmin,xmax,zmin,zmax) = box(xmax-xmin,zmax-zmin,.35,at=((xmin+xmax)/2,-(zmin+zmax)/2,-.175))
+def apron(s,low,high,reach) = [(s*x,z) for x,z in [(28.8,low-24),(48,low-24),(58,low-22),(66,low-17),(73,low-8),(78,low),(reach-7,low),(reach,low+7),(reach,high-7),(reach-7,high),(78,high),(73,high+7),(66,high+14),(56,high+19),(48,high+20),(28.8,high+20),(28.8,high-16),(36,high-23),(38,high-32),(38,low+29),(36,low+20),(28.8,low+12)]]
+def tower(s,z) = [(s*x,z+k) for x,k in [(56,-12),(62,-9),(67,-12),(67,-33),(71,-37),(123,-37),(127,-33),(127,33),(123,37),(71,37),(67,33),(67,12),(62,9),(56,12)]]
+def farm(s) = [(s*x,z) for x,z in [(68,48),(74,42),(151,42),(158,49),(158,247),(151,254),(74,254),(68,248),(68,236),(65,231),(56,231),(56,209),(65,209),(68,204),(68,91),(65,86),(56,86),(56,64),(65,64),(68,59)]]
+
+RedDeck_Apron = pave(apron(-1,74,442,132)) | bevel(top_rim,.018) | mat("apron",color=(.482,.468,.449),roughness=.81)
+RedDeck_TunnelS = pave([(-141,-122),(-91,-122),(-91,-95),(-95,-77),(-105,-66),(-132,-66),(-141,-75)]) | mat("tunnel",color=(.386,.395,.406),roughness=.77)
+RedDeck_TunnelN = pave([(-141,-316),(-91,-316),(-91,-355),(-98,-366),(-135,-366),(-141,-360)]) | mat("tunnel",color=(.365,.378,.39),roughness=.76)
+RedDeck_Tower = pave(tower(1,330)) | mat("utility",color=(.432,.424,.403),roughness=.82)
+RedDeck_Service = pad(30,56,-440,479) | bevel(vertical,7,4) | mat("patrol",color=(.314,.312,.302),roughness=.89)
+RedDeck_Fuel = pave(farm(1)) | mat("utility",color=(.452,.446,.417),roughness=.82)
+IceDeck_Apron = pave(apron(1,108,540,139)) | bevel(top_rim,.018) | mat("apron",color=(.454,.468,.49),roughness=.81)
+IceDeck_Tower = pave(tower(-1,409)) | mat("utility",color=(.418,.425,.451),roughness=.82)
+IceDeck_Service = pad(-56,-30,-540,579) | bevel(vertical,7,4) | mat("patrol",color=(.306,.321,.339),roughness=.89)
+IceDeck_Fuel = pave(farm(-1)) | mat("utility",color=(.436,.439,.451),roughness=.82)

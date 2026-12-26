@@ -142,7 +142,7 @@ func _flush(far_limit:float):
 			inst.visibility_range_end=far_limit
 			if m==white or m==ruby or m==cyan:
 				inst.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			if Course.stage.get("free",false):inst.set_meta(&"flight_instances",group)
+			inst.set_meta(&"flight_instances",group)
 			terrain.add_child(inst)
 	batches.clear()
 
@@ -243,7 +243,7 @@ func _serial(x:float,i:int):
 	terrain.add_child(label)
 
 func _sample(d:float,x:float)->Vector3:
-	var pt=Vector3(Course.axis(d)+x,0,-d)
+	var pt=Vector3(Course.axis(d)*(1.-smoothstep(0.,250.,-d))+x,0,-d)
 	pt.y=terrain.ground_y(pt)
 	return pt
 
@@ -890,6 +890,7 @@ func _woodland():
 						var basis=Basis.from_euler(Vector3(rng.randf_range(-.058,.058),rng.randf()*TAU,rng.randf_range(-.064,.064)))
 						basis=basis*Basis.from_scale(Vector3(width,h,width))
 						var kind=primary if j%3 else (primary+j/3)%3
+						if p.z>0. and absf(p.x)<(50. if p.z<310. else 205.):continue
 						_place(firs[kind+(3 if distant else 0)],needles,Transform3D(basis,p-Vector3.UP*h*.061))
 				if planted>=wanted:break
 			_flush((1280. if terrain.economy else 1780.) if shore else (1020. if terrain.economy else 1490.))

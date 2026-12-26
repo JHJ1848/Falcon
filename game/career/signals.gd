@@ -11,9 +11,8 @@ var readout:AudioStreamPlayer
 var ticks:AudioStreamPlayer
 var ping_at := -1.
 var prior_index := -1
-var prior_clock := 0.
+var ghost_at := 0
 var prior_gate := -1
-var prev_tick := 3
 var opacity := 1.
 var muted := false
 var guide_spacing := 43.
@@ -73,8 +72,7 @@ func reset():
 	ping_at = -1.
 	prior_index = 0
 	prior_gate = 0
-	prev_tick = 3
-	prior_clock = 0.
+	ghost_at = 0
 	for node in [guide,trace,plane,spark]: node.mesh.clear_surfaces()
 	for ring in rings:
 		ring.hide()
@@ -97,7 +95,7 @@ func _quad(m:ImmediateMesh, from:Vector3, to:Vector3, side:Vector3, tint:Color):
 
 func _dashes(m:ImmediateMesh, p):
 	m.clear_surfaces()
-	if Course.END-p.d<80.:return
+	if p.d<0. or Course.END-p.d<80.:return
 	m.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
 	var v := 0
 	for j in range(1,16):
@@ -119,12 +117,7 @@ func update(game):
 	var p = game.pilot
 	var run = game.run
 	muted = game.soundstage.muted if game.soundstage else false
-	var tick := ceili(game.countdown)
-	if tick != prev_tick:
-		if tick > 0: pulse(-18.,.97+.14*(2-tick),true)
-		elif prev_tick == 1: pulse(-15.,1.15)
-		prev_tick = tick
-	if game.stage.get("free",false):
+	if game.stage.get("free",false) or (game.airfield and not game.airfield.enroute):
 		hide()
 		return
 	if prior_index != run.index:
@@ -142,15 +135,20 @@ func update(game):
 	if not visible:return
 	var nearby:MeshInstance3D=rings[5]
 	nearby.hide()
+	var backward:bool=p.heading.z>0.
+	var cursor:int=run.index-1 if backward else run.index
+	var step:=-1 if backward else 1
 	for j in 4:
-		var i:int = run.index+j
+		while run.taken.has(cursor):cursor+=step
+		var i:=cursor
+		cursor+=step
 		var node:MeshInstance3D = rings[j]
-		if i>=run.total:
+		if i<0 or i>=run.total:
 			node.hide()
 			continue
 		var point:Vector3 = Course.beacons[i]
-		var d:float = -point.z-p.d
-		node.visible = d>-.01 and d<[445.,680.,900.][Profile.guides]
+		var d:float = point.distance_to(p.actual)/p._guidance
+		node.visible = d<[445.,680.,900.][Profile.guides]
 		if Profile.guides==0 and j>0:node.visible=false
 		if not node.visible:continue
 		node.position = point
@@ -167,16 +165,16 @@ func update(game):
 			nearby.material_override.set_shader_parameter("pulse",p.clock*3.2)
 			nearby.material_override.set_shader_parameter("strength",1.-smoothstep(370.,510.,d))
 	_draw_flash(p,run)
+	guide.visible=game.demo and Profile.guides==2
 	if guide.visible:_dashes(guide.mesh,p)
-	if not run.record.is_empty() and not game.demo:
+	if not run.record.is_empty() and not game.demo and not game.operation:
 		_ghost(p,run.record)
-	prior_clock = p.clock
 
 func _draw_flash(p,run):
 	var t:float = p.clock-ping_at
 	var ring:MeshInstance3D = rings[4]
 	spark.mesh.clear_surfaces()
-	ring.visible = ping_at>=0. and t<.21 and run.index>0
+	ring.visible = ping_at>=0. and t<.21 and run.collected>0
 	if not ring.visible: return
 	var at:Vector3 = run.last_target
 	ring.position = at
@@ -198,29 +196,28 @@ func _ghost(p,record:PackedVector4Array):
 	# moves in real time, not with the current pilot; it has no collision body.
 	trace.mesh.clear_surfaces()
 	plane.mesh.clear_surfaces()
-	var lo := maxi(0,floori(p.d/12.)+2)
-	var hi := mini(lo+42,record.size()-1)
-	if hi<=lo: return
+	while ghost_at+1<record.size() and record[ghost_at+1].w<=p.clock:ghost_at+=1
+	if ghost_at+1>=record.size():return
+	var lo:=maxi(0,ghost_at-6)
+	var hi:=mini(lo+42,record.size()-1)
 	var m = trace.mesh
 	m.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
 	for k in range(lo,hi):
 		var a := record[k]
 		var b := record[k+1]
-		var x := Vector3(a.x,a.y,-12.*k)
-		var y := Vector3(b.x,b.y,-minf(12.*(k+1),Course.END))
+		var x := Vector3(a.x,a.y,a.z)
+		var y := Vector3(b.x,b.y,b.z)
 		var fade := smoothstep(0.,5.,k-lo)*(1.-smoothstep(19.,42.,k-lo))
 		_quad(m,x,y,Vector3.RIGHT*(.08+.012*(k-lo)),Color(.78,.79,1.,.45*fade))
 	m.surface_end()
-	if p.clock < record[lo].z or p.clock >= record[hi].z: return
-	for k in range(lo,hi):
-		if p.clock>=record[k+1].z: continue
-		var t:float = inverse_lerp(record[k].z,record[k+1].z,p.clock)
-		var q := record[k].lerp(record[k+1],t)
-		var v := Vector3(q.x,q.y,-lerpf(k*12.,minf((k+1)*12.,Course.END),t))
-		m = plane.mesh
-		m.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
-		for s in [-1.,1.]:
-			var wing:Vector3 = Vector3(cos(q.w),-sin(q.w),0.)*s*6.
-			_quad(m,v,v+wing+Vector3.BACK*2.,Vector3.UP*.24,Color(.87,.81,1.,.74))
-		m.surface_end()
-		break
+	var a:=record[ghost_at]
+	var b:=record[ghost_at+1]
+	var q:=a.lerp(b,clampf(inverse_lerp(a.w,b.w,p.clock),0.,1.))
+	var v:=Vector3(q.x,q.y,q.z)
+	var forward:=Vector3(b.x-a.x,b.y-a.y,b.z-a.z).normalized()
+	var right:=forward.cross(Vector3.UP).normalized()
+	m=plane.mesh
+	m.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	for side in [-1.,1.]:
+		_quad(m,v,v+right*6.*side-forward*2.,Vector3.UP*.24,Color(.87,.81,1.,.74))
+	m.surface_end()

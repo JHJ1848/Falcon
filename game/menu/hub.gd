@@ -2,9 +2,13 @@ extends Control
 const GLASS=preload("res://menu/glass.gdshader")
 const SHADE=preload("res://menu/shade.gdshader")
 const PREVIEW=preload("res://menu/preview.gd")
+const HangarAudio=preload("res://menu/hangar_audio.gd")
 const STAGES=preload("res://career/stages.gd")
 const ROUTES=preload("res://menu/routes.gd")
 const LIVERIES=preload("res://menu/liveries.gd")
+const SOFTWARE=preload("res://menu/software.gd")
+const Systems=preload("res://systems/avionics.gd")
+const Instruments=preload("res://career/instrument_style.gd")
 const TUNING=preload("res://menu/tuning.gd")
 const OPTIONS=preload("res://menu/options.gd")
 const EXPLORE=preload("res://menu/explore.gd")
@@ -20,12 +24,16 @@ var field:TextureRect
 var film:VideoStreamPlayer
 var flight_sound:AudioStreamPlayer
 var tap:AudioStreamPlayer
+var hangar_audio:HangarAudio
 var shade:ColorRect
 var screen:Control
-var view:SubViewportContainer
+var view:TextureRect
+var bench=preload("res://menu/hangar/bench_controls.gd").new(self)
 var page=""
 var buttons={}
 var part=0
+var software:=false
+var module:=0
 var preview_id=-1
 var regular=SystemFont.new()
 var bold=SystemFont.new()
@@ -59,7 +67,8 @@ func _ready():
 	get_tree().auto_accept_quit=false
 	get_window().min_size=Vector2i(800,450)
 	Engine.max_fps=30
-	regular.font_names=PackedStringArray(["Microsoft YaHei UI","Microsoft YaHei","Noto Sans CJK SC","SimHei"])
+	regular.font_names=PackedStringArray(["Microsoft YaHei UI","Microsoft YaHei","PingFang SC","Noto Sans CJK SC","SimHei"])
+	for face in [regular,bold,mono]:face.fallbacks=[preload("res://brand/NotoSansSC-Falcon.ttf")]
 	bold.font_names=regular.font_names
 	bold.font_weight=700
 	mono.font_names=PackedStringArray(["Bahnschrift","Segoe UI","Arial"])
@@ -88,6 +97,8 @@ func _ready():
 	tap.volume_db=-19
 	tap.pitch_scale=1.46
 	add_child(tap)
+	hangar_audio=HangarAudio.new()
+	add_child(hangar_audio)
 	shade=ColorRect.new()
 	shade.material=ShaderMaterial.new()
 	shade.material.shader=SHADE
@@ -100,7 +111,7 @@ func _ready():
 	using_pad=not Input.get_connected_joypads().is_empty()
 	var initial=Profile.return_page
 	Profile.return_page=""
-	show_page(initial if initial in ["routes","bay","explore"] else "home")
+	show_page(initial if initial in ["routes","bay","explore","pilot","operations"] else "home")
 	if Profile.isolated and (args.has("--career-test") or args.has("--career-film") or args.has("--career-review")) and not get_tree().root.has_node("Review"):
 		var runner=load("res://career/review.gd").new()
 		runner.name="Review"
@@ -112,22 +123,38 @@ func _ready():
 		
 func layout():
 	if not is_instance_valid(screen):return
+	if bench and bench.device=="mouse":bench.cancel()
 	var ratio=minf(size.x/1280.,size.y/720.)
 	screen.scale=Vector2.ONE*ratio
 	screen.position=(size-Vector2(1280,720)*ratio)*.5
+	if is_instance_valid(view) and view.get_parent()==self:
+		view.scale=screen.scale
+		view.position=screen.position
 	film.size=Vector2(1280,720)*maxf(size.x/1280.,size.y/720.)
 	film.position=(size-film.size)*.5
 
 func _notification(what):
+	if what==NOTIFICATION_WM_GO_BACK_REQUEST and is_node_ready():act("back")
+	if what==NOTIFICATION_WM_MOUSE_EXIT and bench:
+		if bench.device=="mouse":bench.cancel()
+		if is_instance_valid(view):view.end_drag()
+	if what in [NOTIFICATION_WM_WINDOW_FOCUS_OUT,NOTIFICATION_APPLICATION_FOCUS_OUT] and bench:
+		bench.cancel()
+		if is_instance_valid(view):view.lose_focus()
 	if what==NOTIFICATION_WM_CLOSE_REQUEST and is_inside_tree() and is_instance_valid(film):
 		shutdown()
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT or what==NOTIFICATION_APPLICATION_FOCUS_IN:
 		if not is_instance_valid(film) or Profile.isolated:return
 		foreground=what==NOTIFICATION_APPLICATION_FOCUS_IN
 		playback()
-		Engine.max_fps=30 if foreground else 8
+		menu_cap()
+
+func menu_cap():
+	var display=page in ["bay","look","liveries"]
+	Engine.max_fps=(mini(60,RenderQuality.frame_limit()) if display else 30) if foreground else 8
 
 func playback():
+	menu_cap()
 	var use_film=page=="home" or page=="settings" or page=="quit"
 	var running=use_film and not Profile.still and foreground
 	if running:
@@ -144,6 +171,7 @@ func playback():
 	shade.material.set_shader_parameter("strength",.97 if page in ["home","explore"] else 1.32)
 
 func box(parent:Control,node:Control,x,y,w,h):
+	if node is BaseButton:ScoreAudio.bind_hover(node)
 	parent.add_child(node)
 	node.position=Vector2(x,y)
 	node.size=Vector2(w,h)
@@ -229,8 +257,10 @@ func key_button(parent,id,x,y,w,h,title,glyph="",active=false,pt=19,help="",radi
 	elif not title.is_empty():
 		var left=0.
 		if not glyph.is_empty():
-			icon(b,glyph,21,(h-24)*.5,24,24,ink)
-			left=58.
+			var compact=page=="home" and w<145
+			var side=20 if compact else 24
+			icon(b,glyph,12 if compact else 21,(h-side)*.5,side,side,ink)
+			left=41. if compact else 58.
 		label(b,left,0,w-left,h,title,pt,ink,bold,HORIZONTAL_ALIGNMENT_CENTER if left==0 else HORIZONTAL_ALIGNMENT_LEFT)
 	var focus_ring=box(b,Panel.new(),-3,-3,w+6,h+6)
 	focus_ring.name="FocusRing"
@@ -257,7 +287,9 @@ func disable(b):
 func balance(x,y):
 	var bar=glass(screen,x,y,154,46,23)
 	var amount=TUNING.credits(Profile.credits)
-	if Profile.credits<1000000:
+	if page in ["bay","look"]:
+		bench.balance_label=label(bar,6,0,142,46,amount,18,INK,mono,HORIZONTAL_ALIGNMENT_CENTER)
+	elif Profile.credits<1000000:
 		icon(bar,"cr",18,12,22,22,SKY)
 		label(bar,48,0,99,46,amount,18,INK,mono)
 	else:
@@ -270,10 +302,14 @@ func title_bar(txt,caption):
 
 func show_page(which:String,focus=""):
 	var current=page
+	if page in ["bay","look"]:field.material=null
+	bench.reset()
+	hangar_audio.end_fit()
+	if is_instance_valid(view) and view.get_parent()==self:
+		remove_child(view)
+		view.queue_free()
 	page=which
-	# Release the part overlay before another viewport reuses the aircraft meshes.
-	if is_instance_valid(view):
-		for mesh in view.highlighted:mesh.material_overlay=null
+	if page not in ["bay","liveries"]:software=false
 	if is_instance_valid(screen):
 		remove_child(screen)
 		screen.queue_free()
@@ -294,6 +330,14 @@ func show_page(which:String,focus=""):
 			board=ROUTES.new() if page=="routes" else EXPLORE.new()
 			box(screen,board,0,0,1280,720)
 			board.setup(self)
+		"about":
+			board=preload("res://menu/about.gd").new()
+			box(screen,board,0,0,1280,720)
+			board.setup(self)
+		"pilot","operations":
+			board=preload("res://pilot_log/desk.gd").new() if page=="pilot" else preload("res://operations/board.gd").new()
+			box(screen,board,0,0,1280,720)
+			board.setup(self)
 		"liveries":
 			board=LIVERIES.new()
 			box(screen,board,0,0,1280,720)
@@ -305,16 +349,16 @@ func show_page(which:String,focus=""):
 			board=OPTIONS.new()
 			box(screen,board,0,0,1280,720)
 			board.setup(self,option_group)
-		"upgrade","buy","quit":confirm_action()
+		"buy","quit":confirm_action()
 	if focus=="":
 		match page:
 			"home":focus="fly"
 			"routes","explore":focus=board.key_for(board.selected)
 			"liveries":focus="paint"+str(board.selected)
-			"bay","look":focus="slot"+str(part)
+			"bay","look":focus="slot"+str(selected_slot())
 			"fleet":focus="plane"+str(Profile.active)
-			"settings":focus=board.initial
-			"upgrade","buy","quit":focus="back"
+			"settings","pilot","operations","about":focus=board.initial
+			"buy","quit":focus="back"
 	if buttons.has(focus) and not buttons[focus].disabled:buttons[focus].grab_focus()
 	if current!="" and current!=page:
 		screen.modulate.a=.28
@@ -322,6 +366,7 @@ func show_page(which:String,focus=""):
 
 var playhead:ColorRect
 func _process(dt):
+	bench.advance(dt)
 	if page=="home" and is_instance_valid(playhead):
 		var length:float=film.get_stream_length()
 		playhead.size.x=88.*clampf(film.stream_position/(length if length>0. else 26.4),0.,1.)
@@ -333,10 +378,7 @@ func _process(dt):
 		if pads.is_empty():return
 		var axis=Vector2(Input.get_joy_axis(pads[0],JOY_AXIS_RIGHT_X),Input.get_joy_axis(pads[0],JOY_AXIS_RIGHT_Y))
 		if axis.length()>.22:
-			view.auto_turn=false
-			view.yaw+=axis.x*dt*2.
-			view.pitch=clampf(view.pitch+axis.y*dt*1.5,-1.32,1.53)
-			view.refresh()
+			view.orbit(axis*dt*Vector2(2.,1.5))
 
 func home():
 	var f=Profile.catalog[Profile.active]
@@ -352,10 +394,15 @@ func home():
 		heading=stage.name
 		caption="%02d   /   09      %s     ·     %.2f km     ·     %d 道航门"%[route+1,stage.area,stage.length*.001,stage.gate_count]
 	# A single baseline for the header, the primary action and the playback strip.
-	icon(screen,"wings",55,40,53,43)
+	var insignia:=TextureRect.new()
+	insignia.texture=preload("res://brand/falcon.svg")
+	insignia.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	insignia.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	box(screen,insignia,48,37,68,48)
 	line(screen,126,49,1,25,Color(1,1,1,.48))
 	label(screen,147,35,83,51,f.id,20,SKY,mono)
 	label(screen,223,34,136,52,f.name,23,INK,bold)
+	key_button(screen,"pilot",378,38,205,46,"飞行员    Lv.%02d"%Profile.logbook.rank(),"medal",false,17,"档案与个性化",21)
 	balance(958,38)
 	key_button(screen,"sound",1124,38,46,46,"","mute" if Profile.muted else "volume",false,19,"开启声音" if Profile.muted else "静音",23)
 	key_button(screen,"settings",1182,38,46,46,"","gear",false,19,"系统设置",23)
@@ -369,12 +416,13 @@ func home():
 		label(payout,60,0,237,48,"航线完成     + "+Profile.format_cr(Profile.result)+" CR",17,INK,bold)
 	var go=key_button(screen,"fly",56,601,211,64,"开始飞行","launch",true,20,"",22)
 	icon(go,"arrow",163,20,24,24,DARK)
-	for j in 5:
-		var id=["routes","explore","bay","fleet","bench"][j]
-		key_button(screen,id,279+j*158,601,146,64,["选择航线","自由飞行","战机配置","战机机库","动力试车"][j],["route","jet","tune","hangar","0"][j],false,17,"",22)
+	for j in 6:
+		var id=["routes","explore","operations","bay","fleet","bench"][j]
+		key_button(screen,id,279+j*132,601,122,64,["航线","自由飞行","任务","机库","战机","试车"][j],["route","jet","target","tune","hangar","0"][j],false,16,"",20)
 	key_button(screen,"motion",1182,610,46,46,"","play" if Profile.still else "pause",false,19,"播放背景" if Profile.still else "暂停背景",23)
-	line(screen,1074,632,88,2,Color(1,1,1,.33))
-	playhead=line(screen,1074,632,1,2,INK)
+	key_button(screen,"about",1071,601,98,64,"关于","",false,16,"开发者名片与版本",20)
+	line(screen,1076,673,88,2,Color(1,1,1,.33))
+	playhead=line(screen,1076,673,1,2,INK)
 
 func home_progress(route:int):
 	var pending_id=0
@@ -402,54 +450,143 @@ func bay():
 	var i=preview_id if page=="look" else Profile.active
 	var f=Profile.catalog[i]
 	if page=="look":title_bar("战机预览","P R E V I E W")
-	else:title_bar("战机配置","L O A D O U T")
+	else:title_bar("机库","H A N G A R")
 	balance(870,38)
-	key_button(screen,"fleet",1038,37,196,49,"返回机库" if page=="look" else "切换战机","hangar",false,17,"",24)
-	label(screen,295,131,580,30,f.call+"     /     "+f.type,15,MUTED,mono)
-	label(screen,292,158,563,64,f.id+"   "+f.name,41,INK,bold)
+	key_button(screen,"fleet",1038,37,196,49,"返回战机列表" if page=="look" else "切换战机","hangar",false,17,"",24)
+	bench.aircraft_title=box(screen,Control.new(),292,131,585,92)
+	bench.aircraft_title.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	label(bench.aircraft_title,3,0,580,30,f.call+"     /     "+f.type,15,MUTED,mono)
+	label(bench.aircraft_title,0,27,563,64,f.id+"   "+f.name,41,INK,bold)
 	view=PREVIEW.new()
-	box(screen,view,237,111,670,540)
+	box(self,view,0,0,1280,720)
+	move_child(view,screen.get_index())
+	view.position=screen.position
+	view.scale=screen.scale
+	view.toggle_instruments.connect(bench.toggle_instruments)
 	view.mouse_filter=Control.MOUSE_FILTER_STOP
-	view.setup(i,part)
-	key_button(screen,"center",391 if page=="bay" else 497,614,142,48,"复位","orbit",false,16,"复位视角",22)
+	view.setup(i,preview_part(),software)
+	view.studio.backdrop(field)
+	bench.display_bar()
 	if page=="bay":
 		var style=Profile.paint[i]
-		var colors=key_button(screen,"liveries",547,614,204,48,"","",false,17,"战机涂装",22)
-		LIVERIES.sample(self,colors,i,style,20,14,49,20)
-		label(colors,82,0,50,48,"涂装",17,INK,bold)
-		label(colors,137,0,59,48,Profile.PAINT_NAMES[style],15,SKY,bold)
+		var colors=key_button(screen,"liveries",404,614,148,48,"","",false,17,"战机涂装",22)
+		LIVERIES.sample(self,colors,i,style,14,15,31,18)
+		label(colors,53,0,40,48,"涂装",17,INK,bold)
+		label(colors,98,0,46,48,Profile.PAINT_NAMES[style],15,SKY,bold)
 		colors.accessibility_name="战机涂装，当前"+Profile.PAINT_NAMES[style]
-	preview_help=label(screen,274,553,592,42,"",15,INK,regular,HORIZONTAL_ALIGNMENT_CENTER)
 	slot_bar=null
 	refresh_parts()
 
+func selected_slot()->int:
+	return module if software else part
+
+func preview_part()->int:
+	return [4,5,0,6][module] if software else part
+
 func refresh_parts():
+	bench.clear_details()
 	var i=preview_id if page=="look" else Profile.active
 	var f=Profile.catalog[i]
-	var p=f.parts[part]
-	var lv=Profile.levels[i][part]
-	var row=Profile.row(i,part)
-	var compare=page=="bay" and lv<5
 	if is_instance_valid(slot_bar):
 		slot_bar.hide()
 		tray.hide()
 		slot_bar.queue_free()
 		tray.queue_free()
-	slot_bar=box(screen,Control.new(),0,0,240,720)
-	for n in 8:
-		var slot_name="吸波涂层" if n==7 else f.parts[n].name
-		var b=key_button(slot_bar,"slot"+str(n),45,129+67*n,195,55,slot_name,str(n),n==part,17,"",18)
-		label(b,140,0,50,55,"LV."+str(Profile.levels[i][n]),14,DARK if n==part else MUTED,mono)
-	tray=glass(screen,908,126,326,536,29,SOLID)
+		for n in 8:buttons.erase("slot"+str(n))
+		for id in ["hardware","software","auto","manual","upgrade"]:buttons.erase(id)
+	slot_bar=box(screen,Control.new(),0,0,264,720)
+	if page=="bay":
+		key_button(slot_bar,"hardware",45,113,104,46,"硬件","tune",not software,16,"硬件  Q",14)
+		key_button(slot_bar,"software",155,113,104,46,"软件","chip",software,16,"飞控软件  E",14)
+	var count=Systems.MODULES.size() if software else 8
+	for n in count:
+		var current=n==selected_slot()
+		var spec=Systems.MODULES[n] if software else f.parts[n]
+		var title=spec.title if software else ("吸波涂层" if n==7 else spec.name)
+		var level=Profile.software[i][n] if software else Profile.levels[i][n]
+		var limit=spec.prices.size() if software else 5
+		var h=74 if software else 53
+		var y=174+n*(86 if software else 62)
+		if page=="look":y=129+n*67
+		var hint=title+"   LV.%d / %d"%[level,limit]
+		var b=key_button(slot_bar,"slot"+str(n),45,y,214,h,title,spec.icon if software else str(n),current,17,hint,15)
+		b.accessibility_name=hint
+		var ink=DARK if current else SKY
+		var w=48./limit
+		for k in limit:
+			var step=line(b,150+k*w,h*.5-4,w-3.,8,ink if k<level else Color(ink,.24))
+			if current and k==level:bench.slot_step=step
+		if software:
+			icon(b,"check" if level>0 else "lock",169,13,13,13,ink)
+	if software:
+		var panel=instrument(slot_bar,45,529,214,133)
+		label(panel,22,15,166,31,"起飞档位",16,SKY,bold)
+		key_button(panel,"auto",17,58,87,48,"自动","",Profile.assist,17,"默认辅助驾驶",13)
+		key_button(panel,"manual",110,58,87,48,"手动","",not Profile.assist,17,"默认自由操纵",13)
+	tray=instrument(screen,908,126,326,536)
+	if software:
+		software_details(i)
+	else:
+		hardware_details(i)
+	if page=="look":return
+	var upgrade=buttons.upgrade
+	var linked=buttons.center if upgrade.disabled else upgrade
+	for n in count:
+		var slot=buttons["slot"+str(n)]
+		slot.focus_neighbor_right=slot.get_path_to(buttons.center if n>=6 else linked)
+	upgrade.focus_neighbor_left=upgrade.get_path_to(buttons["slot"+str(selected_slot())])
+	buttons.center.focus_neighbor_right=buttons.center.get_path_to(buttons.liveries)
+	buttons.liveries.focus_neighbor_left=buttons.liveries.get_path_to(buttons.center)
+	buttons.liveries.focus_neighbor_right=buttons.liveries.get_path_to(buttons.test_mode)
+	buttons.test_mode.focus_neighbor_right=buttons.test_mode.get_path_to(buttons.test)
+	buttons.test.focus_neighbor_right=buttons.test.get_path_to(buttons.fleet if upgrade.disabled else upgrade)
+
+func instrument(parent,x,y,w,h):
+	var panel=Panel.new()
+	panel.add_theme_stylebox_override("panel",Instruments.backplate())
+	return box(parent,panel,x,y,w,h)
+
+func software_details(i:int):
+	var spec:Dictionary=Systems.MODULES[module]
+	var lv:int=Profile.software[i][module]
+	var price=Profile.software_cost(i,module)
+	var compare=price>0
+	label(tray,26,20,201,24,"FCS    /    "+spec.code,15,SKY,mono)
+	label(tray,25,45,206,46,spec.title,26,INK,bold)
+	icon(tray,spec.icon,247,35,48,48,SKY)
+	var w=274./spec.prices.size()
+	for n in spec.prices.size():bench.steps.append(line(tray,26+n*w,100,w-3,4,SKY if n<lv else Color(1,1,1,.18)))
+	var diagram=SOFTWARE.new()
+	diagram.module=module
+	diagram.level=lv
+	box(tray,diagram,26,123,274,132)
+	label(tray,25,263,276,36,spec.desc,14,MUTED,regular,HORIZONTAL_ALIGNMENT_CENTER)
+	var changes=SOFTWARE.comparison(i,module,compare)
+	for n in 2:
+		var y=308+n*39
+		var row=changes[n]
+		label(tray,26,y,274 if row[1].is_empty() else 118,33,row[0],16,INK if not row[1].is_empty() else MUTED)
+		bench.metrics.append(label(tray,144,y,156,33,row[1],17,SKY,mono,HORIZONTAL_ALIGNMENT_RIGHT))
+	var title="安装" if lv==0 else "升级"
+	if not compare:title="已安装" if spec.prices.size()==1 else "已满级"
+	upgrade_button(price,title,compare)
+
+func hardware_details(i:int):
+	var f=Profile.catalog[i]
+	var p=f.parts[part]
+	var lv=Profile.levels[i][part]
+	var row=Profile.row(i,part)
+	var compare=page=="bay" and lv<5
 	var name=[f.power+"   ×  2",f.tail,f.sweep,"钛合金框架","全景座舱","相控阵雷达","分区油箱","复合吸波层"][part]
-	label(tray,26,14,208,25,p.name+"   /   "+p.titles,14,SKY,bold)
-	label(tray,241,12,59,28,"LV."+str(lv),16,INK,mono,HORIZONTAL_ALIGNMENT_RIGHT)
+	label(tray,26,15,208,25,"吸波涂层" if part==7 else p.name,15,SKY,bold)
+	bench.level_text=label(tray,241,18,59,28,"LV."+str(lv),16,INK,mono,HORIZONTAL_ALIGNMENT_RIGHT)
 	label(tray,24,41,191,43,name,24,INK,bold)
-	for n in 5:line(tray,26+55*n,96,50,4,SKY if n<lv else Color(1,1,1,.18))
-	if part==0:icon(tray,"engine",200,42,102,43,SKY)
+	for n in 5:bench.steps.append(line(tray,26+55*n,96,50,4,SKY if n<lv else Color(1,1,1,.18)))
+	if part==0:
+		icon(tray,"engine",200,42,102,43,SKY).texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	else:icon(tray,str(part),251,41,48,44,SKY)
-	label(tray,26,113,118,28,"生涯飞行",16,SKY,bold)
-	label(tray,144,113,155,28,"当前  →  升级后" if compare else "当前配置",14,MUTED,regular,HORIZONTAL_ALIGNMENT_RIGHT)
+	label(tray,26,113,118,28,"性能",16,SKY,bold)
+	label(tray,144,113,155,28,"LV.%d  →  LV.%d"%[lv,lv+1] if compare else "",14,MUTED,regular,HORIZONTAL_ALIGNMENT_RIGHT)
 	var flight=TUNING.comparison(i,part,compare)
 	for n in flight.size():
 		var y=146+36*n
@@ -458,43 +595,37 @@ func refresh_parts():
 			label(tray,26,y,275,32,metric[0],15,MUTED)
 		else:
 			label(tray,26,y,106,32,metric[0],16,INK)
-			label(tray,132,y,168,32,metric[1],17,SKY,mono,HORIZONTAL_ALIGNMENT_RIGHT)
+			bench.metrics.append(label(tray,132,y,168,32,metric[1],17,SKY,mono,HORIZONTAL_ALIGNMENT_RIGHT))
 	line(tray,26,228,274,1,Color(1,1,1,.18))
-	label(tray,26,236,207,27,"工程参数",15,MUTED,bold)
+	icon(tray,"tune",26,239,20,20,MUTED)
 	for n in 3:
 		var stat=row.stats[n]
 		var y=266+n*44
 		label(tray,26,y,112,25,stat.name,15,INK)
 		var val=("%d"%stat.current)+("  →  %d"%stat.next if compare else "")+(" "+stat.unit if stat.unit!="" else "")
-		label(tray,137,y,162,25,val,16,INK,mono,HORIZONTAL_ALIGNMENT_RIGHT)
+		var value_label=label(tray,137,y,162,25,val,16,INK,mono,HORIZONTAL_ALIGNMENT_RIGHT)
 		line(tray,26,y+31,274,3,Color(1,1,1,.17))
-		var gain=line(tray,26,y+31,274.*stat.current/stat.max,3,SKY)
-		line(tray,26,y+31,274.*stat.current/stat.max,3,MUTED)
-		if compare:
-			gain.create_tween().tween_property(gain,"size:x",274.*stat.next/stat.max,.32).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		if compare:line(tray,26,y+31,274.*stat.next/stat.max,3,Color(SKY,.35))
+		var current_bar=line(tray,26,y+31,274.*stat.current/stat.max,3,SKY)
+		bench.rows.append([value_label,current_bar,stat])
 	if page=="look":
 		var status="本机已拥有" if Profile.owned[i] else Profile.format_cr(f.price)+"  CR"
 		icon(tray,"check" if Profile.owned[i] else "lock",27,470,21,21,SKY)
 		label(tray,62,453,238,55,status,20,INK,bold)
 		return
-	var price=int(row.cr)
-	var action="升级"+p.name if lv<5 else "已满级"
+	upgrade_button(int(row.cr),"升级" if compare else "已满级",compare)
+
+func upgrade_button(price:int,action:String,available:bool):
 	if price>Profile.credits:
 		action="余额不足"
 		label(tray,27,403,272,29,"还差 %s CR"%Profile.format_cr(price-Profile.credits),16,AMBER,bold,HORIZONTAL_ALIGNMENT_CENTER)
-	elif lv<5:
-		label(tray,27,403,272,29,"升级后余额    "+TUNING.credits(Profile.credits-price),15,MUTED,regular,HORIZONTAL_ALIGNMENT_CENTER)
-	var upgrade=key_button(tray,"upgrade",22,446,282,66,action,"up",true,18,"",21)
-	if lv<5: label(upgrade,146,0,112,66,Profile.format_cr(price)+" CR",18,DARK,mono,HORIZONTAL_ALIGNMENT_RIGHT)
-	if lv==5 or price>Profile.credits:disable(upgrade)
-	var linked=buttons.center if upgrade.disabled else upgrade
-	for n in 8:
-		var slot=buttons["slot"+str(n)]
-		slot.focus_neighbor_right=slot.get_path_to(buttons.center if n>=6 else linked)
-	upgrade.focus_neighbor_left=upgrade.get_path_to(buttons["slot"+str(part)])
-	buttons.center.focus_neighbor_right=buttons.center.get_path_to(buttons.liveries)
-	buttons.liveries.focus_neighbor_left=buttons.liveries.get_path_to(buttons.center)
-	buttons.liveries.focus_neighbor_right=buttons.liveries.get_path_to(buttons.fleet if upgrade.disabled else upgrade)
+	elif available:
+		icon(tray,"cr",27,408,18,18,MUTED)
+		bench.estimate=label(tray,55,402,244,30,"预计余额    "+TUNING.credits(Profile.credits-price),15,MUTED,regular,HORIZONTAL_ALIGNMENT_RIGHT)
+	var upgrade=key_button(tray,"upgrade",22,446,282,66,"","up" if available else "check",true,18,"",21)
+	upgrade.get_child(1).position.x=20
+	bench.bind_button(upgrade,action,price,available)
+	if not available or price>Profile.credits:disable(upgrade)
 
 func notify_change(text:String):
 	if is_instance_valid(receipt):receipt.queue_free()
@@ -509,7 +640,7 @@ func notify_change(text:String):
 	t.tween_callback(receipt.queue_free)
 
 func fleet():
-	title_bar("战机机库","F L E E T")
+	title_bar("战机列表","F L E E T")
 	balance(1080,38)
 	for i in 3:
 		var f=Profile.catalog[i]
@@ -520,11 +651,7 @@ func fleet():
 		label(card,25,54,115,55,f.name,36,INK,bold)
 		label(card,135,62,190,41,f.type,16,MUTED)
 		icon(card,"check" if owned else "lock",330,26,23,23,SKY if owned else MUTED)
-		var jet=TextureRect.new()
-		jet.texture=load("res://menu/thumbs/air_%d_%d.webp"%[i,Profile.paint[i]])
-		jet.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
-		jet.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		box(card,jet,0,78,385,209)
+		LIVERIES.thumbnail(self,card,i)
 		var look=Button.new()
 		box(card,look,27,109,329,145)
 		look.flat=true
@@ -536,13 +663,14 @@ func fleet():
 		look.pressed.connect(act.bind("look"+str(i)))
 		buttons["look"+str(i)]=look
 		icon(card,"full",333,229,17,17,MUTED)
-		var tips=["夜隼独有收翼加速，横移与升降变慢","平飞加力速度高，适合直线冲刺","横移灵活，持续加力时间长"]
-		label(card,26,255,335,38,tips[i],17,INK,bold)
+		var tips=["夜隼独有收翼加速，滚转与俯仰变慢","平飞加力速度高，适合直线冲刺","滚转灵活，持续加力时间长"]
+		label(card,26,246,335,28,tips[i],16,INK,bold)
+		label(card,26,274,335,24,preload("res://systems/abilities.gd").pair(i),15,SKY,bold)
 		line(card,26,301,332,1,Color(1,1,1,.2))
 		var values=TUNING.fleet_stats(i)
 		for j in 3:
 			var x=26+116*j
-			label(card,x,312,108,24,["平飞加力","加力时长","横移速度"][j],15,MUTED)
+			label(card,x,312,108,24,["平飞加力","加力时长","滚转上限"][j],15,MUTED)
 			label(card,x,337,110,29,values[j],19,SKY,mono)
 		line(card,26,379,332,1,Color(1,1,1,.2))
 		var cond="本机已通关 %d 次"%Profile.runs[i]
@@ -554,8 +682,9 @@ func fleet():
 			budget=TUNING.budget(i)
 		label(card,26,391,337,29,cond,16,INK)
 		label(card,26,423,337,27,budget,15,AMBER if not owned and Profile.credits<f.price else MUTED)
-		var title=("当前战机    ·    查看配置" if selected else "切换战机") if owned else "购买      "+Profile.format_cr(f.price)+"  CR"
+		var title=("当前战机    ·    进入机库" if selected else "切换战机") if owned else "购买      "+Profile.format_cr(f.price)+"  CR"
 		var buy=key_button(card,"plane"+str(i),22,469,341,58,title,"",selected or (not owned and Profile.available(i)),17,"",19)
+		buy.gui_input.connect(hangar_audio.disabled_press.bind(buy))
 		if not Profile.available(i):disable(buy)
 
 func toggle_fullscreen():
@@ -573,40 +702,27 @@ func confirm_action():
 	key_button(card,"accept",235,212,261,67,"退出","",true,18)
 
 func confirm_spending():
-	var buying=page=="buy"
-	var i=pending if buying else Profile.active
+	var i=pending
 	var f=Profile.catalog[i]
-	var price=int(f.price if buying else Profile.row(i,part).cr)
+	var price=int(f.price)
 	var left=Profile.credits-price
-	var card=glass(screen,343,158,594,404,32,SOLID)
-	var title="购买"+f.name if buying else "升级"+f.parts[part].name
-	var level=Profile.levels[i][part]
+	var card=instrument(screen,343,158,594,404)
+	var title="购买"+f.name
 	label(card,34,23,264,53,title,31,INK,bold)
-	var mark=f.id if buying else "%s   /   LV.%d  →  LV.%d"%[f.name,level,level+1]
+	var mark=f.id
 	label(card,290,28,267,44,mark,18,SKY,bold,HORIZONTAL_ALIGNMENT_RIGHT)
 	var amounts=[Profile.credits,price,left]
 	for j in 3:
 		var x=36+183*j
-		label(card,x,95,160,28,["现有余额","本次花费","购买后余额" if buying else "升级后余额"][j],15,MUTED)
+		label(card,x,95,160,28,["现有余额","本次花费","购买后余额"][j],15,MUTED)
 		label(card,x,123,165,37,TUNING.credits(amounts[j]),19 if amounts[j]>=1000000 else 21,SKY if j==2 else INK,mono)
 	line(card,36,179,522,1,Color(1,1,1,.21))
-	if buying:
-		var mod=TUNING.first_mod(i)
-		var funds="可立即升级" if left>=mod.cost else "还差 %s CR"%Profile.format_cr(mod.cost-left)
-		label(card,36,198,525,34,"首改最低 %s CR（%s）    ·    %s"%[Profile.format_cr(mod.cost),mod.name,funds],18,SKY,bold)
-		label(card,36,246,525,34,"新机部件从 1 级开始，原战机的改装和涂装保留。",17,INK)
-	else:
-		var changes=TUNING.comparison(i,part,true)
-		for n in changes.size():
-			var metric=changes[n]
-			var y=196+47*n
-			if metric[1].is_empty():
-				label(card,36,y,523,38,metric[0],17,MUTED)
-			else:
-				label(card,36,y,244,38,metric[0],18,INK)
-				label(card,278,y,280,38,metric[1],21,SKY,mono,HORIZONTAL_ALIGNMENT_RIGHT)
+	var mod=TUNING.first_mod(i)
+	var funds="可立即升级" if left>=mod.cost else "还差 %s CR"%Profile.format_cr(mod.cost-left)
+	label(card,36,198,525,34,"首改最低 %s CR（%s）    ·    %s"%[Profile.format_cr(mod.cost),mod.name,funds],18,SKY,bold)
+	label(card,36,246,525,34,"新机部件从 1 级开始，原战机的改装和涂装保留。",17,INK)
 	key_button(card,"back",35,309,214,62,"取消","",false,18)
-	key_button(card,"accept",263,309,295,62,"购买并切换" if buying else "确认升级","",true,18)
+	key_button(card,"accept",263,309,295,62,"购买并切换","",true,18)
 
 func shutdown():
 	if departing:
@@ -614,6 +730,7 @@ func shutdown():
 		return
 	if changing:return
 	ScoreAudio.stop_all()
+	hangar_audio.stop_all()
 	changing=true
 	film.stop()
 	for source in [tap,flight_sound]:
@@ -625,8 +742,19 @@ func shutdown():
 		await get_tree().process_frame
 	get_tree().quit()
 
-func navigate(target):
+func launch_operation(id:int,variant:int):
+	if changing or id<0 or id>6 or variant<0 or variant>8:return
+	if id==5:
+		if Profile.record_for(variant).time<=0. or not Profile.choose_stage(variant):return
+		navigate("Flight",id)
+	else:
+		Profile.free_variant=variant
+		navigate("FreeFlight",id)
+
+func navigate(target,mission:=-1):
+	Profile.operation=mission
 	changing=true
+	hangar_audio.stop_all()
 	film.stop()
 	tap.stop()
 	flight_sound.stop()
@@ -659,8 +787,19 @@ func navigate(target):
 
 
 func act(id:String):
-	if changing:return
-	tap.play()
+	if changing or id=="upgrade":return
+	if page in ["bay","look"]:
+		bench.cancel()
+		if id in ["test","test_mode"]:
+			if bench.fitting<0.:
+				if id=="test_mode":
+					view.cycle_mode()
+					hangar_audio.handles(page,id)
+				else:view.start_demo(false)
+			return
+	if hangar_audio.handles(page,id):tap.stop()
+	else:tap.play()
+	if page in ["pilot","operations","about"] and board.act(id):return
 	if page=="settings" and id not in ["back","quit"]:
 		board.select_option(id)
 		return
@@ -684,32 +823,54 @@ func act(id:String):
 		board.preview(route)
 		if Profile.unlocked(route) and Profile.selected!=route:Profile.choose_stage(route)
 		return
-	if id.begins_with("slot"):
-		part=id.right(1).to_int()
-		if page=="bay":Profile.last_part=part
-		view.highlight(part)
-		view.refresh()
+	if page=="bay" and id in ["auto","manual"]:
+		bench.finish_now()
+		if Profile.assist!=(id=="auto"):hangar_audio.assist(id=="auto")
+		Profile.assist=id=="auto"
+		Profile.persist()
 		refresh_parts()
 		buttons[id].grab_focus()
 		return
+	if id in ["hardware","software"] or id.begins_with("slot"):
+		bench.finish_now()
+		var old_software=software
+		var old_slot=selected_slot()
+		if id in ["hardware","software"]:
+			software=id=="software"
+			id="slot"+str(selected_slot())
+		elif software:
+			module=id.right(1).to_int()
+		else:
+			part=id.right(1).to_int()
+			if page=="bay":Profile.last_part=part
+		if old_software!=software:hangar_audio.tab(software)
+		elif old_slot!=selected_slot():hangar_audio.select(software,selected_slot())
+		view.highlight(preview_part(),software)
+		view.refresh()
+		refresh_parts()
+		if screen.visible:buttons[id].grab_focus()
+		return
 	if id.begins_with("look"):
 		preview_id=id.right(1).to_int()
+		hangar_audio.preview()
 		show_page("look")
 		return
 	if id.begins_with("plane"):
 		pending=id.right(1).to_int()
 		if Profile.owned[pending]:
 			var changed=Profile.active!=pending
-			Profile.select(pending)
+			if Profile.select(pending):hangar_audio.aircraft(changed)
 			show_page("bay")
 			if changed:notify_change("当前战机    /    "+Profile.catalog[pending].name)
-		elif Profile.available(pending):show_page("buy","back")
+		elif Profile.available(pending):
+			hangar_audio.purchase(false)
+			show_page("buy","back")
+		else:hangar_audio.denied()
 		return
 	match id:
 		"back":
 			match page:
 				"liveries":show_page("bay","liveries")
-				"upgrade":show_page("bay","upgrade")
 				"look":
 					part=Profile.last_part
 					show_page("fleet","look"+str(preview_id))
@@ -738,15 +899,10 @@ func act(id:String):
 			show_page("fleet")
 		"accept":
 			match page:
-				"upgrade":
-					var gear=Profile.catalog[Profile.active].parts[part]
-					var delta=TUNING.comparison(Profile.active,part,true)[0]
-					var ok=Profile.upgrade(Profile.active,part)
-					show_page("bay","slot"+str(part))
-					if ok:
-						notify_change("%s   LV.%d      /      %s   %s"%[gear.name,Profile.levels[Profile.active][part],delta[0],delta[1]])
 				"buy":
 					var bought=Profile.select(pending)
+					if bought:hangar_audio.purchase(true)
+					else:hangar_audio.denied()
 					show_page("bay")
 					if bought:notify_change("已解锁并切换至    "+Profile.catalog[pending].name)
 				"quit":shutdown()
@@ -756,11 +912,14 @@ func _input(e):
 	if changing:return
 	if e is InputEventJoypadButton or (e is InputEventJoypadMotion and absf(e.axis_value)>.25):using_pad=true
 	elif e is InputEventKey or e is InputEventMouseButton:using_pad=false
+	if bench.handle(e):
+		get_viewport().set_input_as_handled()
+		return
 	if e.is_action_pressed("ui_cancel") or (e is InputEventJoypadButton and e.pressed and e.button_index==JOY_BUTTON_B):
 		get_viewport().set_input_as_handled()
 		act("back")
 		return
-	if page=="settings":
+	if page in ["settings","pilot","operations"]:
 		if e is InputEventKey and e.pressed and not e.echo and e.keycode in [KEY_Q,KEY_E]:
 			get_viewport().set_input_as_handled()
 			board.cycle(-1 if e.keycode==KEY_Q else 1)
@@ -784,6 +943,7 @@ func _input(e):
 		if get_viewport().gui_get_focus_owner() in board.rows:
 			get_viewport().set_input_as_handled()
 			if not buttons.equip.disabled:buttons.equip.grab_focus()
+			elif not Profile.livery_open(board.selected):hangar_audio.denied()
 			return
 	if pad_accept:
 		var focused=get_viewport().gui_get_focus_owner()
@@ -795,7 +955,11 @@ func _input(e):
 		act("liveries")
 		return
 	if e is InputEventKey and e.pressed and not e.echo:
-		if page=="liveries" and e.keycode>=KEY_1 and e.keycode<=KEY_5:
+		if page=="bay" and e.keycode in [KEY_Q,KEY_E]:
+			get_viewport().set_input_as_handled()
+			act("hardware" if e.keycode==KEY_Q else "software")
+			return
+		if page=="liveries" and e.keycode>=KEY_1 and e.keycode<=KEY_8:
 			get_viewport().set_input_as_handled()
 			act("paint"+str(e.keycode-KEY_1))
 		if page in ["routes","explore"] and e.keycode>=KEY_1 and e.keycode<=KEY_9:
@@ -804,12 +968,13 @@ func _input(e):
 
 func _unhandled_key_input(e):
 	if not e.pressed or e.echo or changing:return
+	var count=Systems.MODULES.size() if software else 8
 	match e.keycode:
 		KEY_ESCAPE:act("back")
 		KEY_ENTER,KEY_KP_ENTER:
 			if page=="home":act("fly")
 		KEY_F11:act("full")
 		KEY_LEFT,KEY_RIGHT:
-			if page in ["look","bay"]:act("slot"+str(posmod(part+(1 if e.keycode==KEY_RIGHT else -1),8)))
-	if page in ["look","bay"] and e.keycode>=KEY_1 and e.keycode<=KEY_8:act("slot"+str(e.keycode-KEY_1))
+			if page in ["look","bay"]:act("slot"+str(posmod(selected_slot()+(1 if e.keycode==KEY_RIGHT else -1),count)))
+	if page in ["look","bay"] and e.keycode>=KEY_1 and e.keycode<KEY_1+count:act("slot"+str(e.keycode-KEY_1))
 

@@ -45,7 +45,7 @@ func setup(flight):
 	add_child(quads)
 
 func advance(dt:float):
-	if game.paused or game.countdown > 0.: return
+	if game.paused or (game.airfield and game.airfield.on_ground()): return
 	if game.crash:
 		_impact(game.crash)
 	else:

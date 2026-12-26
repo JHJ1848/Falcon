@@ -1,15 +1,12 @@
 extends "res://pilot.gd"
 
-# Arcade flight director. The airframe trims to the terrain contour, the
-# player flies two independent rate axes relative to it. SI units throughout.
+# Shared performance, skills and engine. Only the explicit demonstration
+# uses this script's prerecorded course and two-axis tracking controller.
 var energy:=1.
 var cooling:=false
 var perfect:=0
 var missed:=false
-var _assist:=true
 var _in_gate:=false
-var _steered:=Vector2i(-1,-1)
-var _rank:=0
 var _cruise:=145.
 var _sprint:=209.
 var _duration:=5.5
@@ -20,9 +17,7 @@ var _loss:=1.
 var _burn:=0.
 var _guidance:=1.
 
-func setup(stage:Dictionary,levels:Array,assist:bool):
-	_assist=assist
-	_rank=stage.rank
+func setup(_stage:Dictionary,levels:Array):
 	# Engine, fin, wing, structure, canopy, sensors, tank and skin in
 	# catalog order. Trim speeds are calibrated per equipped airframe.
 	_cruise=[145.,149.,142.][frame_id]+(levels[0]-1)*.95+(levels[7]-1)*1.3
@@ -46,35 +41,10 @@ func add_energy(amount:float):
 	if energy>=.2:cooling=false
 
 func max_rates()->Vector2:
-	return _rates*Vector2(1.-.23*fold,1.-.16*fold)
-
-func assisted(lateral:float,vertical:float,sweep:float,boost:float)->Vector4:
-	# Pad deadzone is already removed by controller.gd. A softer response
-	# near neutral allows tracking without sacrificing full keyboard travel.
-	var stick=Vector2(lateral,vertical).clamp(Vector2(-1.,-1.),Vector2.ONE)
-	stick=stick*(Vector2.ONE*.64+stick.abs()*.36)
-	if _assist and passed<Course.GATES.size():
-		var distance:float=Course.GATES[passed]-d
-		# The first lessons help finish a turn only on axes the pilot
-		# has actually moved since the previous gate. Hands-off never
-		# crosses a lane by itself. Full stick input always has priority.
-		if absf(lateral)>.1:_steered.x=passed
-		if absf(vertical)>.1:_steered.y=passed
-		var lesson=clampf(1.-float(_rank)/4.,0.,1.)
-		var weight=(1.-smoothstep(30.,(260.+lesson*102.)*_guidance,distance))*(1.-.035*_rank)
-		if weight>0.:
-			var error=Course.guide_offset(Course.GATES[passed])-pos-vel/_brake
-			var tx=lesson if _steered.x==passed else 0.
-			var ty=lesson if _steered.y==passed else 0.
-			var trim=Vector2(
-				clampf(error.x,-9.,9.)*(1.-smoothstep(5.+tx*9.,12.+tx*11.,absf(error.x))),
-				clampf(error.y,-6.,6.)*(1.-smoothstep(3.+ty*6.,8.+ty*8.,absf(error.y))))
-			stick+=trim*(.78+.31*lesson)*weight*(Vector2.ONE-stick.abs())/max_rates()
-	return Vector4(stick.x,stick.y,sweep,boost)
+	return _rates*Vector2(1.-.23*fold,1.-.16*fold)*skills.vector_gain()
 
 func demo_input()->Vector4:
-	# A pursuit controller sends ordinary stick commands through the same
-	# actuator and energy limits as a player. No teleporting onto the line.
+	# The demonstration follows the prerecorded guide at cruise or reheat.
 	var lead=.21
 	var target=Course.guide_offset(d+speed*lead)
 	var command=((target-pos)/lead-vel*.45)/max_rates()
@@ -82,26 +52,39 @@ func demo_input()->Vector4:
 	var sweep=1. if frame_id==0 and passed<Course.GATES.size() and Course.GATES[passed]-d<315. else 0.
 	return Vector4(command.x,command.y,sweep,1.)
 
+func _drive(dt:float,trigger:float,lever:float,ramp:float,reheat_enabled:=true):
+	skills.tick(dt)
+	if skills.active==Abilities.RECYCLE:add_energy(.17*dt)
+	var surge:bool=reheat_enabled and skills.extra_speed()>0.
+	var pressure=clampf((trigger-.12)/.88,0.,1.)
+	if skills.active==Abilities.BRAKE:
+		pressure=0.
+		lever=.26
+	elif surge:pressure=1.
+	burn_command=surge or (reheat_enabled and pressure>0. and not cooling and energy>0.)
+	if burn_command and not surge:
+		add_energy(-dt*pressure/_duration*(.32 if skills.active==Abilities.ECONOMY else 1.))
+		if energy<=0.:cooling=true
+	engine.step(dt,1. if burn_command else lever,burn_command,true,skills.fuel_ratio(),1.+skills.extra_speed()*.012)
+	_burn=move_toward(_burn,pressure if burn_command else 0.,dt*ramp)
+
 func _power(dt:float,trigger:float):
 	var lever=.72 if throttle_trim<0. else throttle_trim
-	var pressure=clampf((trigger-.12)/.88,0.,1.)
-	burn_command=pressure>0. and not cooling and energy>0.
-	if burn_command:
-		add_energy(-dt*pressure/_duration)
-		if energy<=0.:cooling=true
-	engine.step(dt,1. if burn_command else lever,burn_command,true)
+	_drive(dt,trigger,lever,3.6)
 	aircraft_kg=7870.+2.*(engine.data.mass_kg+engine.fuel_kg)
-	_burn=move_toward(_burn,pressure if burn_command else 0.,dt*3.6)
 	var trim=_cruise+(lever-.72)*49.
-	var target=lerpf(trim,_sprint,_burn)+fold*7.5
+	var target=lerpf(trim,_sprint+skills.extra_speed(),_burn)+fold*7.5
+	var braking:bool=skills.active==Abilities.BRAKE
+	if braking:target=_cruise*.65
 	target-=(_loss*6.*absf(bank)+15.*gamma)
 	var last=speed
-	speed=move_toward(speed,target,dt*(63. if target>speed else 39.))
+	var rate=63.+skills.extra_speed()*1.75 if target>speed else (83. if braking else 39.)
+	speed=move_toward(speed,target,dt*rate)
 	acceleration=(speed-last)/dt
 
 func _rate(dt:float,value:float,target:float)->float:
 	var gain=_brake if absf(target)<absf(value) or value*target<0. else _response
-	return lerpf(value,target,1.-exp(-gain*dt))
+	return lerpf(value,target,1.-exp(-gain*skills.vector_gain()*dt))
 
 func _steer(dt:float,stick:Vector2):
 	var target=stick*max_rates()

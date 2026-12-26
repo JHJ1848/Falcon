@@ -1,20 +1,21 @@
 extends Control
 var crash
-var font=SystemFont.new()
-var plate=StyleBoxFlat.new()
-var white=Color("f7f8f6")
+var font:Font
+var plate=preload("res://career/instrument_style.gd").backplate()
+const REJOIN=preload("res://menu/icons/route.svg")
+const RETRY=preload("res://menu/icons/cycle.svg")
+const REPORT=preload("res://menu/icons/medal.svg")
+const DEMO=preload("res://menu/icons/play.svg")
+const BACK=preload("res://menu/icons/back.svg")
 var amber=Color("ffbd74")
 func _ready():
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
-	font.font_names=PackedStringArray(["Microsoft YaHei UI","Microsoft YaHei","Noto Sans CJK SC"])
-	font.font_weight=600
-	plate.bg_color=Color(.018,.035,.05,.61)
-	plate.border_color=Color(.90,.94,1.,.33)
-	plate.set_border_width_all(1)
-	plate.set_corner_radius_all(16)
+	font=crash.game.hud.bold
 
-func text(x,y,txt,pt,col=Color.WHITE):
-	draw_string(font,Vector2(x,y),txt,HORIZONTAL_ALIGNMENT_LEFT,-1,pt,col)
+func _action(x:float,y:float,glyph:Texture2D,key:String,title:String):
+	draw_texture_rect(glyph,Rect2(x,y+14.,22,22),false,Color("91eaff"))
+	draw_string(font,Vector2(x+28.,y+31.),key,HORIZONTAL_ALIGNMENT_LEFT,44,15,amber)
+	draw_string(font,Vector2(x+31.+maxf(14.,font.get_string_size(key,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x),y+31.),title,HORIZONTAL_ALIGNMENT_LEFT,56,16)
 
 func _draw():
 	if not is_instance_valid(crash):return
@@ -26,8 +27,8 @@ func _draw():
 	if t<crash.BURST:
 		var mark=crash.mark()
 		var pos=crash.game.cam.unproject_position(mark)/k
-		if not crash.game.cam.is_position_behind(mark) and t>.19:
-			var weight=smoothstep(.19,.58,t)*(1.-smoothstep(1.87,crash.BURST,t))
+		if not crash.game.cam.is_position_behind(mark) and t>.04:
+			var weight=smoothstep(.04,.19,t)*(1.-smoothstep(crash.BURST-.14,crash.BURST,t))
 			var a=Color(1.,.72,.39,weight)
 			var r=lerpf(58.,31.,smoothstep(.18,.74,t))+sin(t*6.)*1.9
 			for j in 4:
@@ -41,26 +42,31 @@ func _draw():
 			if weight>.14:
 				draw_style_box(plate,Rect2(tag,Vector2(109,42)))
 				draw_string(font,tag+Vector2(0,28),crash.contact.name,HORIZONTAL_ALIGNMENT_CENTER,109,17,amber)
-		draw_style_box(plate,Rect2(38,35,211,48))
-		text(55,65,"撞击瞬间",16,white)
-		text(148,66,"%.3f×"%crash.rate,18,amber)
+		draw_style_box(plate,Rect2(38,35,139,49))
+		draw_texture_rect(preload("res://menu/icons/target.svg"),Rect2(56,48,22,22),false,amber)
+		draw_string(font,Vector2(87,66),"%.2f×"%crash.rate,HORIZONTAL_ALIGNMENT_LEFT,75,18,amber)
 	elif t<crash.BURST+.14:
 		var power=1.-smoothstep(0.,.14,t-crash.BURST)
 		draw_rect(Rect2(0,0,w,h),Color(1.,.82,.61,power*.26))
+	var pad=crash.game.controller.device>=0
 	if not crash.game.classic:
-		if t>.43 and t<6.2 and crash.game.can_recover():
-			var pad=crash.game.controller.device>=0
-			draw_style_box(plate,Rect2(w*.5-193.,h-91.,386,48))
-			text(w*.5-165.,h-61.,"A    复飞此段       Y    重新起飞       B    查看结算" if pad else "F    复飞此段       R    重新起飞       Enter    结算",16)
-		elif t>crash.BURST+.4 and t<6.2:
-			draw_style_box(plate,Rect2(w*.5-143.,h-91.,286,48))
-			text(w*.5-119.,h-61.,"R    重新起飞      Enter    结算",16)
-		return
-	if t>crash.BURST+1.85:
-		var x=w*.5-202.
-		var y=h-104.+(1.-smoothstep(crash.BURST+1.85,crash.BURST+2.12,t))*20.
-		draw_style_box(plate,Rect2(x,y,404,59))
-		text(x+23,y+36,"R   重新起飞",17)
-		text(x+156,y+36,"P   演示",16,Color("d4e0e7"))
-		text(x+265,y+36,"Esc   主菜单",16,Color("d4e0e7"))
-
+		var recover:bool=crash.game.can_recover()
+		if t>=6.2 or t<(.43 if recover else crash.BURST+.4):return
+		var width:=371. if recover else 266.
+		var x:float=(w-width)*.5
+		var y:float=h-91.
+		draw_style_box(plate,Rect2(x,y,width,50))
+		x+=24.
+		if recover:
+			_action(x,y,REJOIN,"A" if pad else "F","复飞")
+			x+=105.
+		_action(x,y,RETRY,"Y" if pad else "R","重飞")
+		_action(x+105.,y,REPORT,"B" if pad else "Enter","结算")
+	elif t>crash.BURST+1.85:
+		var width:=262. if pad else 369.
+		var x:float=(w-width)*.5
+		var y:float=h-94.+(1.-smoothstep(crash.BURST+1.85,crash.BURST+2.12,t))*20.
+		draw_style_box(plate,Rect2(x,y,width,50))
+		_action(x+24.,y,RETRY,"Start" if pad else "R","重飞")
+		_action(x+(151. if pad else 129.),y,DEMO,"Y" if pad else "P","演示")
+		if not pad:_action(x+234.,y,BACK,"Esc","主菜单")

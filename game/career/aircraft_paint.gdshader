@@ -36,6 +36,14 @@ float line_cover(float d, float half_width) {
 // between panels and no swimming when the model rolls or breaks apart.
 vec3 disrupt(vec3 paint, vec3 rest) {
 	vec2 q = rest.xz + rest.y * vec2(0.32, -0.77);
+	if (livery == 6) {
+		// Wind-shaped sand ridges crossing the body and deployed flaps.
+		float ridge = q.x + 0.63*q.y + sin(q.y*1.49 + q.x*.42)*.76;
+		float crest = sin(2.39*ridge) + .38*sin(q.y*2.21 - q.x*.92);
+		float px = max(fwidth(crest), .007);
+		paint = mix(paint, panel_paint, smoothstep(.43-px,.43+px,crest)*.76);
+		return mix(paint, inlay_paint, smoothstep(.51-px,.51+px,-crest)*.62);
+	}
 	float cut = q.y - 0.59 * abs(q.x + 1.16) + 0.86 * abs(q.x - 2.47);
 	float fold = 0.93 * abs(q.y - 0.73) - abs(q.x - 0.56) + q.y * 0.58;
 	float a = band(cut - 1.3, 0.82);
@@ -116,7 +124,7 @@ void fragment() {
 	vec3 ivory = vec3(0.52, 0.58, 0.59);
 	float ink = 0.0;
 	float gold = 0.0;
-	if (livery == 2 || livery == 3) {
+	if (livery == 2 || livery == 3 || livery == 6) {
 		paint = disrupt(paint, p + rest_offset);
 	}
 	if (zone == 1) {
@@ -129,7 +137,7 @@ void fragment() {
 		} else if (airframe == 2) {
 			d = span - 7.05 + 0.42 * (p.z - 2.46);
 			// Larger VX delta needs a broader paint mask for the same visual weight.
-			if (livery >= 1 && livery <= 3) {
+			if ((livery >= 1 && livery <= 3) || livery >= 5) {
 				d = (d + 0.49) * 0.62;
 			}
 			ink = stencil(p.xz - vec2(2.62, 0.48), vec2(1.38, 0.96)) *
@@ -154,6 +162,21 @@ void fragment() {
 		} else if (livery == 3) {
 			paint = mix(paint, trim_paint, smoothstep(-0.64 - aa, -0.64 + aa, d));
 			paint = mix(paint, inlay_paint, band(d + 0.35, 0.056 + 0.04 * finish));
+		} else if (livery == 5) {
+			float sweep = d + .21*abs(p.z-2.85);
+			paint = mix(paint, panel_paint, smoothstep(-.68-aa,-.68+aa,sweep));
+			paint = mix(paint, trim_paint, band(sweep+.41,.17+.034*finish));
+			paint = mix(paint, inlay_paint, line_cover(sweep+.77,.033));
+			paint = mix(paint, inlay_paint, line_cover(sweep+.06,.047));
+		} else if (livery == 6) {
+			paint = mix(paint, trim_paint, band(d+.16,.22));
+			paint = mix(paint, inlay_paint, line_cover(d+.52,.058+.01*finish));
+		} else if (livery == 7) {
+			float chevron = d + .34*abs(p.z-2.61) + .68;
+			paint = mix(paint, panel_paint, smoothstep(-aa,aa,chevron));
+			gold = line_cover(chevron,.071+.018*finish);
+			paint = mix(paint, inlay_paint, line_cover(chevron+.19,.020));
+			paint = mix(paint, inlay_paint, line_cover(chevron-.28,.051));
 		} else {
 			// A fine metallic inlay follows the sweep of each leading edge,
 			// then turns toward the trailing edge just inside the tip.
@@ -179,8 +202,11 @@ void fragment() {
 			}
 			float keyline = band(p.y - 1.63, 0.022 + 0.02 * finish);
 			paint = mix(paint, ivory, keyline * (0.43 + 0.5 * finish));
-		} else if (livery == 4) {
+		} else if (livery == 4 || livery == 7) {
 			gold = line_cover(p.y - 1.79, 0.039 + 0.01 * finish);
+			if (livery == 7) {
+				paint = mix(paint, inlay_paint, line_cover(p.y - 1.92,.025));
+			}
 		} else {
 			float cap = airframe == 0 ? 1.76 : 2.08;
 			paint = mix(paint, trim_paint, smoothstep(cap, cap + 0.035, p.y));
@@ -189,13 +215,14 @@ void fragment() {
 	} else if (zone == 3 && livery != 0) {
 		float shoulder = abs(p.x) + 0.054 * max(0.0, p.z - 0.6) - 0.35;
 		float spine = smoothstep(-1.78, -1.52, p.z) * (1.0 - smoothstep(2.7, 3.57, p.z));
-		if (livery == 4) {
+		if (livery == 4 || livery == 7) {
 			gold = line_cover(shoulder, 0.028 + 0.009 * finish) * spine;
 		} else {
 			paint = mix(paint, trim_paint, band(shoulder, 0.084 + 0.035 * finish) * spine);
 		}
 	}
-	vec3 stencil_paint = livery == 3 || livery == 4 ? trim_paint : ivory;
+	vec3 stencil_paint = livery == 3 || livery == 4 || livery == 7 ? trim_paint : ivory;
+	if (livery == 6) stencil_paint = vec3(.037,.022,.018);
 	paint = mix(paint, stencil_paint, ink * (airframe == 2 ? 0.45 : 0.86));
 	paint = mix(paint, trim_paint, gold);
 
@@ -218,10 +245,11 @@ void fragment() {
 	ROUGHNESS = (edge_metal ? 0.50 : 0.62) - 0.062 * finish + wear * 0.13;
 	METALLIC = (edge_metal ? 0.41 : 0.19) + 0.055 * finish;
 	SPECULAR = 0.34;
-	if (livery == 4) {
+	if (livery == 4 || livery == 7) {
 		METALLIC = mix(edge_metal ? 0.52 : 0.38, 0.72, gold);
 		ROUGHNESS = mix(0.53 - 0.04 * finish + wear * 0.095, 0.38, gold);
 	}
+	if (livery == 7) EMISSION = trim_paint * (.18 + finish*.12) * gold;
 	ROUGHNESS = clamp(ROUGHNESS + 0.11 * relief.x - 0.15 * rubbed - 0.042 * relief.w, 0.34, 0.84);
 	METALLIC = min(0.8, METALLIC + 0.16 * rubbed);
 	AO = 1.0 - 0.28 * relief.x;

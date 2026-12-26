@@ -34,6 +34,42 @@ static func sample(menu,parent:Control,i:int,id:int,x:int,y:int,w:int,h:int):
 	chip.colors=FINISH.swatches(i,id)
 	menu.box(parent,chip,x,y,w,h)
 
+# Only stock jets match the packaged cards. Upgraded hardware, pilot
+# markings and custom finishes render once from the actual equipment.
+static func thumbnail(menu,card:Control,i:int):
+	var style:int=Profile.paint[i]
+	if style<Profile.PAINT_NEED.size() and Profile.logbook.serial(i)==-1 and Profile.levels[i].count(1)==8:
+		var jet=TextureRect.new()
+		jet.texture=load("res://menu/thumbs/air_%d_%d.webp"%[i,style])
+		jet.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+		jet.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		menu.box(card,jet,0,78,385,209)
+	else:
+		var preview=menu.PREVIEW.new()
+		menu.box(card,preview,0,78,385,209)
+		preview.auto_turn=false
+		preview.setup(i,-1)
+		preview.yaw=-.92
+		preview.pitch=.38
+		preview.zoom=.84
+		preview.refresh()
+		preview.set_process(false)
+
+func _rank_style(index:int)->bool:
+	return index>=Profile.PAINT_NEED.size()
+
+func _requirement(index:int)->int:
+	if _rank_style(index):return Profile.PAINT_RANK[index-Profile.PAINT_NEED.size()]
+	return Profile.PAINT_NEED[index]
+
+func _progress(index:int)->int:
+	return Profile.logbook.rank() if _rank_style(index) else Profile.stars()
+
+func _hint(index:int)->String:
+	var style:String=Profile.PAINT_NAMES[index]
+	if _rank_style(index):return "飞行员达到 Lv.%d 解锁「%s」"%[_requirement(index),style]
+	return "再获 %d 枚勋章解锁「%s」"%[_requirement(index)-Profile.stars(),style]
+
 func setup(menu):
 	hub=menu
 	frame=Profile.active
@@ -53,30 +89,34 @@ func setup(menu):
 	hub.preview_help=hub.label(self,68,604,289,48,"",16,hub.INK)
 	var reset=hub.key_button(self,"center",697,604,137,48,"复位","orbit",false,16,"复位视角",22)
 
-	var panel=hub.glass(self,862,112,372,550,28,hub.SOLID)
-	hub.label(panel,24,12,163,44,"涂装款式",21,hub.INK,hub.bold)
-	hub.label(panel,177,12,168,44,"仅改变外观",15,hub.MUTED,hub.regular,HORIZONTAL_ALIGNMENT_RIGHT)
+	var panel=hub.instrument(self,862,104,372,580)
+	hub.label(panel,24,6,163,44,"涂装款式",21,hub.INK,hub.bold)
+	hub.label(panel,177,6,168,44,"飞行员  Lv.%02d"%Profile.logbook.rank(),16,hub.SKY,hub.bold, HORIZONTAL_ALIGNMENT_RIGHT)
+	hub.line(panel,24,303,324,1,Color(1,1,1,.25))
 	for index in Profile.PAINT_NAMES.size():
 		var name_text=Profile.PAINT_NAMES[index]
-		var b=hub.key_button(panel,"paint"+str(index),20,66+67*index,332,56,"","",false,18,"",17)
-		sample(hub,b,frame,index,17,14,76,28)
-		hub.label(b,109,0,80,56,name_text,19,hub.INK,hub.bold)
+		var y=51+50*index+(9 if _rank_style(index) else 0)
+		var b=hub.key_button(panel,"paint"+str(index),20,y,332,44,"","",false,18,"",15)
+		sample(hub,b,frame,index,17,10,76,24)
+		hub.label(b,109,0,80,44,name_text,18,hub.INK,hub.bold)
 		var open=Profile.livery_open(index)
-		b.accessibility_name=name_text if open else "%s，需 %d 枚勋章"%[name_text,Profile.PAINT_NEED[index]]
+		b.accessibility_name=name_text if open else _hint(index)
 		if open:
-			flags.append(hub.label(b,196,0,116,56,"",15,hub.SKY,hub.bold,HORIZONTAL_ALIGNMENT_RIGHT))
+			flags.append(hub.label(b,196,0,116,44,"",15,hub.SKY,hub.bold,HORIZONTAL_ALIGNMENT_RIGHT))
 		else:
 			flags.append(null)
-			hub.icon(b,"lock",224,19,18,18,hub.MUTED)
-			hub.icon(b,"medal",257,18,19,19,AMBER)
-			hub.label(b,281,0,34,56,"%02d"%Profile.PAINT_NEED[index],17,hub.INK,hub.mono)
+			hub.icon(b,"lock",222,13,18,18,hub.MUTED)
+			if _rank_style(index):hub.label(b,248,0,32,44,"Lv.",15,hub.SKY,hub.mono)
+			else:hub.icon(b,"medal",257,12,19,19,AMBER)
+			hub.label(b,281,0,34,44,"%02d"%_requirement(index),17,hub.INK,hub.mono)
 		b.focus_entered.connect(preview.bind(index))
 		rows.append(b)
-	assist=hub.label(panel,24,402,324,35,"",16,hub.INK)
-	hub.line(panel,24,444,324,3,Color(1,1,1,.2))
-	progress=hub.line(panel,24,444,0,3,AMBER)
-	action=hub.key_button(panel,"equip",20,469,332,60,"","",true,19,"",20)
-	action_text=hub.label(action,0,0,332,60,"",19,hub.DARK,hub.bold,HORIZONTAL_ALIGNMENT_CENTER)
+	assist=hub.label(panel,24,458,324,35,"",16,hub.INK)
+	hub.line(panel,24,496,324,3,Color(1,1,1,.2))
+	progress=hub.line(panel,24,496,0,3,AMBER)
+	action=hub.key_button(panel,"equip",20,514,332,48,"","",true,19,"",20)
+	action.gui_input.connect(hub.hangar_audio.disabled_press.bind(action))
+	action_text=hub.label(action,0,0,332,48,"",19,hub.DARK,hub.bold,HORIZONTAL_ALIGNMENT_CENTER)
 	for i in rows.size():
 		var row=rows[i]
 		row.focus_neighbor_left=row.get_path_to(reset)
@@ -87,6 +127,7 @@ func setup(menu):
 
 func preview(index:int):
 	if selected==index:return
+	if selected>=0:hub.hangar_audio.swatch(index)
 	selected=index
 	hub.view.show_paint(index)
 	title.text=Profile.PAINT_NAMES[index]
@@ -98,22 +139,23 @@ func update_state():
 	var equipped=Profile.paint[frame]
 	var open=Profile.livery_open(selected)
 	var installed=equipped==selected
-	var need=Profile.PAINT_NEED[selected]
-	var count=Profile.stars()
+	var need=_requirement(selected)
+	var count=_progress(selected)
 	var current=rows[selected]
 	for i in rows.size():
 		var pane=rows[i].get_child(0).material
 		pane.set_shader_parameter("tint",Color(.055,.245,.347,.9) if selected==i else Color(.025,.059,.089,.78))
 		if flags[i]:flags[i].text="已应用" if equipped==i else "已解锁"
 	if not open:
-		assist.text="再获 %d 枚勋章即可解锁"%(need-count)
+		assist.text=_hint(selected)
 		action_text.text="尚未解锁"
 	elif installed:
 		assist.text="已解锁全部 %d 款涂装"%rows.size()
 		for i in rows.size():
-			if Profile.PAINT_NEED[i]>count:
-				need=Profile.PAINT_NEED[i]
-				assist.text="再获 %d 枚勋章解锁「%s」"%[need-count,Profile.PAINT_NAMES[i]]
+			if not Profile.livery_open(i):
+				need=_requirement(i)
+				count=_progress(i)
+				assist.text=_hint(i)
 				break
 		action_text.text="已应用"
 	else:
@@ -133,6 +175,7 @@ func update_state():
 
 func equip():
 	if action.disabled or not Profile.equip_paint(selected):return
+	hub.hangar_audio.painted()
 	rows[selected].grab_focus()
 	update_state()
 	flags[selected].modulate.a=0.

@@ -27,6 +27,12 @@ var label: String:
 		if demand<.025:return "IDLE"
 		return "DRY"
 
+# Keep a short train of shock cells at idle. Actual shutdown or fuel loss
+# extinguishes the jet even while the shafts are still coasting.
+func plume(extra_speed:=0.)->float:
+	if not enabled or fuel_kg<=0.:return 0.
+	return smoothstep(.28,.54,n2)*lerpf(.32+.19*n1,.90+.1*minf(1.,extra_speed/12.),burner)
+
 func prime(power:float):
 	enabled=true
 	demand=clampf(power,0.,1.)
@@ -37,7 +43,7 @@ func prime(power:float):
 	burner=0.
 	step(0.,power,false,true)
 
-func step(dt:float,lever:float,reheat:bool,run:bool):
+func step(dt:float,lever:float,reheat:bool,run:bool,fuel_ratio:=1.,thrust_gain:=1.):
 	enabled=run and fuel_kg>0.
 	demand=clampf(lever,0.,1.) if enabled else 0.
 	reheat_request=enabled and reheat
@@ -52,7 +58,8 @@ func step(dt:float,lever:float,reheat:bool,run:bool):
 	var dry:float=float(data.dry_kN)*n1*n1
 	thrust=(dry+(float(data.wet_kN)-float(data.dry_kN))*burner)*smoothstep(.18,.54,n2) if enabled else 0.
 	var tsfc=lerpf(data.tsfc_dry,data.tsfc_wet,burner)
-	flow=thrust*tsfc/3.6
+	thrust*=thrust_gain
+	flow=thrust*tsfc/3.6*fuel_ratio
 	if dt>0. and flow*dt>fuel_kg:
 		var ratio=fuel_kg/(flow*dt)
 		thrust*=ratio

@@ -1,5 +1,6 @@
 extends RefCounted
 # Samples are baked by running dynamics.gd. The controls, not these samples, drive the jet.
+const FINISH_RADIUS := 150.
 const NARROW=3
 const SPANS=[7.9,6.8,10.8]
 const POST_WIDTH=3.08
@@ -52,8 +53,7 @@ static func path_time(d:float)->float:
         else:b=j
     return (a+inverse_lerp(pts[a][0],pts[b][0],d))/30.
 
-# Career tracks use a moving corridor. All controls and guide offsets are relative
-# to this corridor, so a bend never consumes any of the player's steering travel.
+# Career scenery, optional scoring markers and demonstration paths.
 static var stage:Dictionary={}
 static var beacons:Array=[]
 static var _offsets:Array[Vector2]=[]
@@ -132,6 +132,9 @@ static func guide(d:float)->Vector3:
     if stage.is_empty():return center(d)
     var offset=guide_offset(d)
     return center(d)+Vector3(offset.x,offset.y,0.)
+
+static func finish()->Vector3:
+    return guide(END)
 
 static func gate_center(i:int)->Vector3:
     return guide(GATES[i])

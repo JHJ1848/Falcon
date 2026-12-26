@@ -70,6 +70,7 @@ func _button(key:int,value:String,hint:String):
 	b.add_theme_stylebox_override("disabled",_inlay)
 	b.add_theme_color_override("font_disabled_color",Color(MUTED,.46))
 	b.focus_mode=FOCUS_ALL
+	ScoreAudio.bind_hover(b)
 	if key!=KEY_SHIFT:b.pressed.connect(bench.key.bind(key))
 	sheet.add_child(b)
 	buttons[key]=b

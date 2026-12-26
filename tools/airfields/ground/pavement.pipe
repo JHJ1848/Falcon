@@ -1,0 +1,16 @@
+# Falcon • 10 m runway chainage. CAD Z up, +Y in launch direction.
+# Eight separately cast 5.75 m panels sit on a sealed elastomeric trough.
+# End-to-end modules share their 28.80 m edge with the apron / service road.
+Pavement_Base = box(57.6,10,.315,z0=-.39) | mat("sealant",color=(.16,.165,.17),roughness=.96)
+Pavement_Panels = box(5.736,9.984,.105,at=[(-20.125+5.75*i,0,-.0525) for i in range(8)]) | bevel(top_rim,.009) | mat("runway",color=(.515,.505,.49),roughness=.79)
+Pavement_Side = box(3.63,9.984,.10,at=[(s*24.817,0,-.055) for s in [-1,1]]) | bevel(top_rim,.012) | mat("runway",color=(.395,.405,.415),roughness=.86)
+Pavement_Verge = box(1.66,9.984,.093,at=[(s*27.97,0,-.058) for s in [-1,1]]) | bevel(top_rim,.018) | mat("runway",color=(.365,.365,.36),roughness=.91)
+Pavement_Lip = box(.044,10,.078,at=[(s*(26.885+t*.225),0,-.049) for s in [-1,1] for t in [-1,1]]) | mat("slip_steel",color=(.29,.30,.31),metallic=.65,roughness=.67)
+Pavement_Seam = box(.012,10,.069,at=[(5.75*i,0,-.041) for i in range(-3,4)]) | mat("sealant",color=(.176,.156,.137),roughness=.91)
+Pavement_Joint = box(46,.014,.068,at=(0,-4.993,-.042)) | mat("sealant",color=(.155,.148,.14),roughness=.88)
+
+# Catch basin. Cast support rails, individual ribs and removable star anchors.
+Grate_Frame = box(.038,1.992,.052,at=[(s*.183,0,-.043) for s in [-1,1]]) | mat("drain",color=(.34,.35,.36),metallic=.71,roughness=.54)
+Grate_Ribs = box(.352,.032,.034,at=[(0,j*.10-.95,-.036) for j in range(20)]) | mat("drain",color=(.42,.423,.417),metallic=.66,roughness=.57)
+Grate_School = box(.022,1.98,.026,at=(0,0,-.049)) | mat("drain",color=(.234,.225,.197),metallic=.56,roughness=.68)
+Grate_Dowels = cyl(.013,.008,segs=6,at=[(s*.183,t*.93,-.013) for s in [-1,1] for t in [-1,1]]) | mat("nut",color=(.54,.55,.55),metallic=.81,roughness=.43)

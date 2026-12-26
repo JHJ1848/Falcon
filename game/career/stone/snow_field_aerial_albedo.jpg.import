@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://bvlp21eobj4r8"
 path.s3tc="res://.godot/imported/snow_field_aerial_albedo.jpg-9823cf040c2d1275c0e9ec52356b9ede.s3tc.ctex"
+path.etc2="res://.godot/imported/snow_field_aerial_albedo.jpg-9823cf040c2d1275c0e9ec52356b9ede.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://career/stone/snow_field_aerial_albedo.jpg"
-dest_files=["res://.godot/imported/snow_field_aerial_albedo.jpg-9823cf040c2d1275c0e9ec52356b9ede.s3tc.ctex"]
+dest_files=["res://.godot/imported/snow_field_aerial_albedo.jpg-9823cf040c2d1275c0e9ec52356b9ede.s3tc.ctex", "res://.godot/imported/snow_field_aerial_albedo.jpg-9823cf040c2d1275c0e9ec52356b9ede.etc2.ctex"]
 
 [params]
 

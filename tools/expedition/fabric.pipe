@@ -1,0 +1,15 @@
+# Falcon survey sites. Architectural members in metres (X east, Y north, Z up).
+# Upright sections are bent, chamfered or rolled before instancing. The
+# gallery is open at BOTH ends and matches the gameplay clearance envelope.
+Web = box(1,1,1)
+Armor = box(1,1,1) | bevel(vertical,.055,2) | bevel(top_rim,.032)
+Slab = box(1,1,1) | bevel(vertical,.009) | bevel(horizontal,.014)
+Deck = extrude2d([(-.5,-.39),(-.39,-.5),(.39,-.5),(.5,-.39),(.5,.39),(.39,.5),(-.39,.5),(-.5,.39)],z0=-.5,z1=.5)
+Foot = cone(.5,.405,1,segs=12)
+Revet = extrude2d([(-.5,-.5),(.5,-.5),(.28,.5),(-.28,.5)],z0=-.5,z1=.5) | rot(90,0,0)
+Arch = extrude2d([(-36,0)]+[(36*cos(pi*(1-i/28)),17+30*sin(pi*(1-i/28))) for i in range(29)]+[(36,0),(32,0)]+[(32*cos(pi*i/28),17+26*sin(pi*i/28)) for i in range(29)]+[(-32,0)],z0=-.5,z1=.5) | rot(90,0,0)
+Portal = extrude2d([(-39,0),(-39,34),(-28,46),(-20,50),(20,50),(28,46),(39,34),(39,0),(31,0)]+[(31*cos(pi*i/28),16+25*sin(pi*i/28)) for i in range(29)]+[(-31,0)],z0=-.5,z1=.5) | rot(90,0,0)
+Shed = extrude2d([(-20,0),(-20,8),(-18.6,11.8),(-15,14.5),(-8,16.8),(0,17.5),(8,16.8),(15,14.5),(18.6,11.8),(20,8),(20,0),(19,0),(19,8),(17.6,11),(14.3,13.6),(7.8,15.8),(0,16.5),(-7.8,15.8),(-14.3,13.6),(-17.6,11),(-19,8),(-19,0)],z0=-.5,z1=.5) | rot(90,0,0)
+Roof = extrude2d([(-.5,-.5),(.5,-.5),(.5,.08),(.14,.5),(-.14,.5),(-.5,.08)],z0=-.5,z1=.5) | rot(90,0,0)
+Wall = extrude2d([(-.5,-.5),(.5,-.5),(.5,.27),(.30,.5),(-.30,.5),(-.5,.27)],z0=-.5,z1=.5) | rot(90,0,0)
+Isection = extrude2d([(-.5,-.5),(.5,-.5),(.5,-.38),(.065,-.38),(.065,.38),(.5,.38),(.5,.5),(-.5,.5),(-.5,.38),(-.065,.38),(-.065,-.38),(-.5,-.38)],z0=-.5,z1=.5) | rot(90,0,0)

@@ -1,0 +1,7 @@
+# Irregular compacted edge deposits. Same topology takes either windblown
+# dust and basalt or dirty snow with avalanche streaking. Z up.
+def run(i,n=48) = 2*pi*i/n
+def crest(s,u) = 1+.143*sin(5*u+s)+.065*sin(8.6*u+3.4*s)+.048*sin(12*u+4.7*s)
+def contour(s,dx,dy,w,l) = [(dx+w*cos(run(i))*crest(s,run(i)),dy+l*sin(run(i))+.23*cos(4*run(i)+s)) for i in range(48)]
+Drift_Bank = loft([(-.59,contour(1.2,0,0,1.31,6)),(-.09,contour(1.2,0,0,1.58,6.52)),(.279,contour(2.7,-.126,.05,1.23,5.88)),(.539,contour(2.1,.053,.147,.939,5.186)),(.794,contour(2.6,.104,-.247,.523,3.19)),(.891,contour(3.9,.12,-.736,.237,1.94))]) | smooth(angle=41) | mat("bank",color=(.721,.752,.794),roughness=.956)
+DriftB_Bank = loft([(-.53,contour(1.6,0,0,1.57,5.53)),(-.051,contour(3.42,0,.12,1.729,6.13)),(.272,contour(2.6,.056,.09,1.426,5.22)),(.636,contour(3.9,.229,.793,.788,3.607)),(.832,contour(.8,.317,.933,.548,2.264)),(.996,contour(2.1,.172,1.601,.237,1.21))]) | smooth(angle=41) | mat("bank",color=(.727,.746,.787),roughness=.957)

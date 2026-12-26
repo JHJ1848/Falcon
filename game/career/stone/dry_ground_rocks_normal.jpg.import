@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://dgonp0kbn8cn"
 path.s3tc="res://.godot/imported/dry_ground_rocks_normal.jpg-95de1c57e6e0cd9d4c9a0da7c3bb4e21.s3tc.ctex"
+path.etc2="res://.godot/imported/dry_ground_rocks_normal.jpg-95de1c57e6e0cd9d4c9a0da7c3bb4e21.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://career/stone/dry_ground_rocks_normal.jpg"
-dest_files=["res://.godot/imported/dry_ground_rocks_normal.jpg-95de1c57e6e0cd9d4c9a0da7c3bb4e21.s3tc.ctex"]
+dest_files=["res://.godot/imported/dry_ground_rocks_normal.jpg-95de1c57e6e0cd9d4c9a0da7c3bb4e21.s3tc.ctex", "res://.godot/imported/dry_ground_rocks_normal.jpg-95de1c57e6e0cd9d4c9a0da7c3bb4e21.etc2.ctex"]
 
 [params]
 

@@ -74,6 +74,12 @@ func terrain():
 	var rows=f.get_32();var cols=f.get_32()
 	var count=rows*cols
 	var verts=f.get_buffer(count*12).to_vector3_array()
+	# Continue the old taxi tunnel floor right up to the new graded apron.
+	for i in cols*min(60,rows):
+		var v:Vector3=verts[i]
+		if v.z<=54.:continue
+		var clear:=lerpf(25.,204.,smoothstep(62.,415.,v.z))
+		verts[i].y=lerpf(v.y,.365,smoothstep(54.,100.,v.z)*(1.-smoothstep(clear,clear+106.,absf(v.x))))
 	for j in rows:
 		var start=j*cols+(cols-STRIP)/2
 		ground.append_array(verts.slice(start,start+STRIP))
@@ -86,6 +92,7 @@ func terrain():
 	shader.set_shader_parameter("stone",preload("res://surface/rock_face_03_diff_2k.jpg"))
 	shader.set_shader_parameter("sand",preload("res://surface/sand_01_diff_2k.jpg"))
 	shader.set_shader_parameter("detail",preload("res://surface/rock_face_03_nor_gl_2k.jpg"))
+	preload("res://airfields/classic_apron.gd").extend(self,shader,verts,cols)
 	# Split into tiles for frustum culling.
 	for first in range(0,rows-1,96):
 		var last=mini(rows-1,first+96);var arr=[]
