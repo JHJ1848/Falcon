@@ -109,29 +109,35 @@ func _create():
 		_cells.append(cloud)
 		_centres.append(pos)
 		_radii.append(cloud.scale)
-	_spray.shader=PRECIP
-	_spray.set_shader_parameter("width",[.048,.089,.122][_region])
+	_particles=make_particles(_spray,_region,host.game.stage.seed,_low)
+	host.add_child(_particles)
+
+# A single instanced, camera-relative volume. Relays can cross local
+# weather fronts without loading the exploration sky and cloud banks.
+static func make_particles(spray:ShaderMaterial,region:int,weather_seed:int,low:bool)->MultiMeshInstance3D:
+	spray.shader=PRECIP
+	spray.set_shader_parameter("width",[.048,.089,.122][region])
 	var mesh:=QuadMesh.new()
-	mesh.material=_spray
+	mesh.material=spray
 	var swarm:=MultiMesh.new()
 	swarm.transform_format=MultiMesh.TRANSFORM_3D
 	swarm.mesh=mesh
 	swarm.use_custom_data=true
-	swarm.instance_count=410 if _low else 1040
+	swarm.instance_count=410 if low else 1040
 	var rng:=RandomNumberGenerator.new()
-	rng.seed=host.game.stage.seed
+	rng.seed=weather_seed
 	for i in swarm.instance_count:
 		var v:=Vector3(rng.randf(),rng.randf(),rng.randf())*68.-Vector3.ONE*34.
 		swarm.set_instance_transform(i,Transform3D(Basis.IDENTITY,v))
 		swarm.set_instance_custom_data(i,Color(rng.randf(),0.,0.,1.))
-	_particles=MultiMeshInstance3D.new()
-	_particles.name="MistAndSnow"
-	_particles.multimesh=swarm
-	_particles.custom_aabb=AABB(Vector3.ONE*-76.,Vector3.ONE*152.)
-	_particles.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_particles.ignore_occlusion_culling=true
-	_particles.hide()
-	host.add_child(_particles)
+	var particles:=MultiMeshInstance3D.new()
+	particles.name="MistAndSnow"
+	particles.multimesh=swarm
+	particles.custom_aabb=AABB(Vector3.ONE*-76.,Vector3.ONE*152.)
+	particles.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	particles.ignore_occlusion_culling=true
+	particles.hide()
+	return particles
 
 func advance(dt:float):
 	if enabled!=Profile.dynamic_weather:_switch(Profile.dynamic_weather)

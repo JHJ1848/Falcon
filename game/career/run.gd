@@ -7,6 +7,8 @@ const MAX_SAMPLES := 3600
 var sample_step := .1
 var closest_ranges := PackedFloat32Array()
 var high_water := 0.
+var build
+var relay_hits:=0
 var taken := {}
 var score := 0
 var chain := 0
@@ -51,7 +53,7 @@ static var reviews := {}
 func _init():
 	uid = "%s-%d-%d"%[str(Time.get_unix_time_from_system()),OS.get_process_id(),Time.get_ticks_usec()]
 
-func begin(spec:Dictionary, game, perk:String):
+func begin(spec:Dictionary, game, _perk:String):
 	stage = spec
 	total = Course.beacons.size()
 	previous = game.pilot.actual
@@ -62,14 +64,15 @@ func begin(spec:Dictionary, game, perk:String):
 	gates = 0
 	segment_time = 0.
 	segment_collected = 0
+	relay_hits = 0
 	low = false
 	last_beacon = -99.
 	last_gate = -99.
 	last_loss = -99.
 	notice_age = 99.
 	radius = preload("res://career/aviator.gd").beacon_radius(spec.id, Profile.levels[game.airframe][5])
-	if perk == "magnet": radius += 2.5
-	multiplier = 1.5 if perk == "risk" else 1.
+	if "kit" in game.pilot:radius+=game.pilot.kit.get("radius",0.)
+	multiplier = 1.
 	_low_routes(game)
 	history.clear()
 	sample_step=.1

@@ -2,6 +2,12 @@ extends RefCounted
 # Distances are measured along the course datum (-Z). IDs never depend on
 # display order in the UI and survive a change of aircraft.
 const AREAS = ["潮汐海岸","赤岩盆地","白夜雪岭"]
+const RELAY_KM=[8.,9.6,11.4,13.,15.5,18.,21.,24.,28.,32.,35.,39.,43.,47.,50.]
+
+static func relay_distance(leg:int)->float:
+	# Even at maximum distance the gate mask fits a signed 64-bit integer.
+	if leg<RELAY_KM.size():return 1000.*RELAY_KM[maxi(0,leg)]
+	return 50000.+1000.*posmod((leg-14)*3,6)
 const SORTIES = [
 	# name, brief, length, portals, target time, beacon quota, stable seed
 	["破晓航线","飞入终点范围即可通关，航门和信标可选",4300,5,27.5,8,711],
@@ -25,10 +31,10 @@ static func get_stage(id:int, leg:int=0) -> Dictionary:
 	return {
 		"id":id, "region":region, "rank":rank, "leg":leg, "weather":weather,
 		"name":"无限接力" if relay else info[0], "area":AREAS[region],
-		"brief":"每段选择补给，挑战最远里程" if relay else info[1],
+		"brief":"三选一强化，集齐部件进化战机" if relay else info[1],
 		"seed":107713+leg*15485863 if relay else info[6],
-		"length":minf(8000.,5200.+420.*leg) if relay else float(info[2]),
-		"gate_count":mini(10,6+(leg+1)/2) if relay else info[3],
+		"length":relay_distance(leg) if relay else float(info[2]),
+		"gate_count":mini(54,roundi(relay_distance(leg)/974.)) if relay else info[3],
 		"par":0. if relay else info[4], "quota":0 if relay else info[5], "relay":relay
 	}
 

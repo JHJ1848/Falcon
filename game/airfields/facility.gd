@@ -8,14 +8,14 @@ var sections:Array[Node3D]=[]
 var stands:Array[Transform3D]=[]
 var _cold:=0.
 
-func assemble(terrain,region:int):
+func assemble(terrain,region:int,launch_frame:=-1):
 	var budget:bool=Profile.low_fx()
 	name=Site.BASES[region].replace("/","·")
 	for i in ([0] if region==0 else [1,2]):
 		var id:String=REGIONS[i]
 		var section=load("res://airfields/%s/%s.gd"%[id,id]).new()
 		add_child(section)
-		if region==0:section.build(budget)
+		if region==0:section.build(budget,launch_frame)
 		else:section.build(region,budget)
 		sections.append(section)
 		if section.has_method("mobile_bodies"):

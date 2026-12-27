@@ -1,7 +1,8 @@
 extends Node
 
 # One garage shared by the menu and the actual canyon scene, with independent airframe progress.
-const DATA = preload("res://menu/catalog.json")
+const Design=preload("res://fleet/design.gd")
+const Depot=preload("res://fleet/depot.gd")
 const Avionics = preload("res://systems/avionics.gd")
 const Logbook = preload("res://pilot_log/logbook.gd")
 const AIRFRAMES = ["res://Nightfalcon.glb", "res://menu/KX27.glb", "res://menu/VX09.glb"]
@@ -16,7 +17,8 @@ const PAINT_NEED := [0, 3, 9, 18, 27]
 const PAINT_RANK := [3, 6, 9]
 const SITE_REWARD := 650
 
-var catalog: Array = DATA.data
+var catalog: Array = Design.catalog
+var depot=Depot.new()
 var credits := 6200
 var active := 0
 var owned := [true, false, false]
@@ -99,6 +101,7 @@ func _reset_defaults() -> void:
 	owned = [true, false, false]
 	runs = [0, 0, 0]
 	levels.clear()
+	depot=Depot.new()
 	software.clear()
 	assist = true
 	logbook = Logbook.new()
@@ -107,7 +110,7 @@ func _reset_defaults() -> void:
 	dynamic_weather = true
 	operation = -1
 	for i in 3:
-		levels.append([1, 1, 1, 1, 1, 1, 1, 1])
+		levels.append(Design.stock(i))
 		software.append(Avionics.DEFAULTS.duplicate())
 	muted = false
 	still = touch_ui
@@ -185,9 +188,13 @@ func restore(path: String) -> void:
 		owned[i] = i == 0 or _safe_bool(cfg.get_value(key, "owned", false), false)
 		runs[i] = clampi(_safe_int(cfg.get_value(key, "runs", 0)), 0, 2147483000)
 		var parts: Variant = cfg.get_value(key, "parts", [])
-		if parts is Array and parts.size() == 8:
-			for p in 8:
-				levels[i][p] = clampi(_safe_int(parts[p], 1), 1, 5)
+		if parts is Array and parts.size()>=Design.NAMES.size():
+			for p in Design.NAMES.size():
+				levels[i][p]=clampi(_safe_int(parts[p],1),1,Design.max_level(i))
+		var systems=cfg.get_value(key,"systems",{})
+		if systems is Dictionary:
+			for p in range(Design.NAMES.size(),levels[i].size()):
+				levels[i][p]=clampi(_safe_int(systems.get(Design.station(i,p),1),1),1,Design.max_level(i))
 		var installed:Variant = cfg.get_value(key,"software",[])
 		if installed is Array:
 			for n in mini(installed.size(), Avionics.MODULES.size()):
@@ -210,6 +217,7 @@ func restore(path: String) -> void:
 	if finds is Array and finds.size()==3:
 		for i in 3:survey[i]=clampi(_safe_int(finds[i]),0,7)
 	logbook.restore(cfg,self)
+	depot.read(cfg,self)
 	var saved_selected := _safe_int(cfg.get_value("pilot", "selected", 0))
 	if saved_selected == -1 or unlocked(saved_selected):
 		selected = saved_selected
@@ -340,8 +348,13 @@ func save_to(path: String) -> bool:
 		var key: String = catalog[i].id
 		cfg.set_value(key, "owned", owned[i])
 		cfg.set_value(key, "runs", runs[i])
-		cfg.set_value(key, "parts", levels[i])
+		cfg.set_value(key, "parts", levels[i].slice(0,Design.NAMES.size()))
+		var systems:={}
+		for p in range(Design.NAMES.size(),levels[i].size()):
+			systems[Design.station(i,p)]=levels[i][p]
+		cfg.set_value(key,"systems",systems)
 		cfg.set_value(key, "software", software[i])
+	depot.write(cfg)
 	for i in CAREER_STAGES + 1:
 		cfg.set_value("career", "record_%d" % i, career_records[i])
 	cfg.set_value("career", "recent_settlements", recent_settlements)
@@ -406,7 +419,7 @@ func value(i: int, p: int) -> int:
 
 
 func upgrade(i: int, p: int) -> bool:
-	if i < 0 or i >= levels.size() or p < 0 or p >= 8 or levels[i][p] >= 5:
+	if i < 0 or i >= levels.size() or p < 0 or p >= levels[i].size() or levels[i][p]>=Design.max_level(i):
 		return false
 	var cost := int(row(i, p).cr)
 	if not owned[i] or cost <= 0 or credits < cost:
@@ -713,12 +726,32 @@ func settle(stage: Dictionary, stats: Dictionary) -> Dictionary:
 			reward = partial_credits(id, distance, stage_length, score)
 	if won:
 		var extra:int=clampi(_safe_int(stats.get("dives",0)),0,6 if relay else 3)*180
-		stats["dive_reward"]=mini(extra,9000-reward)
+		stats["dive_reward"]=mini(extra,maxi(0,9000-reward))
 		reward+=extra
+	if relay and won and completed_legs>0 and stats.get("relay_summary") is Dictionary:
+		var bonus:=clampi(_safe_int(stats.relay_summary.get("bonus_pct",0)),0,20)
+		stats["relay_credit"]=mini(maxi(0,9000-reward),roundi(reward*bonus*.01))
+		reward+=stats.relay_credit
 	reward = clampi(reward, 0, 9000)
 	credits = mini(2147483000, credits + reward)
-	if active >= 0 and active < runs.size():
-		runs[active] = mini(2147483000, runs[active] + completed_legs)
+	var flown:=active
+	if relay and stats.get("relay_summary") is Dictionary:
+		var telemetry:Dictionary=stats.relay_summary
+		var banked:=mini(legs,completed_legs)
+		var earned_m:=minf(distance,maxf(0.,_clean_float(telemetry.get("banked_m",0.))))
+		var prizes:Dictionary=depot.earn(banked,earned_m,clampi(_safe_int(telemetry.get("elite",0)),0,banked))
+		telemetry.merge(prizes,true)
+		var by_frame=telemetry.get("by_frame",[])
+		if by_frame is Array and by_frame.size()==runs.size():
+			for frame in runs.size():
+				if not owned[frame]:continue
+				var n:=clampi(_safe_int(by_frame[frame]),0,completed_legs)
+				runs[frame]=mini(2147483000,runs[frame]+n)
+				completed_legs-=n
+			var used:=clampi(_safe_int(telemetry.get("airframe",active)),0,runs.size()-1)
+			if owned[used]:flown=used
+	if active>=0 and active<runs.size():
+		runs[active]=mini(2147483000,runs[active]+completed_legs)
 
 	var unlocked_id := -1
 	if won and not relay:
@@ -729,17 +762,17 @@ func settle(stage: Dictionary, stats: Dictionary) -> Dictionary:
 			unlocked_id = RELAY_ID
 	_remember(token)
 	result = reward if won else 0
-	var gain := completed_legs*100 if relay else (115+_bit_count(earned)*35 if won else 0)
+	var gain := legs*100 if relay else (115+_bit_count(earned)*35 if won else 0)
 	logbook.award(gain)
-	logbook.log_flight(active,"接力" if relay else "航线 %02d"%(id+1),won,seconds,distance,reward,gain)
+	logbook.log_flight(flown,"接力" if relay else "航线 %02d"%(id+1),won,seconds,distance,reward,gain)
 	persist()
 	var summary := _settlement_result(stats, run_mask, earned, best, reward, unlocked_id, previous, paint_unlock)
 	summary["xp"] = gain
 	return summary
 
 
-func configure(pilot) -> void:
-	var i := clampi(active, 0, 2)
+func configure(pilot,frame:=-1) -> void:
+	var i := clampi(active if frame<0 else frame,0,catalog.size()-1)
 	var engine = pilot.engine
 	# Preserve the calibrated dry cruise for auto guidance. Reheat uses the equipped engine.
 	# Reset from the untouched factory spec so reconfiguring a pilot cannot
@@ -749,7 +782,9 @@ func configure(pilot) -> void:
 	engine.spool_gain = 1.0 + 0.03 * (levels[i][0] - 1)
 	engine.data.tsfc_wet *= 1.0 - 0.02 * (levels[i][0] - 1)
 	engine.data.tsfc_dry *= 1.0 - 0.02 * (levels[i][0] - 1)
-	engine.fuel_kg = 0.5 * value(i, 6)
+	var kit:Dictionary=depot.stats(i,levels[i])
+	engine.fuel_kg=kit.fuel*.5
+	if "kit" in pilot:pilot.kit=kit
 	pilot.frame_id = i
 	if "computer" in pilot:pilot.computer.configure(assist,software[i],pilot.skills)
 	logbook.configure(pilot,i)

@@ -124,7 +124,7 @@ static func guide_offset(d:float)->Vector2:
     var offset=_offsets[i].lerp(_offsets[i+1],smoothstep(0.,1.,u))
     # A single low pass offers reheat energy and a skim bonus. Both the
     # entry and recovery have zero slope at their portal.
-    if i==_dive:
+    if i==_dive or (stage.relay and i>=3 and posmod(i-_dive,7)==0):
         offset.y=lerpf(offset.y,-19.,sin(PI*u)**2)
     return offset
 

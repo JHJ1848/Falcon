@@ -16,7 +16,9 @@ void fragment() {
 	vec3 p = entry + dir * axis;
 	float f = clamp(p.z / span_z, 0., 1.);
 	float spread = aperture * (1.26 + .85 * f);
-	float r = length(p.xy / shape) / max(.01, spread);
+	vec2 section = shape;
+	if (shape.y < .81) section *= vec2(1.-.10*f,1.+.69*smoothstep(.01,.65,f));
+	float r = length(p.xy / section) / max(.01, spread);
 	float mixing = mix(smoothstep(.17, .61, r), 1., smoothstep(.43, .78, f));
 	float mask = mixing * (1. - smoothstep(.58, 1., r)) * smoothstep(.0, .081, f) * (1. - smoothstep(.51, 1., f));
 	if (mask < .004) discard;

@@ -19,10 +19,18 @@ func build(batch):
 	b.shift=Transform3D.IDENTITY
 	if valley.region==1:_markers()
 	var slot:int=[-1,2,4,2,-1,4,-1,3,5][C.stage.rank]
-	if C.stage.relay:slot=1+posmod(C.stage.leg*3,C.GATES.size()-2)
+	if C.stage.relay:
+		var section:=1+posmod(C.stage.seed,mini(6,C.GATES.size()-2))
+		while section<C.GATES.size()-1:
+			_crossing(section,false)
+			section+=7+posmod(section+C.stage.seed,4)
+		return
 	var free:bool=C.stage.get("free",false)
 	if free:slot=4
 	if slot<0:return
+	_crossing(slot,free)
+
+func _crossing(slot:int,free:bool):
 	var interval:float=891. if free else C.GATES[1]-C.GATES[0]
 	var station:float=interval*(slot+.52)
 	# Allow enough room for rotors and chimneys on either side.

@@ -1,6 +1,7 @@
 extends Node
 ## A menu owns the cache. Only data is loaded in workers, never live nodes.
 ## Keep the two flight scripts in order because one inherits from the other.
+const Ports=preload("res://fleet/ports.gd")
 const CAREER := "res://Career.tscn"
 const FREE := "res://FreeFlight.tscn"
 # Allocate the two shared flight meshes before the reader can encounter
@@ -13,6 +14,8 @@ var _reader:=Thread.new()
 var _flight:=""
 var _next:=""
 var _closing:=false
+var _bench_files:Array[String]=[]
+var _mounted:Dictionary={}
 
 func _ready():
 	set_process(false)
@@ -20,6 +23,7 @@ func _ready():
 func prepare():
 	if _closing or Profile.touch_ui:return
 	_request(Profile.AIRFRAMES[Profile.active])
+	warm_airframe(Profile.active)
 	for id in [0,3,6]:
 		_request("res://menu/thumbs/route_%d.jpg"%id)
 	for i in Profile.catalog.size():
@@ -57,10 +61,49 @@ func flight(path:String):
 
 func has_aircraft(i:int)->bool:
 	var path:String=Profile.AIRFRAMES[i]
-	if _kept.has(path):return true
+	if not _mounted.has(i):warm_airframe(i)
+	if _kept.has(path):return ready_to_fit(i)
 	_request(path)
 	# A refused background request still has the normal synchronous path.
-	return path not in _pending
+	return path not in _pending and ready_to_fit(i)
+
+func warm_airframe(i:int):
+	_mounted[i]=Ports.preload_list(i)
+	for path in _mounted[i]:_request(path)
+
+func ready_to_fit(i:int)->bool:
+	if not _mounted.has(i):return true
+	for path in _mounted[i]:
+		if path in _pending:return false
+	return true
+
+# Only the current cartridge, its predecessor and the fixture are kept.
+# A worker is always joined, even if the selection has already changed.
+func bench_files(codes:Array):
+	var keep:Array[String]=[]
+	for code in codes:
+		if code=="":continue
+		# Prefetch the small mounted copy while the close-up is on the rail.
+		# This also covers previewing a part the pilot does not own yet.
+		_request("res://fleet/mounted/%s.glb"%code)
+		var path:="res://fleet/units/%s.glb"%code
+		if path in keep:continue
+		keep.append(path)
+		_request(path)
+	for path in _bench_files:
+		if path not in keep:_kept.erase(path)
+	_bench_files=keep
+
+func bench_ready()->bool:
+	for path in _bench_files:
+		if path in _pending:return false
+	return true
+
+func bench_asset(code:String)->PackedScene:
+	var path:="res://fleet/units/%s.glb"%code
+	if _kept.has(path):return _kept[path] as PackedScene
+	if path in _pending:return null
+	return load(path) as PackedScene
 
 func take(path:String)->PackedScene:
 	_optional.clear()
@@ -90,7 +133,8 @@ func _process(_dt):
 		if ResourceLoader.load_threaded_get_status(path)==ResourceLoader.THREAD_LOAD_IN_PROGRESS:continue
 		_pending.remove_at(i)
 		var asset:=ResourceLoader.load_threaded_get(path)
-		_kept[path]=asset
+		if not path.begins_with("res://fleet/units/") or path in _bench_files:
+			_kept[path]=asset
 	if _reader.is_started() and not _reader.is_alive():
 		var packed=_reader.wait_to_finish()
 		if packed:_kept[_flight]=packed

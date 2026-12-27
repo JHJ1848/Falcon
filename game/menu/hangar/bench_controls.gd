@@ -339,6 +339,7 @@ func advance(dt:float) -> void:
 	if fitting>=0.:
 		fitting=minf(1.,fitting+fit_delta/(.92 if hub.software else FIT_SECONDS))
 		hub.view.set_fitting(fitting)
+		hub.hangar_audio.fittings.advance(fitting,hub.hangar_audio.audible())
 		if fitting>.69:_roll(smoothstep(.69,.985,fitting))
 		if fitting>=1.:
 			hub.view.end_fit()

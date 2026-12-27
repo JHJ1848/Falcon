@@ -175,7 +175,7 @@ func menu_cap():
 	# The 30 fps backdrop has its own playback clock. Keep input and UI
 	# presentation on the player's frame budget, including during loading.
 	var cap:int=RenderQuality.frame_limit()
-	if page in ["bay","look","liveries"] or Profile.touch_ui:cap=mini(60,cap)
+	if page in ["bay","look","liveries","workshop"] or Profile.touch_ui:cap=mini(60,cap)
 	Engine.max_fps=cap if foreground else 8
 
 func playback():
@@ -378,12 +378,14 @@ func show_page(which:String,focus=""):
 	_cancel_bay()
 	menu_audio.reset_input()
 	var current=page
-	if page in ["bay","look"]:field.material=null
+	if page in ["bay","look","workshop"]:field.material=null
+	if page=="workshop":prefetch.bench_files([])
+	if page in ["bay","look"] and which!="workshop":prefetch.bench_files([])
 	bench.reset()
 	hangar_audio.end_fit()
 	var handoff:=which in ["look","bay","liveries"]
 	models.release_cards(preview_id if which=="look" else Profile.active,handoff)
-	if page in ["bay","liveries"] and is_instance_valid(view) and (handoff or not Profile.touch_ui):
+	if (page in ["bay","liveries"] or (page=="look" and which=="workshop")) and is_instance_valid(view) and (handoff or not Profile.touch_ui):
 		models.keep(view)
 	if is_instance_valid(view) and view.get_parent()==self:
 		remove_child(view)
@@ -408,6 +410,10 @@ func show_page(which:String,focus=""):
 	playback()
 	match page:
 		"home":home()
+		"workshop":
+			board=preload("res://fleet/workbench.gd").new()
+			box(screen,board,0,0,1280,720)
+			board.setup(self,preview_id if current=="look" else -1)
 		"routes","explore":
 			board=ROUTES.new() if page=="routes" else EXPLORE.new()
 			box(screen,board,0,0,1280,720)
@@ -435,6 +441,7 @@ func show_page(which:String,focus=""):
 	if focus=="":
 		match page:
 			"home":focus="fly"
+			"workshop":focus=board.initial
 			"routes","explore":focus=board.key_for(board.selected)
 			"liveries":focus="paint"+str(board.selected)
 			"bay","look":focus="slot"+str(selected_slot())
@@ -454,6 +461,7 @@ func _cancel_bay():
 
 func _bay_requested(id:String):
 	var frame:int=Profile.active if id=="bay" else id.right(1).to_int()
+	prefetch.warm_airframe(frame)
 	if models.ready_for(frame) or not buttons.has(id) or page not in ["home","fleet"]:
 		_open_bay(id,frame)
 		return
@@ -639,6 +647,9 @@ func bay():
 	view.setup(i,preview_part(),software)
 	view.studio.backdrop(field)
 	bench.display_bar()
+	var demo_bench:bool=page=="look"
+	key_button(screen,"workshop",263,109,165,48,"模拟装配" if demo_bench else "装配台","tune",false,17,"自由试装，不消耗资源  M" if demo_bench else "实体插件与专属系统  M",10)
+	prefetch.bench_files(["rail"])
 	if page=="bay":
 		var style=Profile.paint[i]
 		var colors=key_button(screen,"liveries",404,614,148,48,"","",false,17,"战机涂装",22)
@@ -698,13 +709,13 @@ func refresh_parts():
 	if page=="bay":
 		key_button(slot_bar,"hardware",45,109,97,48,"硬件","tune",not software,16,"硬件  Q",9)
 		key_button(slot_bar,"software",148,109,97,48,"软件","chip",software,16,"飞控软件  E",9)
-	var count=Systems.MODULES.size() if software else 8
+	var count=Systems.MODULES.size() if software else Profile.Design.NAMES.size()
 	for n in count:
 		var current=n==selected_slot()
 		var spec=Systems.MODULES[n] if software else f.parts[n]
 		var title=spec.title if software else ("吸波涂层" if n==7 else spec.name)
 		var level=Profile.software[i][n] if software else Profile.levels[i][n]
-		var limit=spec.prices.size() if software else 5
+		var limit=spec.prices.size() if software else Profile.Design.max_level(i)
 		var h=60 if software else 51
 		var y=rail_y+9+n*(66 if software else 58)
 		var hint=title+"   LV.%d / %d"%[level,limit]
@@ -770,12 +781,14 @@ func hardware_details(i:int):
 	var p=f.parts[part]
 	var lv=Profile.levels[i][part]
 	var row=Profile.row(i,part)
-	var compare=page=="bay" and lv<5
+	var limit:=Profile.Design.max_level(i)
+	var compare=page=="bay" and lv<limit
 	var name=[f.power+"   ×  2",f.tail,f.sweep,"钛合金框架","全景座舱","相控阵雷达","分区油箱","复合吸波层"][part]
 	label(tray,26,15,208,25,"吸波涂层" if part==7 else p.name,15,SKY,bold)
 	bench.level_text=label(tray,241,18,59,28,"LV."+str(lv),16,INK,mono,HORIZONTAL_ALIGNMENT_RIGHT)
 	label(tray,24,41,191,43,name,24,INK,bold)
-	for n in 5:bench.steps.append(line(tray,26+55*n,96,50,4,SKY if n<lv else Color(1,1,1,.18)))
+	var width:=274./limit
+	for n in limit:bench.steps.append(line(tray,26+width*n,96,width-4.,4,SKY if n<lv else Color(1,1,1,.18)))
 	if part==0:
 		icon(tray,"engine",200,42,102,43,SKY).texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	else:icon(tray,str(part),251,41,48,44,SKY)
@@ -791,7 +804,10 @@ func hardware_details(i:int):
 			label(tray,26,y,106,32,metric[0],16,INK)
 			bench.metrics.append(label(tray,132,y,168,32,metric[1],17,SKY,mono,HORIZONTAL_ALIGNMENT_RIGHT))
 	line(tray,26,228,274,1,Color(1,1,1,.18))
-	icon(tray,"tune",26,239,20,20,MUTED)
+	if limit>=6 and lv>=5:
+		var tier=mini(lv+int(compare),limit)-6
+		label(tray,26,235,274,28,Profile.Design.TECH[part][tier]+"   "+Profile.Design.TECH_NOTE[part][tier],13,AMBER,bold)
+	else:icon(tray,"tune",26,239,20,20,MUTED)
 	for n in 3:
 		var stat=row.stats[n]
 		var y=266+n*44
@@ -1003,6 +1019,14 @@ func launch_failed(scene_path:String):
 
 func act(id:String):
 	if changing or id=="upgrade":return
+	if page=="workshop":
+		board.act(id)
+		return
+	if page in ["bay","look"] and id=="workshop":
+		bench.finish_now()
+		hangar_audio.command("bay","center")
+		show_page("workshop")
+		return
 	if not pending_bay.is_empty():
 		if pending_bay==id:return
 		_cancel_bay()
@@ -1150,6 +1174,13 @@ func _input(e):
 	if page in ["bay","look"] and screen.visible and ((e is InputEventKey and e.keycode==KEY_F4 and not e.alt_pressed) or (e is InputEventJoypadButton and e.button_index==JOY_BUTTON_LEFT_STICK)):
 		if e.is_pressed() and not e.is_echo():act("details")
 		get_viewport().set_input_as_handled()
+		return
+	if page=="workshop" and board.handle(e):
+		get_viewport().set_input_as_handled()
+		return
+	if page in ["bay","look"] and e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_M:
+		get_viewport().set_input_as_handled()
+		act("workshop")
 		return
 	if bench.handle(e):
 		get_viewport().set_input_as_handled()

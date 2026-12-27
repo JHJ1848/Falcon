@@ -22,6 +22,7 @@ func setup(flight):
 	add_child(atlas)
 	display.scale = Vector2(2., 2.)
 	atlas.add_child(display)
+	display.set_palette(Profile.logbook.instrument_colors(game.airframe))
 	var lcd := StandardMaterial3D.new()
 	lcd.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	lcd.cull_mode = BaseMaterial3D.CULL_DISABLED

@@ -3,21 +3,21 @@ extends RefCounted
 # A visual response to the two linked engines. No simulation variables are
 # written here. All transients use the supplied flight clock, including replay.
 const Abilities = preload("res://systems/abilities.gd")
-const CATALOG = preload("res://menu/catalog.json")
+const Design = preload("res://fleet/design.gd")
 const IGNITION_TIME := [.49, .405, .56]
 const DRY_M := [2.46, 3.14, 1.86]
 # Mixing length beyond the dry core, before the engine's own thrust gain.
 # The shielded mixer opens out into two much longer, low-temperature jets.
 const REHEAT_M := [
 	[3.61, 4.07, 4.39, 4.77, 5.14],
-	[5.02, 5.56, 6.06, 6.47, 6.82],
-	[2.19, 2.57, 2.98, 3.45, 4.04],
+	[5.02, 5.56, 6.06, 6.47, 6.82, 7.34],
+	[2.19, 2.57, 2.98, 3.45, 4.04, 4.69, 5.40],
 ]
-# Cell length in metres across the five nozzle throat/cone combinations.
+# Cell length in metres across the nozzle throat/cone combinations.
 const PITCH_M := [
 	[1.49, 1.421, 1.353, 1.284, 1.219],
-	[1.262, 1.201, 1.142, 1.089, 1.036],
-	[1.92, 1.775, 1.63, 1.507, 1.4],
+	[1.262, 1.201, 1.142, 1.089, 1.036, .986],
+	[1.92, 1.775, 1.63, 1.507, 1.4, 1.32, 1.24],
 ]
 
 var frame: int
@@ -49,11 +49,11 @@ var _rated: float
 
 func _init(airframe: int, level: int) -> void:
 	frame = airframe
-	grade = level
-	trim = (grade - 1) * .25
-	var rows: Array = CATALOG.data[frame].parts[0].levels
+	grade = clampi(level,1,Design.max_level(frame))
+	trim = Design.trim(grade)
+	var rows: Array = Design.catalog[frame].parts[0].levels
 	_rated = float(rows[grade-1].stats[0].current) / float(rows[0].stats[0].current)
-	stability = .12 + .76 * trim
+	stability = minf(.985,.12 + .76 * trim)
 	pitch_m = PITCH_M[frame][grade - 1]
 	_mixing_m = REHEAT_M[frame][grade - 1]
 

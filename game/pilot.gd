@@ -1,6 +1,8 @@
 extends "res://dynamics.gd"
 const Course=preload("res://course.gd")
 var navigating:=false
+var kit:Dictionary={}
+var endurance=preload("res://fleet/endurance.gd").new()
 var passed:=0
 var failed:=false
 var victory:=false

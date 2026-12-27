@@ -6,6 +6,7 @@ var effects=[]
 var extension=0.
 var direction=0
 var _flight
+var relay_pitch:=1.
 
 # Only Flight opts in. The test stand retains its original four dry/wet
 # loops, its carriage sounds and its own start/stop and orbit controls.

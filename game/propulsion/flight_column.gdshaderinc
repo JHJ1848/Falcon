@@ -10,19 +10,35 @@ uniform float stability = .25;
 uniform float pitch_m = 1.2;
 uniform float pixel_m = 25.;
 uniform vec4 plume_color : source_color = vec4(1., 1., 1., 0.);
+// Zero on stock engines. Reheat in a relay ramjet compresses the central
+// column and lights a wider, alternating series of annular shocks.
+uniform int relay_core = 0;
+uniform float lip_depth = 0.;
+uniform vec2 vector_mode = vec2(0.); // bypass flow, emergency divergence
+
+float downstream(float z) {
+	return clamp((z-lip_depth)/max(.04,span_z-lip_depth),0.,1.);
+}
 
 vec2 section(float f) {
-	// The interceptor's axial core necks down, while the suppressed
-	// exhaust is spread laterally by the upper and lower mixing lips.
+	// The exit is an ellipse cut by moving side petals. Short-axis mixing
+	// grows much faster. Rounded, weakly four-lobed shocks disappear as
+	// the two shear layers entrain ambient air.
 	if (design == 1) return vec2(1. - .284 * smoothstep(.035, .52, f));
-	if (design == 2) return vec2(1. + .48 * f, 1. - .51 * smoothstep(.0, .48, f));
+	if (design == 2) {
+		float transition = smoothstep(.0, .67, f);
+		float opening = 1. + .17 * overload + .09 * vector_mode.y - .21 * vector_mode.x;
+		return vec2(1.+(.245*f-.102*transition)*opening,1.+(.53*transition+.248*f)*opening);
+	}
 	return vec2(1. + .051 * sin(4.72 * f));
 }
 
-float radius_at(vec2 xy) {
+float radius_at(vec2 xy, float f) {
+	float r = length(xy);
+	if (design != 2) return r;
 	vec2 sq = xy * xy;
-	if (design == 2) return sqrt(sqrt(dot(sq, sq) + .48 * sq.x * sq.y));
-	return sqrt(dot(xy, xy));
+	float layers = smoothstep(.0,.095,f)*(1.-smoothstep(.13,.59,f));
+	return mix(r,sqrt(sqrt(dot(sq,sq)+.59*sq.x*sq.y)),layers);
 }
 
 void fragment() {
@@ -34,7 +50,7 @@ void fragment() {
 	// Cull empty box corners, preserving the flat plume's outer shearing layer.
 	vec2 a = start.xy / shape;
 	vec2 b = dir.xy / shape;
-	float c = dot(a, a) - (design == 2 ? 2.35 : 1.34) * aperture * aperture;
+	float c = dot(a, a) - (design == 2 ? 3.69 : 1.34) * aperture * aperture;
 	float slope = dot(b, b);
 	if (slope > .00001) {
 		float parallel = dot(a, b);
@@ -52,11 +68,17 @@ void fragment() {
 	float axial_view = abs(dir.z);
 	float hot = smoothstep(.14, .53, power);
 	float boost = min(1., wet + .38 * kick);
+	float secondary = relay_core == 0 ? 0. : (relay_core == 2 ? 1. : smoothstep(.54,.94,boost));
 	float cell_gain = (.14 + .13 * hot + .73 * boost) * smoothstep(.13, .64, power);
 	float flow = (1.12 - .53 * stability + .91 * overload + .18 * kick);
 	float hz = design == 0 ? 17.53 : (design == 1 ? 24.43 : 12.75);
 	float wave = phase * hz + noise_seed;
 	float pitch = pitch_m * (1. + (.009 + .019 * overload) * sin(wave) * flow);
+	float exit_offset = design == 2 ? lip_depth : 0.;
+	if (design == 2) {
+		pitch *= .74 + .24 * boost + .08 * overload - .08 * vector_mode.x;
+		cell_gain *= .87 + .31 * boost - .32 * vector_mode.x;
+	}
 	float first_cell = design == 0 ? .924 : (design == 1 ? 1.122 : .799);
 	float angle_gain = smoothstep(12., 57., pixel_m);
 	// The first stage has one diffuse core. A ceramic liner, deeper
@@ -83,8 +105,8 @@ void fragment() {
 	float runners = 8. + floor(stability * 10.);
 	for (int i = 0; i < samples; i++) {
 		vec3 p = start + dir * ((float(i) + .5) * ds);
-		float f = clamp(p.z / span_z, 0., 1.);
-		float station = p.z / pitch - first_cell;
+		float f = design == 2 ? downstream(p.z) : clamp(p.z / span_z, 0., 1.);
+		float station = (p.z-exit_offset) / pitch - first_cell;
 		float shock = cos(6.2831853 * station);
 		vec2 tex = vec2(p.x + .26 * p.y, p.z * .45 + p.y * .4) * .157 + scroll * vec2(1., .67);
 		vec2 curl;
@@ -97,11 +119,13 @@ void fragment() {
 #endif
 		vec2 drift = (.012 + .186 * f) * curl * flow;
 		drift += (.009 + .052 * overload) * vec2(sin(wave - f * 17.), cos(wave * 1.28 - f * 10.)) * f;
+		if (design == 2) drift *= smoothstep(0.,.19,f) * (1.14-.35*vector_mode.x);
 		vec2 uv = (p.xy - drift) / (shape * section(f)) * inv_r;
-		float radial = radius_at(uv);
+		float radial = radius_at(uv,f);
 		// Oscillate the inner compression fan, leaving a continuous outer
 		// boundary. Rapid oscillation is reserved for thermal distress.
 		float local_r = .849 - .033 * shock * cell_gain - .238 * f + curl.x * (.057 + .19 * f) * flow;
+		if (design == 2) local_r = mix(.962,local_r+.13*f,smoothstep(.0,.18,f));
 		float r = radial / max(.135, local_r);
 		float burn = smoothstep(.0, .094, p.z) * (1. - smoothstep(.549, .997, f)) * (1. - .37 * f) * ds;
 		float envelope = 1. - smoothstep(.37, 1.04 + .12 * f, r);
@@ -112,16 +136,19 @@ void fragment() {
 			core_r *= 1.12 + .13 * f - .084 * shock * boost;
 		}
 		if (design == 2) {
-			// Two shielded streams sit behind the central mixer. They merge
-			// under dry power, then separate into parallel pale ribbons.
-			float offset = .136 + .086 * liner + .172 * mixer + .108 * lip + .066 * vanes;
-			float split = mix(.079, offset, boost) * smoothstep(.023, .267 - .125 * mixer, f);
-			core_r = length(vec2(abs(uv.x) - split, uv.y * (1.11 + .329 * stability)));
+			float response = smoothstep(.0,.054,f)*(1.-smoothstep(.19,.81,f));
+			float across = cos(5.18*station + noise_seed*.28);
+			float shear = cos(8.39*station + .46 + curl.y*.86);
+			vec2 core_uv = uv * (vec2(.91,1.04) + response*vec2(.14*across,.19*shear)*cell_gain);
+			core_r = radius_at(core_uv,f);
+			float fold = abs(uv.x)*.82 + abs(uv.y)*.43;
+			float oblique = abs(fract(station+.5+.13*curl.y)-.5)*1.64;
+			float d = fold-oblique;
+			envelope += response * (.17+.24*boost)*exp(-82.*d*d)*(.76+.61*curl.x);
 		}
 		float axial = exp(-9.86 * core_r * core_r) * (.939 + .265 * cell_gain * shock);
 		float diameter = .192 + .041 * liner + .058 * shock * cell_gain - (.102 - .036 * lip) * f + .031 * curl.x * flow;
 		float tube = core_r / max(.101, diameter);
-		if (design == 2) envelope *= 1. - (.23 + .56 * mixer) * boost * smoothstep(.08, .24, f) * exp(-22. * uv.x * uv.x);
 		float front = 1. - smoothstep(.083 + .069 * lip, .759 + .096 * mixer + .091 * vanes, f);
 		rays.x += (1. - smoothstep(.2, 1.16, tube)) * burn * front * (.42 + .69 * boost);
 		float branch = radial - .404 + .046 * shock - .019 * curl.y;
@@ -175,9 +202,9 @@ void fragment() {
 	float near_field = exp(-3.05 * max(0., along - .041));
 	if (design == 1) central = mix(central, vec3(.16, .65, 1.23), smoothstep(.18, .60, along));
 	if (design == 2) {
-		// The two cold mixer slots keep the narrow bands coherent beyond the
-		// hot throat. Their gap opens with reheat and the higher flow kits.
 		central = mix(central, vec3(.29, .77, 1.13), smoothstep(.05, .29, along));
+		gas = mix(gas,gas.b*vec3(.11,.71,.97)+vec3(.045,.17,.14)*depth.x,.82*vector_mode.x);
+		gas += vec3(.42,.27,.49)*vector_mode.y*depth.w;
 		float bands = light.x * boost * (.54 + .39 * stability + .27 * projection);
 		gas += vec3(.62, .86, 1.14) * bands;
 		coverage += (1. - coverage) * .445 * bands;
@@ -191,17 +218,18 @@ void fragment() {
 	float spread = 1. / max(1., pixel_m);
 	float softness = min(.103, .026 + .42 * spread);
 	float align = (1. - .563 * pow(axial_view, 6.)) * (1. + .32 * projection);
-	int max_cells = design == 0 ? 8 : (design == 1 ? 15 : 5);
+	int max_cells = design == 0 ? 8 : (design == 1 ? 15 : 8);
+	if (secondary > .0) max_cells += 4;
 	float z1 = start.z + dir.z * path;
 	float z_min = min(start.z, z1);
 	float z_max = max(start.z, z1);
 	for (int i = 0; i < max_cells; i++) {
-		float z = (first_cell + float(i)) * pitch;
+		float z = exit_offset + (first_cell + float(i)) * pitch;
 		if (z >= span_z || cell_gain < .001 || z > z_max + 1.35) break;
 		if (z < z_min - 1.35) continue;
-		float f = z / span_z;
+		float f = design == 2 ? downstream(z) : z / span_z;
 		vec2 ellipse = shape * section(f);
-		if (design == 2) ellipse *= vec2(1.38, .71);
+		if (design == 2) ellipse *= vec2(1.+.064*cos(float(i)*2.11),1.-.083*cos(float(i)*2.11));
 		// Project the circle in its local section, then measure distance
 		// normal to the ellipse in the ray's image plane. This is continuous
 		// through a grazing view, where the ellipse becomes a line segment.
@@ -215,9 +243,14 @@ void fragment() {
 		float x = dot(d, vec2(-tangent.y, tangent.x));
 		float y = (dot(d, tangent) * dir.z - transverse * to_center.z) * inv_len;
 		float radius = aperture * (.315 + .081 * projection + .047 * mixer - .131 * f) * (1. + .048 * sin(phase * 17.5 + float(i) * 5.3));
+		if (secondary > .0) radius *= 1. + secondary * ((i % 2 == 0) ? .42 : -.13);
 		float eccentricity = max(.075, cos_theta);
 		vec2 circle = vec2(x, y / eccentricity);
 		float axis_r = length(circle);
+		if (design == 2) {
+			vec2 planar = circle.x*vec2(-tangent.y,tangent.x)+circle.y*tangent;
+			axis_r = mix(axis_r,radius_at(planar,f),smoothstep(.35,.83,cos_theta));
+		}
 		float normal_scale = axis_r / max(.0001, length(circle / vec2(1., eccentricity)));
 		float edge = (axis_r - radius) * (axis_r < .0001 ? eccentricity : normal_scale);
 		// The first-order distance overestimates the interior near the
@@ -238,13 +271,17 @@ void fragment() {
 		float fade = cell_gain * (1. - smoothstep(.224 + .068 * liner + .063 * vanes, .906 + .065 * lip, f)) * align;
 		if (design == 1) fade *= .87 + .10 * cos(float(i) * 3.14159);
 		if (design == 2) {
-			// Keep the cold seam between the shielded runners visible aft.
-			disk *= 1. - mixer * smoothstep(.081, .38, f) * .85;
-			fade *= 1.05;
+			disk *= 1. - .48 * smoothstep(.16, .60, f);
+			fade *= 1.05 + .19 * vector_mode.y;
 		}
 		shocks = max(shocks, vec3(ring, disk, disk * (1. - smoothstep(.13, .69, f))) * fade);
 	}
 	vec3 edge_light = mix(annulus, plume_color.rgb * 1.16 + vec3(.17), plume_color.a * .91);
+	if (secondary > .0) {
+		vec3 crown = relay_core == 2 ? vec3(2.7,.125,.055) : vec3(2.54,1.16,.13);
+		edge_light = mix(edge_light, crown, .84*secondary);
+		gas += secondary * (crown*threads*.69 + vec3(1.52,.97,.62)*light.x*depth.y);
+	}
 	gas = mix(gas, max(gas, edge_light), .425 * shocks.x);
 	gas += edge_light * (.407 * shocks.x + .34 * shocks.y);
 	gas = mix(gas, vec3(3.41, 1.57, .614), .67 * shocks.z * (design == 2 ? .27 : 1.));

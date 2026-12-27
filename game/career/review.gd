@@ -6,7 +6,7 @@ var args := OS.get_cmdline_user_args()
 
 func _ready():
 	if not Profile.isolated:return
-	Profile.quick_start=true # Legacy in-flight exercises start on the course.
+	Profile.quick_start=true # A relay still has a rapid physical departure.
 	if DisplayServer.get_name()!="headless":DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_NO_FOCUS,true)
 	if args.has("--fine"):Profile.graphics=2
 	if args.has("--minimal"):Profile.guides=0
@@ -164,6 +164,12 @@ func _lap(g):
 	g.set_process(false)
 	var before = Profile.credits
 	var tick := 0
+	if g.stage.relay:
+		for n in 4200:
+			if g.airfield.enroute or g.pilot.failed:break
+			g._simulate(Vector4.ZERO)
+		check(g.airfield.enroute and g.pilot.clock==0. and not g.pilot.failed,"relay launch before lap")
+		if fail:return
 	var top:float=g.pilot.actual.y+230.
 	hold(KEY_SHIFT,true)
 	Input.flush_buffered_events()
@@ -284,24 +290,39 @@ func campaign():
 			await click_on(g.overlay.buttons.relay)
 	if fail:return
 	var pre=Profile.credits
-	for perk in ["risk","magnet","cell"]:
+	for choice in 3:
 		await _lap(g)
 		if fail:return
-		if perk=="risk":
+		var draft=g.overlay.draft
+		var build=g.run.build
+		if choice==0:
 			await snap("supply")
+			var held=build.offers[0]
+			draft.pin(0)
 			await pulse(KEY_R)
 			await pulse(KEY_P)
 			check(g.supply and g.run.legs==1 and Profile.credits==pre and not g.demo,"keep supply on restart keys")
-		await click_on(g.overlay.buttons[perk])
-		check(g.stage.leg==g.run.legs and g.stage.region==g.run.legs%3 and g.pilot.d==0.,"relay transition")
-		check(is_equal_approx(g.pilot.energy,1. if perk=="cell" else .45),"supplied energy")
-		check(is_equal_approx(g.run.multiplier,1.5 if perk=="risk" else 1.),"supplied score")
-		check(is_equal_approx(g.run.radius,7.5 if perk=="magnet" else 5.),"supplied radius")
+			check(build.offers[0]==held,"pinned supply survives refresh")
+		await click_on(draft.cards[choice])
+		draft.skip()
+		if draft.phase==draft.OFFERS:
+			await click_on(draft.cards[0])
+			draft.skip()
+		check(draft.phase==draft.SERVICE and build.bay.ready,"service follows last card")
+		draft.service.action("deploy")
+		for n in 900:
+			if not g.transition:break
+			await frames(1)
+		check(g.stage.leg==g.run.legs and g.stage.region==g.run.legs%3 and not g.airfield.enroute and g.pilot.speed==0.,"relay transition")
+		var energy=1. if build.charges("charge") else (build.stat("cell")*.01 if build.has("cell") else .45)
+		check(is_equal_approx(g.pilot.energy,energy),"supplied energy")
+		check(is_equal_approx(g.run.multiplier,(1.+build.stat("risk")*.01)*(2. if build.charges("double") else 1.)),"supplied score")
+		check(is_equal_approx(g.run.radius,5.+build.stat("magnet")),"supplied radius")
 	g.action("pause")
 	await frames(9)
 	await click_on(g.overlay.buttons.finish)
 	await snap("return")
-	check(g.report.legs==3 and g.report.distance==16860. and Profile.credits==pre+g.payment and g.payment>0,"return settlement")
+	check(g.report.legs==3 and g.report.distance==29000. and Profile.credits==pre+g.payment and g.payment>0,"return settlement")
 	await click_on(g.overlay.buttons.routes)
 	await snap("gold")
 	await press("classic")

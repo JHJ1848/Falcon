@@ -33,7 +33,7 @@ func _suite():
 	for frame in 3:
 		for budget in [false,true]:
 			var last := 0.
-			for level in range(1,6):
+			for level in range(1,preload("res://fleet/design.gd").max_level(frame)+1):
 				var length := _kit(frame,level,budget)
 				check(length > last, "wet length %d / %d / %s" % [frame,level,budget])
 				last = length

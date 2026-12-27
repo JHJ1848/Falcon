@@ -12,6 +12,7 @@ var facility
 var recovery=preload("res://airfields/approach.gd").new()
 var phase:=Phase.FLIGHT
 var enroute:=true
+var expedite:=false
 var guidance:=false
 var waiting_exit:=false
 var half:=0.
@@ -47,6 +48,12 @@ var _departure_yaw:=0.
 var _fuel:=0.
 var _used:=0.
 var _lift_time:=-99.
+var _shuttle_time:=-99.
+var _gear_time:=-99.
+var _intro_fade:=0.
+var _startup:=false
+var _array:MultiMeshInstance3D
+var _landing_lights:ShaderMaterial
 var _impact_time:=-99.
 var _skip:Dictionary
 var _braking:=false
@@ -65,11 +72,13 @@ func build(session):
 	_departure_yaw=atan2(Course.axis(750.),750.)
 	facility=Facility.new()
 	add_child(facility)
-	facility.assemble(game.valley,region)
+	facility.assemble(game.valley,region,frame)
+	_nav_array()
 	recovery.field=self
 
 func begin(full:bool):
 	var p=game.pilot
+	expedite=false
 	time=0.
 	_warn_at=0.
 	guidance=false
@@ -90,6 +99,10 @@ func begin(full:bool):
 	hint=""
 	hint_until=0.
 	_lift_time=-99.
+	_shuttle_time=-99.
+	_gear_time=-99.
+	_intro_fade=0.
+	_startup=false
 	_impact_time=-99.
 	refuel=0.
 	award=0
@@ -105,6 +118,7 @@ func begin(full:bool):
 	phase=Phase.FLIGHT
 	enroute=true
 	game.radio.reset()
+	if _array:_array.hide()
 	if game.demo:return
 	p.systems.initialize(self)
 	rotate_speed=roundf(p._clean_stall+([2.,5.,9.][region]))
@@ -127,11 +141,20 @@ func begin(full:bool):
 	gear=1.
 	gear_target=1.
 	compression=Site.PARK_LOAD
+	if _array:
+		_array.show()
+		_landing_lights.set_shader_parameter("clock",0.)
 	_sync(p)
 	game.radio.say("deck" if region==0 else "launch")
 
 func fast_start():
 	if phase!=Phase.HOLD or game.demo:return
+	if not game.classic and game.stage.relay:
+		# Advance the actual launch controller at double rate. All wheel,
+		# catapult, stall, timing-line and contact tests are still live.
+		expedite=true
+		game.flight_input.pointer=Vector2.ZERO
+		return
 	var p=game.pilot
 	p.actual=_skip.at
 	p.speed=_skip.speed
@@ -247,6 +270,8 @@ func _roll(p,dt:float,cmd:Vector4):
 	_power(p,dt,demand,demand>.92)
 	if region==0:
 		if demand>.62 and thrust>.91 and not catapult:
+			_shuttle_time=time
+			game.radio.effect("catapult",1.-.035*frame)
 			catapult=true
 			phase=Phase.ROLL
 	elif thrust>.26 and demand>.15:
@@ -265,7 +290,7 @@ func _roll(p,dt:float,cmd:Vector4):
 	elif demand<.1:friction+=2.6
 	p.acceleration=drive-friction-.00014*p.speed*p.speed
 	p.speed=clampf(p.speed+p.acceleration*dt,0.,p._cruise)
-	var assist:bool=p.computer.enabled
+	var assist:bool=p.computer.enabled or expedite
 	var side:float=p.actual.x-position.x
 	steering=move_toward(steering,cmd.x,dt*3.) if region!=0 else 0.
 	var turn:=steering*(.147 if not assist else .04)-side*(.013 if assist else .004)
@@ -303,7 +328,7 @@ func _climb(p,dt:float,cmd:Vector4):
 	var forward:Vector3=(Course.guide(8.)-goal).normalized()
 	var far:float=maxf(0.,p.actual.z)
 	var lead:=clampf(far,45.,180.)
-	var assist:bool=p.computer.enabled
+	var assist:bool=p.computer.enabled or expedite
 	var dest_y:float=goal.y+(48. if not p.navigating else 0.)
 	var slope:=clampf((dest_y-p.actual.y)/lead,-.12,.14)
 	var offset:=clampf((goal.x-p.actual.x)/lead,-.27,.27)
@@ -336,14 +361,17 @@ func _climb(p,dt:float,cmd:Vector4):
 	p.actual+=_wind*dt*(.13 if assist else .6)*smoothstep(0.,2.,age)
 	if clearance>4. and gear_target>0.:
 		gear_target=0.
+		_gear_time=time
 		flap_target=0.
 		game.radio.say("climb")
+		game.radio.effect("retract",1.+.07*frame)
 	_sync(p)
 	if p.actual.y<=deck_height(p.actual)+1. or far>position.z+half+40.:
 		_fail("爬升不足")
 		return
 	if p.actual.z>0.:return
 	enroute=true
+	expedite=false
 	phase=Phase.FLIGHT
 	p.engine.fuel_kg=_fuel
 	p.engine.used=_used
@@ -371,11 +399,24 @@ func _actuators(p,dt:float):
 # or ghost samples can run before the player physically crosses z=0.
 func before_step(dt:float,cmd:Vector4)->bool:
 	if game.demo:return false
-	time+=dt
-	var p=game.pilot
 	var pad:int=game.controller.device
 	var pedal:=pad>=0 and Input.get_joy_axis(pad,JOY_AXIS_TRIGGER_LEFT)>.18
-	_braking=(game.flight_input.touch_brake or Input.is_key_pressed(KEY_CTRL) or pedal) and not catapult
+	var pressed:bool=game.flight_input.touch_brake or Input.is_key_pressed(KEY_CTRL) or pedal
+	_braking=pressed and not catapult
+	if expedite and not enroute:
+		if absf(cmd.y)>.6 or absf(cmd.x)>.6 or pressed:
+			expedite=false
+		else:
+			cmd.w=1.
+			if phase!=Phase.CLIMB:cmd.y=.91
+			_step(dt,cmd)
+			if not enroute and not game.pilot.failed:_step(dt,cmd)
+			return true
+	return _step(dt,cmd)
+
+func _step(dt:float,cmd:Vector4)->bool:
+	time+=dt
+	var p=game.pilot
 	_actuators(p,dt)
 	p.request=cmd
 	if enroute:sortie_time+=dt
@@ -468,6 +509,14 @@ func _rollout(p,dt:float,cmd:Vector4):
 
 func advance(dt:float):
 	var p=game.pilot
+	if _array and _array.visible:
+		if enroute or p.failed:_array.hide()
+		else:_landing_lights.set_shader_parameter("clock",time)
+	if not enroute and not _startup and time>.035:
+		_startup=true
+		game.radio.effect("boot",1.+.04*region)
+	if expedite or phase!=Phase.HOLD or thrust>.06 or Profile.still or p.request.w>.1:
+		_intro_fade=minf(1.,_intro_fade+dt*3.85)
 	if game.expedition:
 		game.expedition.advance(dt)
 		_wind=game.expedition.wind
@@ -508,6 +557,9 @@ func camera():
 	var rumble:=Vector3(sin(time*63.),cos(time*81.)+sin(p.actual.z*1.034),cos(time*77.))
 	rumble*=.012*thrust+.065*v if shaking else 0.
 	var axes:Basis=game.flight_axes()
+	var strike:=maxf(0.,time-_shuttle_time)
+	var punch:=exp(-strike*5.)*float(Profile.shake)
+	rumble.z+=.55*punch*cos(23.*strike)
 	if game.viewmode==4:
 		cam.position+=axes*rumble*.22
 		cam.rotate_object_local(Vector3.RIGHT,pitch_up*.69 if on_ground() else 0.)
@@ -523,8 +575,64 @@ func camera():
 		var eye:Vector3=p.actual+axes*(arm+rumble)
 		eye.y=maxf(eye.y,deck_height(eye)+1.16)
 		var target:Vector3=p.actual+axes*Vector3(0.,1.71+onset*2.68,-4.)
+		var lens_angle:=54.4+onset*8.2+thrust*2.5+lift*1.8+punch*5.4
+		if not Profile.still and not expedite and not game.classic:
+			var opening:=(1.-_intro_fade)*(1.-smoothstep(1.66,2.48,time))
+			if opening>0.:
+				# Three different approach directions; throttle breaks the
+				# move immediately and never waits for a title or a timer.
+				var outer:Vector3=[Vector3(-28.,15.,39.),Vector3(21.,13.,47.),Vector3(-19.,10.,43.)][region]
+				var inwards:=smoothstep(.19,1.27,time)
+				var close:=Vector3(-2.49 if region!=1 else 2.49,1.04,11.35+frame*.44)
+				var inspect:=outer.lerp(close,inwards)
+				var align:=Vector3(0.,.45,2.19).lerp(Vector3(-1.4 if region!=1 else 1.4,.25,5.21),inwards)
+				eye=eye.lerp(p.actual+axes*inspect,opening)
+				target=target.lerp(p.actual+axes*align,opening)
+				lens_angle=lerpf(lens_angle,43.-inwards*6.,opening)
+			if phase==Phase.CLIMB and p.computer.enabled:
+				var age:=time-_gear_time
+				var capture:=smoothstep(.01,.44,age)*(1.-smoothstep(.66,1.43,age))
+				capture*=1.-smoothstep(.1,.6,Vector2(p.request.x,p.request.y).length())
+				var s:=1. if region==0 else -1.
+				eye=eye.lerp(p.actual+axes*Vector3(6.3*s,-2.41,9.37),capture)
+				target=target.lerp(p.actual+axes*Vector3(.97*s,-.64,.77),capture)
+				lens_angle=lerpf(lens_angle,40.,capture)
+			eye.y=maxf(eye.y,deck_height(eye)+.79)
 		var view:=Basis.looking_at((target-eye).normalized(),Vector3.UP)
 		cam.position=cam.position.lerp(eye,blend)
 		cam.basis=cam.basis.slerp(view,blend)
-		cam.fov=lerpf(cam.fov,54.4+onset*8.2+thrust*2.5+lift*1.8,blend)
+		cam.fov=lerpf(cam.fov,lens_angle,blend)
 	else:cam.position.y=maxf(cam.position.y,deck_height(cam.position)+.28)
+
+func _nav_array():
+	# Recessed parallel sequencing strips. Per-instance coordinates keep
+	# both sides in lockstep over an actual launch, including fast start.
+	var total:int=[20,36,44][region]
+	var pitch:float=(start_z+half-12.)/(total-1.)
+	var lateral:float=[3.18,8.06,8.06][region]
+	var lamp:=CylinderMesh.new()
+	lamp.top_radius=.094
+	lamp.bottom_radius=.126
+	lamp.height=.025
+	lamp.radial_segments=10
+	lamp.rings=0
+	var lights:=MultiMesh.new()
+	lights.transform_format=MultiMesh.TRANSFORM_3D
+	lights.use_custom_data=true
+	lights.mesh=lamp
+	lights.instance_count=2*total
+	for k in total:
+		for side in 2:
+			var offset:=Vector3(lateral*(2*side-1),.027,start_z-k*pitch)
+			var xform:=Transform3D(Basis.from_scale(Vector3(1.,1.,2.12)),offset)
+			lights.set_instance_transform(k*2+side,xform)
+			lights.set_instance_custom_data(k*2+side,Color(float(k)/(total-1.),float(k>total-4),float(region==2),1.))
+	_landing_lights=ShaderMaterial.new()
+	_landing_lights.shader=preload("res://airfields/launch_lights.gdshader")
+	_array=MultiMeshInstance3D.new()
+	_array.name="RunwaySequencer"
+	_array.multimesh=lights
+	_array.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_array.material_override=_landing_lights
+	_array.hide()
+	add_child(_array)

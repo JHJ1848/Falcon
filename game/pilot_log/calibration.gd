@@ -53,12 +53,15 @@ static func recharge_factor(option:int)->float:
 
 # The profile has just made an independent engine data copy. Never mutate
 # the shared JSON or the six stock skill definitions in the process.
+static func dry_ratio(frame:int,maps:Array)->float:
+	return 1.-LEAN_GAIN[frame]*.01 if maps[ENGINE]==2 else 1.
+
 static func configure(p,frame:int,maps:Array):
 	var engine=p.engine
 	if maps[ENGINE]==1:
 		engine.data.tsfc_wet*=1.+WET_PENALTY[frame]*.01
 	elif maps[ENGINE]==2:
-		var ratio:float=1.-LEAN_GAIN[frame]*.01
+		var ratio:=dry_ratio(frame,maps)
 		engine.data.tsfc_wet*=ratio
 		engine.data.tsfc_dry*=ratio
 	if "computer" in p:

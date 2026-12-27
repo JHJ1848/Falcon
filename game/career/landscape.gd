@@ -154,7 +154,8 @@ func _survey():
 	var prepend:=0 if Course.stage.get("free",false) else int(Site.EXTENSION/STEP)
 	var survey_rows:=floori(float(field.size())/STRIP)-1
 	var available:=survey_rows-rows+prepend
-	var start:=1+posmod(Course.stage.seed,available)
+	var wrap:=available<=0
+	var start:=1+posmod(Course.stage.seed,survey_rows-1 if wrap else available)
 	var count:=rows*STRIP
 	ground.resize(count)
 	var normals:=PackedVector3Array()
@@ -167,10 +168,20 @@ func _survey():
 		var floor_y:=Course.altitude(d)-26.
 		var closing:=smoothstep(Course.END+320.,Course.END+2190.,d)
 		var source:=(1+posmod(start-1+j-prepend,survey_rows))*STRIP
+		var shoulder_scale:=1.
+		if wrap:
+			# Reflect the survey instead of joining unrelated heights. Modulate
+			# only the outside ridges. The surveyed corridor stays flyable.
+			var span:=survey_rows-1
+			var row:=span-absi(span-posmod(start-1+j-prepend,2*span))
+			source=(1+row)*STRIP
+			shoulder_scale=1.+.23*sin(.00151*d+region)+.14*sin(.00071*d+start)
 		var offset:=j*STRIP
 		for k:int in STRIP:
 			var x:=field[k]
 			var y:=field[source+k]
+			if wrap and absf(x)>88. and region!=0:
+				y*=lerpf(1.,shoulder_scale,smoothstep(88.,480.,absf(x)))
 			if closing>0. and region!=0 and absf(x)<650.:
 				# Continue the valley into a high saddle beyond the finish.
 				var shoulder:=field[source+69]

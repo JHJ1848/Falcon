@@ -5,6 +5,7 @@ var spec:Dictionary
 var free_roam:=false
 var moving:=false
 var fading:=false
+var abandoned:=false
 var cover:Texture2D
 var shade:GradientTexture2D
 var tick:=0.
@@ -17,6 +18,20 @@ const KITS=[
 	["carrier/Tideway","carrier/FlightSystems"],
 	["ground/apron","land/Azimuth","land/MesaButtes","land/MesaTower","land/MesaVault","land/Spur04"],
 	["ground/apron","land/Azimuth","land/PolarBerms","land/PolarTower","land/PolarVault","land/IceStation"]]
+
+# A relay stop knows the destination before it knows the chosen upgrade.
+# Keep a single loader and promote it to the visible curtain on takeoff.
+func standby(stage:Dictionary):
+	spec=stage
+	hide()
+	set_process(false)
+	RenderQuality.add_child(self)
+	warm()
+
+func abandon():
+	abandoned=true
+	held.clear()
+	if not moving:queue_free()
 
 func present(stage:Dictionary,explore:bool=false):
 	spec=stage
@@ -33,7 +48,11 @@ func present(stage:Dictionary,explore:bool=false):
 	layer.name="Departure"
 	layer.layer=23
 	RenderQuality.add_child(layer)
-	layer.add_child(self)
+	if is_inside_tree():
+		reparent(layer,false)
+		set_process(true)
+		show()
+	else:layer.add_child(self)
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter=MOUSE_FILTER_STOP
 	queue_redraw()
@@ -44,11 +63,25 @@ func warm():
 	if DisplayServer.get_name()=="headless":
 		moving=false
 		return
+	moving=true
+	if not visible:
+		# Give the draft its first frame before doing any work.
+		await get_tree().process_frame
+		if abandoned:
+			moving=false
+			queue_free()
+			return
 	var Landscape=load("res://career/landscape.gd")
 	var Outcrops=load("res://career/escarpment/cliffs.gd")
 	var photo=Landscape.SKY_INDEX[spec.region][spec.weather]
 	var files=[Profile.AIRFRAMES[Profile.active],"res://surface/"+Landscape.SKIES[photo]+"_4k.hdr",
 		"res://propulsion/AX72_outlet.glb","res://impact/hulls.res","res://impact/fractures.res"]
+	if spec.get("relay",false):
+		for i in Profile.AIRFRAMES.size():
+			if Profile.owned[i] and i!=Profile.active:files.append(Profile.AIRFRAMES[i])
+			if Profile.owned[i]:
+				for item in preload("res://fleet/ports.gd").preload_list(i):
+					if item not in files:files.append(item)
 	for kit in KITS[spec.region]:files.append("res://airfields/"+kit+".glb")
 	for i in (2 if Profile.low_fx() else 3):
 		files.append("res://airfields/ramp/parked_%d.glb"%((spec.region+i)%3))
@@ -58,10 +91,17 @@ func warm():
 		for part in ["_albedo","_normal"]:
 			files.append("res://career/stone/"+atlas+part+".jpg")
 	for cliff in Outcrops.NAMES:files.append("res://career/escarpment/"+cliff+".res")
+	await _load_batches(files)
+
+func _load_batches(files:Array):
 	moving=true
-	# Small batches keep startup responsive without pegging every CPU.
-	for start in range(0,files.size(),3):
-		var group=files.slice(start,start+3)
+	# Issue at most one request per frame behind the active cards. A quick
+	# pick promotes the loader to the normal three-resource batches.
+	var start:=0
+	while start<files.size() and not abandoned:
+		var count:=3 if visible else 1
+		var group=files.slice(start,start+count)
+		start+=count
 		var requests=[]
 		for path in group:
 			if ResourceLoader.load_threaded_request(path,"",false)==OK:requests.append(path)
@@ -69,9 +109,12 @@ func warm():
 			while ResourceLoader.load_threaded_get_status(path)==ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 				await get_tree().process_frame
 			var asset=ResourceLoader.load_threaded_get(path)
-			if asset:held.append(asset)
+			# Drain already-issued requests even on an early return to base.
+			if asset and not abandoned:held.append(asset)
 			progress=float(held.size())/files.size()
+		if not visible and not abandoned:await get_tree().process_frame
 	moving=false
+	if abandoned:queue_free()
 
 func depart():
 	if fading:return

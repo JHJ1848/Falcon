@@ -399,7 +399,7 @@ func _map_summary()->String:
 	if station>=Tune.SKILL_Q:
 		var slot:=station-Tune.SKILL_Q
 		var tier:int=Profile.software[frame][Tune.Avionics.SCHEDULER]
-		return "生效 %.2f s     /     冷却 %.2f s"%[Tune.skill_time(frame,slot,choice),Tune.skill_cd(frame,slot,choice,tier)]
+		return "生效 %.2f s     /     冷却 %.2f s"%[Tune.skill_time(frame,slot,choice),Tune.skill_cd(frame,slot,choice,tier)*maxf(.50,1.-Profile.depot.stats(frame,Profile.levels[frame]).reset*.01)]
 	# Derive a preview on a detached pilot. Its stock integrator has already
 	# applied the current maps. Re-establish just the trial baselines.
 	var demo=Garage.pilot(frame,Profile.levels[frame])
@@ -411,7 +411,8 @@ func _map_summary()->String:
 		var roll:float=demo.roll_limit()/book.roll_factor(frame)*Tune.roll_factor(frame,choice)
 		return "滚转 %.1f°/s     /     失速 %.1f km/h"%[rad_to_deg(roll),threshold*3.6]
 	var top:float=demo._sprint-Tune.sprint_delta(frame,baseline)+Tune.sprint_delta(frame,selected)
-	var seconds:float=demo._duration-Tune.duration_delta(frame,baseline)+Tune.duration_delta(frame,selected)
+	top=Profile.Design.redline(top,demo.kit)
+	var seconds:float=demo._duration+(Tune.duration_delta(frame,selected)-Tune.duration_delta(frame,baseline))*(1.+demo.kit.capacity*.01)
 	return "平飞加力 %.1f km/h     /     持续 %.2f s"%[top*3.6,seconds]
 
 func _refresh_maps():

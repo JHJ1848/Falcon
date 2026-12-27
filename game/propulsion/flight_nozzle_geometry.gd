@@ -212,7 +212,7 @@ func _leaves() -> void:
 		if _form.level >= 3:
 			for side in [-1., 1.]:
 				_rib(t, .617, .911, side*.817, .116, .036, Tool.STEEL)
-		if _form.level == 5:
+		if _form.level >= 5:
 			for side in [-1., 1.]:
 				_rib(t, .706, .961, side*.455, .18, .039, Tool.TILE)
 	if _form.level >= 4:

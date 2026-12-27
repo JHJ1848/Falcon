@@ -78,7 +78,7 @@ func apply(rig:Node3D, frame:int, paint:int, grade:int, serial:int) -> void:
 			layer.set_shader_parameter("offset",offset)
 			layer.set_shader_parameter("plates",plate)
 			layer.set_shader_parameter("surface_map",texture)
-			layer.set_shader_parameter("finish",(grade-1)*.25)
+			layer.set_shader_parameter("finish",Profile.Design.trim(grade))
 			node.set_surface_override_material(i,layer)
 			materials.append(layer)
 
@@ -89,12 +89,12 @@ func bind_moving(units:Array, grade:int) -> void:
 		if unit.has_method("surface_finish"):
 			var surface:ShaderMaterial=unit.surface_finish()
 			secondary.append(surface)
-			surface.set_shader_parameter("finish",(grade-1)*.25)
+			surface.set_shader_parameter("finish",Profile.Design.trim(grade))
 		for geo in unit.find_children("*","GeometryInstance3D",true,false):
 			var mat:Material=geo.material_override
 			if mat is ShaderMaterial and mat.has_meta("aero_shell") and not secondary.has(mat):
 				secondary.append(mat)
-				mat.set_shader_parameter("finish",(grade-1)*.25)
+				mat.set_shader_parameter("finish",Profile.Design.trim(grade))
 
 func set_grade(t:float) -> void:
 	for mat in materials:mat.set_shader_parameter("finish",t)

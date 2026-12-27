@@ -15,6 +15,7 @@ var paused := false
 var result_shown := false
 var supply := false
 var _ended := false
+var _finish_cut:=0
 var countdown := 0. # Kept for legacy photo and demonstration consumers.
 var overlay
 var signals
@@ -25,6 +26,9 @@ const MOUNTS=[0,4,1,2,3]
 const AIRCRAFT_LAYER:=Landscape.AIRCRAFT_LAYER
 var report := {}
 var relay_distance := 0.
+var relay_drive
+var relay_fx
+var _standby
 var shake := 0.
 var steer := Vector3.ZERO
 var transition := false
@@ -36,9 +40,17 @@ func select_flight():
 	HUD = preload("res://career/instruments.gd")
 	if Profile.stage_id < 0 or not Profile.unlocked(Profile.stage_id):
 		Profile.stage_id = 0
-	stage = Stages.get_stage(Profile.stage_id)
 	pilot = FreePilot.new() if Profile.manual else Aviator.new()
-	run = Run.new()
+	stage = _new_route(Profile.stage_id,not Profile.manual)
+
+func _new_route(id:int,automatic:bool)->Dictionary:
+	run=Run.new()
+	relay_distance=0.
+	if id==Profile.RELAY_ID and not automatic:
+		run.build=load("res://career/relay/loadout.gd").new()
+		run.build.bay.start(Profile.active)
+		return run.build.stage_for(0)
+	return Stages.get_stage(id)
 
 func create_panel():
 	return Overlay.new()
@@ -106,9 +118,9 @@ func _begin_leg(perk:String,from_checkpoint:=false):
 	paused = false
 	shake = 0.
 	overlay.close_panel()
-	if stage.leg>0 and perk!="cell": pilot.energy=.45
 	if from_checkpoint:run.resume_at_gate(pilot)
 	else:run.begin(stage,self,perk)
+	if stage.relay and not demo:run.build.bay.apply(pilot)
 	if not is_instance_valid(airfield) or airfield.get_parent()!=valley:
 		open_airfield()
 		if stage.get("free",false) and Profile.operation<0:
@@ -121,7 +133,8 @@ func _begin_leg(perk:String,from_checkpoint:=false):
 			operation=preload("res://operations/operations.gd").new()
 			add_child(operation)
 		operation.begin(self,Profile.operation)
-	airfield.begin(not (demo or stage.relay or from_checkpoint) and (_force_launch or not Profile.quick_start))
+	airfield.begin(not (demo or from_checkpoint) and (stage.relay or _force_launch or not Profile.quick_start))
+	if stage.relay and not demo and Profile.quick_start and not _force_launch:airfield.fast_start()
 	_force_launch=false
 	countdown=0.
 	recording.reset()
@@ -133,6 +146,16 @@ func _begin_leg(perk:String,from_checkpoint:=false):
 	else:
 		contact=Contact.new() if demo else WorldContact.new()
 		contact.bind(self)
+	relay_drive=null
+	if stage.relay and not demo:
+		if not relay_fx:
+			relay_fx=load("res://career/relay/effects.gd").new()
+			add_child(relay_fx)
+			relay_fx.setup(self)
+			overlay.prepare_relay()
+		relay_drive=load("res://career/relay/drive.gd").new()
+		relay_drive.install(self,run.build)
+	if relay_fx:relay_fx.tune(relay_drive)
 	if is_instance_valid(surface_fx):surface_fx.free()
 	surface_fx=preload("res://career/surface_fx.gd").new()
 	add_child(surface_fx)
@@ -155,22 +178,60 @@ func _travel(next_stage:Dictionary,perk:String):
 	disarm_controls()
 	_muffle(true)
 	overlay.close_panel()
-	var curtain=preload("res://career/departure.gd").new()
+	var primed:=is_instance_valid(_standby)
+	var curtain=_standby if primed else preload("res://career/departure.gd").new()
+	_standby=null
 	curtain.present(next_stage)
 	await get_tree().process_frame
 	await get_tree().process_frame
+	if primed:
+		while curtain.moving:await get_tree().process_frame
+	elif next_stage.relay:await curtain.warm()
 	_change_course(next_stage,perk,false)
 	curtain.depart()
+
+func _release_standby():
+	if is_instance_valid(_standby):_standby.abandon()
+	_standby=null
+
+func _exit_tree():
+	_release_standby()
+	super._exit_tree()
+
+func _swap_aircraft():
+	_exit_cabin()
+	if is_instance_valid(deck):deck.free()
+	if crash:
+		crash.restore()
+		crash=null
+	recording.retire_model()
+	if relay_fx:relay_fx.shell.reparent(relay_fx,false)
+	for trail in trails:trail.free()
+	trails.clear()
+	outlets.clear()
+	controls.clear()
+	wings.clear()
+	ship.free()
+	jets=preload("res://propulsion/flight_jets.gd").new()
+	prop_sound.configure_flight(airframe,Profile.levels[airframe][0])
+	_mount_aircraft()
+	for visual in ship.find_children("*","VisualInstance3D",true,false):
+		if visual.layers!=0:visual.layers=1<<(AIRCRAFT_LAYER-1)
+	if relay_fx:relay_fx.rebind()
 
 func _change_course(next_stage:Dictionary,perk:String,automatic:bool):
 	# Keep live meshes and camera mounts. A fresh landscape is needed only
 	# on a genuine course change. R is a cheap same-stage restart.
-	var rebuild = stage.id != next_stage.id or stage.leg != next_stage.leg
+	var frame:int=run.build.bay.active if next_stage.relay and not automatic else Profile.active
+	var swap:bool=frame!=airframe
+	var rebuild = swap or stage.id != next_stage.id or stage.leg != next_stage.leg or stage.seed!=next_stage.seed
 	stage = next_stage
 	demo = automatic
 	var carry = pilot.computer if next_stage.leg>0 and not demo and pilot.navigating else null
 	pilot = Aviator.new() if demo else FreePilot.new()
-	Profile.configure(pilot)
+	airframe=frame
+	Profile.configure(pilot,airframe)
+	if swap:_swap_aircraft()
 	if carry:
 		pilot.computer.enabled=carry.enabled
 		pilot.computer.spent=carry.spent
@@ -188,9 +249,7 @@ func reset(auto:bool):
 	_accept_loss()
 	if stage.relay and not demo and run.legs>0 and report.is_empty():
 		_settle(true,"安全返航")
-	run = Run.new()
-	relay_distance = 0.
-	_change_course(Stages.get_stage(stage.id),"",auto)
+	_change_course(_new_route(stage.id,auto),"",auto)
 
 func _notification(what):
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready() and not Profile.isolated:
@@ -254,11 +313,16 @@ func _menu(page:String):
 	Profile.return_page = page
 	get_tree().change_scene_to_file.call_deferred("res://menu/Menu.tscn")
 
+func continue_relay():
+	if not supply or transition or run.build.opened or not report.is_empty():return
+	if not run.build.bay.deploy(run.build):return
+	_travel(run.build.next_stage,"")
+
 func action(id:String):
 	if leaving or transition:return
 	# During a supply stop only a new perk or explicit return can end it.
 	# Ignore a repeated restart/demo key left down as the previous leg ends.
-	if supply and id not in ["magnet","cell","risk","finish"]:return
+	if supply and id!="finish":return
 	match id:
 		"assist":
 			if paused and not demo:pilot.computer.toggle()
@@ -287,16 +351,11 @@ func action(id:String):
 		"next","relay":
 			var next_id:int = 9 if id=="relay" else stage.id+1
 			if not result_shown or not Profile.choose_stage(next_id):return
-			relay_distance = 0.
-			run = Run.new()
-			_travel(Stages.get_stage(next_id),"")
-		"magnet","cell","risk":
-			if supply:
-				_travel(Stages.get_stage(9,run.legs),id)
+			_travel(_new_route(next_id,false),"")
 		"finish":
 			if demo:
 				reset(false)
-			elif stage.relay and (supply or paused):
+			elif stage.relay and (supply or paused) and (not supply or run.build.opened or run.build.bay.ready):
 				paused = false
 				_exit_cabin()
 				supply = false
@@ -342,6 +401,11 @@ func _unhandled_key_input(e):
 	match e.keycode:
 		KEY_ESCAPE:_menu_key()
 		KEY_R:action("retry")
+		KEY_B:
+			if relay_drive and not pilot.victory and not pilot.failed:
+				var shortcut:=not paused
+				if not paused:action("pause")
+				overlay.show_build(shortcut)
 		KEY_F:action("recover")
 		KEY_P:action("demo")
 		KEY_ENTER,KEY_KP_ENTER:
@@ -371,7 +435,15 @@ func _unhandled_key_input(e):
 	get_viewport().set_input_as_handled()
 
 func _input(e):
+	if pilot and pilot.victory and not demo and not supply and not result_shown and not paused and not overlay.visible:
+		if (e is InputEventScreenTouch and e.pressed) or (e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT):
+			get_viewport().set_input_as_handled()
+			_show_result()
+			return
 	if leaving or not is_node_ready(): return
+	if relay_drive and overlay.draft.visible:
+		if overlay.draft.handle(e):get_viewport().set_input_as_handled()
+		return
 	if is_instance_valid(recording) and not photo.active:
 		if recording.active:
 			recording.handle(e)
@@ -437,6 +509,7 @@ func _unhandled_input(e):
 
 func _process(dt):
 	if leaving or paused or transition:return
+	if relay_drive and not pilot.failed and not pilot.victory:dt*=relay_drive.slow
 	airfield.advance(dt)
 	if result_shown or supply:
 		if crash:
@@ -444,7 +517,7 @@ func _process(dt):
 				elapsed+=dt
 				crash.advance(dt)
 				surface_fx.advance(dt)
-		elif not operation and airfield.failure.is_empty():_coast(dt)
+		elif not operation and airfield.failure.is_empty():_coast(dt*.15 if supply else dt)
 		_quiet(dt)
 		return
 	if pilot.failed or pilot.victory:
@@ -457,7 +530,7 @@ func _process(dt):
 		_quiet(dt)
 		if demo:
 			if elapsed>(6.8 if crash else 2.3):reset(true)
-		elif elapsed>(6.25 if crash else (.74 if pilot.failed else 1.08)):
+		elif elapsed>(6.25 if crash else (.74 if pilot.failed else finish_length())):
 			_show_result()
 		return
 	accumulator += minf(dt,.12)
@@ -466,6 +539,7 @@ func _process(dt):
 		_simulate(input_vector())
 		if not demo:recording.sample(STEP)
 		if pilot.failed or pilot.victory:break
+	if relay_drive:relay_fx.sync(dt)
 	update_pose()
 	signals.update(self)
 	if pilot.failed or pilot.victory:_finish_leg_once()
@@ -476,11 +550,16 @@ func _process(dt):
 
 func _simulate(command:Vector4):
 	if airfield.before_step(STEP,command):return
+	var water:float=run.high_water if relay_drive else 0.
+	if relay_drive:relay_drive.before(pilot,STEP)
 	pilot.advance(STEP,command)
 	if pilot.navigating:
 		_pose_shell(false)
-		if not pilot.victory and contact.touches_world(pilot,valley):pilot.failed=true
+		if not pilot.victory and (not relay_drive or pilot.clock>=relay_drive.invincible) and contact.touches_world(pilot,valley):
+			if not relay_drive or not relay_drive.protect(pilot,contact):pilot.failed=true
 		run.advance(pilot,valley)
+		if relay_drive and not pilot.failed:
+			relay_drive.after(pilot,run,STEP,maxf(0.,run.high_water-water))
 		if operation:operation.step(STEP)
 		return
 	if not pilot.failed and not pilot.victory and contact.touches_terrain(pilot,valley):
@@ -498,7 +577,10 @@ func _quiet(dt:float):
 
 func _settle(won:bool,reason:String):
 	if demo or not report.is_empty():return
-	report = Profile.settle(stage,run.stats(pilot,won,reason))
+	_release_standby()
+	var stats:Dictionary=run.stats(pilot,won,reason)
+	if relay_drive:stats["relay_summary"]=run.build.summary()
+	report = Profile.settle(stage,stats)
 	rewarded = true
 	payment = report.reward
 	if report.best and not stage.relay: run.save_record(pilot)
@@ -537,8 +619,13 @@ func _end_leg():
 		return
 	if demo:return
 	signals.pulse(-12.,1.21)
+	_finish_cut=posmod(stage.region+stage.leg/3+airframe,3)
+	radio.effect("line",[1.,1.09,.91][_finish_cut])
+	radio.say("complete",true)
 	if stage.relay:
 		run.bank_leg(pilot)
+		run.build.bay.dock(pilot,stage,run)
+		run.build.arrive(stage,pilot,run)
 		relay_distance = run.distance_done
 	else:_settle(true,"")
 
@@ -547,7 +634,10 @@ func _show_result():
 	if pilot.failed or pilot.victory:_finish_leg_once()
 	if stage.relay and pilot.victory and report.is_empty():
 		supply = true
-		overlay.show_supply(Stages.get_stage(9,run.legs))
+		hud.hide()
+		overlay.show_supply(run.build.next_stage)
+		_standby=preload("res://career/departure.gd").new()
+		_standby.standby(run.build.next_stage)
 	elif not report.is_empty():
 		result_shown = true
 		if crash:crash.hud.hide()
@@ -555,10 +645,21 @@ func _show_result():
 		if operation:overlay.show_operation(report)
 		else:overlay.show_result(report)
 
+func finish_length()->float:
+	if Profile.still:return .58
+	if operation:return 1.08
+	return 1.66 if stage.relay else 1.85
+
 func _coast(dt:float):
 	# Let the jet clear the timing line and bank into open sky as results arrive.
 	if result_shown or supply:elapsed+=dt
-	var t = elapsed
+	var t:float=elapsed
+	var film:bool=not demo and pilot.victory and not Profile.still
+	if film:
+		# Slow only the photograph. Timing, final speed and rewards have
+		# already been frozen on the simulation frame that crossed the line.
+		t=.315*minf(elapsed,1.37)+maxf(0.,elapsed-1.37)
+		if not supply and not result_shown:hud.queue_redraw()
 	var k = 1.-exp(-t*.82)
 	var forward:Vector3 = pilot.heading
 	var frame := flight_axes()
@@ -567,13 +668,25 @@ func _coast(dt:float):
 	ship.position = at
 	ship.basis = frame*Basis(Vector3.BACK,lerpf(-pilot.bank,-.33,k))*Basis(Vector3.RIGHT,.28*k+.025)
 	for trail in trails:trail.visible=false
-	var orbit:float = -.69*k+sin(t*.28)*.17
-	var eye = at+frame*Vector3(35.*sin(orbit),8.+6.*k,36.*cos(orbit))
-	var eye_d = 1.-exp(-dt*5.)
+	var orbit:float=-.69*k+sin(t*.28)*.17
+	var boom:=Vector3(35.*sin(orbit),8.+6.*k,36.*cos(orbit))
+	var lens:=47.
+	if film:
+		var stage_cut:=smoothstep(.04,.52,elapsed)*(1.-smoothstep(1.54,2.75,elapsed))
+		var first:float=[-1.,1.,-1.][_finish_cut]
+		var scale:=1.12 if airframe==2 else 1.
+		var arc:=Vector3(22.*first,3.5+4.*k,15.)
+		if _finish_cut==1:arc=Vector3(18.5,1.5+3.*k,8.+6.*k)
+		elif _finish_cut==2:arc=Vector3(-31.,4.1+6.*k,-25.+elapsed*26.)
+		boom=boom.lerp(arc*scale,stage_cut)
+		lens=lerpf(lens,[43.,54.,35.][_finish_cut],stage_cut)
+	var eye:Vector3=at+frame*boom
+	if film:eye.y=maxf(valley.ground_y(eye)+2.4,eye.y)
+	var eye_d = 1.-exp(-dt*(10. if film else 5.))
 	cam.global_position = cam.global_position.lerp(eye,eye_d)
 	var target_basis = Basis.looking_at((at+Vector3.UP*2.-cam.global_position).normalized(),Vector3.UP)
 	cam.basis = cam.basis.slerp(target_basis,eye_d)
-	cam.fov = lerpf(cam.fov,47.,eye_d)
+	cam.fov = lerpf(cam.fov,lens,eye_d)
 	jets.coast(t,cam)
 
 func cycle_camera():
@@ -637,16 +750,22 @@ func update_camera(axes:Basis):
 	eye.y = maxf(floor_y+2.5,eye.y)
 	var target := lead+Vector3.UP*(5.2+speed_gain*.8-3.4*start)+steer*5.
 	var bank_trim:float = -pilot.bank*.15 if Profile.sway else 0.
+	var vector_hit:float=0.
+	if pilot.skills.active==5 and not Profile.still:
+		vector_hit=smoothstep(0.,.105,pilot.skills.elapsed)*exp(-pilot.skills.elapsed*3.2)
+		eye+=basis.z*(vector_hit*3.8)
+		if Profile.sway:bank_trim-=vector_hit*pilot.aileron*.32
 	if Profile.shake:
 		var impulse := exp(-absf(t-run.last_gate)*9.) if run else 0.
 		eye += Vector3(sin(54.*t),cos(61.*t),sin(44.*t))*(.008+.022*boost+.063*impulse+.015*absf(pilot.roll_rate))
 	cam.position = eye
 	cam.look_at(target,Vector3.UP)
 	cam.rotate_object_local(Vector3.BACK,bank_trim)
-	cam.fov = 58.5 + speed_gain*5.4 + 1.8*boost - start*4.
+	cam.fov = 58.5 + speed_gain*5.4 + 1.8*boost - start*4. + 10.*vector_hit
 
 func route_started():
 	super.route_started()
+	if relay_drive:relay_drive.launched(pilot)
 	# Replace only the very first trajectory point. The run ID, medals,
 	# challenge seed and personal record still belong to this sortie.
 	run.previous=pilot.actual

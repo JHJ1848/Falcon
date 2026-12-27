@@ -61,10 +61,12 @@ func _draw():
 	if compact and Profile.touch_ui:pitch=size.y-155.
 	if f.phase!=Field.Phase.FLIGHT:
 		_runway(p,f,center,pitch)
+		if f.phase==Field.Phase.HOLD and f.time<1.83 and not f.expedite:
+			_self_test(center,f.time)
 	elif f.guidance:
 		_approach(p,f,center,pitch)
-	elif not p.navigating and (f.gear>.02 or f.flaps>.02 or f.brake>.02 or p.systems.limited_fuel()):
-		_configuration(p,f,size.y-166.)
+	elif not p.navigating and (f.gear>.02 or f.flaps>.02 or f.brake>.02):
+		_configuration(p,f,size.y-262. if game.viewmode!=4 else size.y*.49)
 	if f.time<f.hint_until:
 		_pill(f.hint,notice_top() if compact else pitch-52.,AMBER)
 	elif not p.navigating and f.enroute and p.systems.trick==2:
@@ -85,11 +87,8 @@ func _configuration(p,f,y:float):
 		if f.gear>.02 or f.gear_target>.5:flags.append("GEAR %d%%"%roundi(f.gear*100.))
 		if f.flaps>.02 or f.flap_target>.5:flags.append("FLAP %d%%"%roundi(f.flaps*100.))
 		if f.brake>.02:flags.append("BRK %d%%"%roundi(f.brake*100.))
-		var base:=size.y-99. if game.viewmode!=4 else size.y*.57
+		var base:=size.y-162. if game.viewmode!=4 else size.y*.54
 		if not flags.is_empty():readout_text(Vector2(28.,base),336.,"    ".join(flags),15,MINT)
-		if p.systems.limited_fuel():
-			var fuel:float=p.engine.fuel_kg
-			readout_text(Vector2(28.,base-23.),145.,"FUEL  %.1f kg"%fuel,15,WARN if fuel<40. else SKY)
 		return
 	var lines:Array=[
 		["L",("放下" if f.gear>.96 else ("收起" if f.gear<.04 else "收放")),f.gear>.96],
@@ -101,10 +100,6 @@ func _configuration(p,f,y:float):
 	for i in 3:
 		var col:Color=MINT if lines[i][2] else MUTED
 		_type(x+12.+i*98.,y+22.,96.,lines[i][0]+"  "+lines[i][1],14,col,bold)
-	if p.systems.limited_fuel():
-		var kg:float=p.engine.fuel_kg
-		draw_style_box(glass,Rect2(x,y-39.,158.,32.))
-		_type(x+14.,y-17.,124.,"FUEL     %.1f kg"%kg,15,WARN if kg<40. else SKY,gauge)
 
 func _runway(p,f,mid:float,y:float):
 	var deck:bool=f.region==0
@@ -167,6 +162,9 @@ func _runway(p,f,mid:float,y:float):
 		if f.brake>.2:action="制动中    /    松开 "+("制动" if Profile.touch_ui else ("LT" if pad else "Ctrl"))
 		elif not stand and u>.64 and p.acceleration>0.:
 			sub="准备拉起    ·    "+rotate_input
+	if f.expedite:
+		action="快速离场    /    "+("自动爬升" if climb else ("弹射" if deck else "滑跑"))
+		sub="大幅操纵可接管"
 	if compact:
 		_departure(p,f,mid,y,dist,u,action,sub,color,title)
 		return
@@ -248,3 +246,17 @@ func _approach(p,f,mid:float,y:float):
 		_pill(("轻触" if Profile.touch_ui else ("十字键 ↓" if game.controller.device>=0 else "L"))+"    放下起落架",y-45.,AMBER,18)
 	elif a.final and f.flap_target<.5:_pill(("轻触" if Profile.touch_ui else ("十字键 ←" if game.controller.device>=0 else "N"))+"    放下襟翼",y-45.,AMBER)
 	_configuration(p,f,size.y-168.)
+
+func _self_test(mid:float,t:float):
+	var age:=t if not Profile.still else 1.13
+	var y:=size.y*.27
+	var alpha:=1.-smoothstep(1.31,1.83,t)
+	var p=game.pilot
+	var checks:=[p.engine.fuel_kg>0.,game.airfield.gear>.98,not p.systems.thermal_lock,p.skills.active<0]
+	var labels:=["FUEL","GEAR","TEMP","AVION"]
+	for i in 4:
+		var a:=smoothstep(i*.216,i*.216+.187,age)
+		var col:=Color(MUTED,alpha*.42).lerp(Color(MINT if checks[i] else AMBER,alpha),a)
+		var x:=mid-144.+72.*i
+		readout_text(Vector2(x,y),66.,labels[i],14,col,gauge,MID)
+		hud_rule(Vector2(x+8.,y+8.),Vector2(x+8.+50.*a,y+8.),col,2.)

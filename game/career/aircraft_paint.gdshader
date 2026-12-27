@@ -10,6 +10,7 @@ uniform int livery;
 uniform float finish;
 uniform int airframe;
 uniform int zone;
+instance uniform vec3 wing_bus = vec3(0.); // cruise, vector, elapsed
 uniform bool edge_metal;
 uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
 uniform sampler2D serial : hint_default_black, filter_linear_mipmap_anisotropic, repeat_disable;
@@ -250,6 +251,20 @@ void fragment() {
 		ROUGHNESS = mix(0.53 - 0.04 * finish + wear * 0.095, 0.38, gold);
 	}
 	if (livery == 7) EMISSION = trim_paint * (.18 + finish*.12) * gold;
+	if (zone == 1 && airframe == 2 && wing_bus.x + wing_bus.y > .001) {
+		// Use the actual moving skin. The sequencer advances from the wing
+		// root to the outboard jets and follows both halves of the elevon.
+		float reach=abs(part_position.x);
+		float leading=part_position.z-.759*reach+2.74;
+		float track=leading-.36-.15*smoothstep(3.4,3.7,reach);
+		float bus=1.-smoothstep(.026,.061,abs(track));
+		float line=1.-smoothstep(.012,.032,abs(track-.164));
+		float gate=1.-smoothstep(.29,.48,abs(fract(1.54*reach)-.5));
+		float channel=(bus*.82+line*gate)*smoothstep(.33,1.,reach);
+		float sweep=wing_bus.z*11.-reach;
+		float led=smoothstep(-.21,.03,sweep)*(.65+.35*cos(3.4*reach-7.*wing_bus.z));
+		EMISSION+=channel*led*(vec3(.18,2.79,1.87)*wing_bus.x+vec3(.34,1.6,3.7)*wing_bus.y);
+	}
 	ROUGHNESS = clamp(ROUGHNESS + 0.11 * relief.x - 0.15 * rubbed - 0.042 * relief.w, 0.34, 0.84);
 	METALLIC = min(0.8, METALLIC + 0.16 * rubbed);
 	AO = 1.0 - 0.28 * relief.x;

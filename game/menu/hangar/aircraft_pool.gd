@@ -33,7 +33,15 @@ func release_cards(frame:int,handoff:=false):
 	if cards.has(frame) and (handoff or not Profile.touch_ui):keep(cards[frame].model)
 	cards.clear()
 
+func service(frame:int,budget_usec:int=0):
+	if not parked or parked.airframe!=frame:return
+	parked.advance_build(budget_usec)
+	if not parked.matches(frame) and parked.complete():
+		parked.refresh_equipment()
+		if budget_usec<=0:parked.advance_build(0)
+
 func take(parent:Control,frame:int,x:int,y:int,w:int,h:int) -> Preview:
+	if menu.page=="bay":service(frame)
 	var display:Preview
 	if parked and parked.matches(frame):
 		display=parked

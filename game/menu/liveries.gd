@@ -37,7 +37,7 @@ static func sample(menu,parent:Control,i:int,id:int,x:int,y:int,w:int,h:int):
 # Only stock jets match the packaged cards. Upgraded hardware, pilot
 # markings and custom finishes render once from the actual equipment.
 static func stock_card(i:int)->bool:
-	return Profile.paint[i]<Profile.PAINT_NEED.size() and Profile.logbook.serial(i)==-1 and Profile.levels[i].count(1)==8
+	return Profile.paint[i]<Profile.PAINT_NEED.size() and Profile.logbook.serial(i)==-1 and Profile.levels[i].count(1)==Profile.levels[i].size() and Profile.depot.racks[i].is_empty()
 
 static func thumbnail(menu,card:Control,i:int):
 	var style:int=Profile.paint[i]

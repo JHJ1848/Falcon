@@ -24,6 +24,7 @@ var _restore:Array=[]
 var _ghost:Node3D
 var _legs
 var _jets:FlightJets
+var _fittings=preload("res://fleet/installed.gd").new()
 var _wings:Array=[]
 var _panel:=backplate()
 var _flyby:=Vector3.ZERO
@@ -41,6 +42,11 @@ func attach(session):
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hide()
 	set_process(false)
+
+func retire_model():
+	if is_instance_valid(_ghost):_ghost.free()
+	_ghost=null
+	_wings.clear()
 
 func reset():
 	frames.clear()
@@ -78,7 +84,7 @@ func sample(dt:float):
 		Vector4(p.engine.plume(p.skills.extra_speed()),p.engine.n1,p.engine.n2,p.engine.actuator),
 		Vector4(p.engine.burner,p.systems.heat,p.systems.engine_stress(),p.engine.temp),
 		p.engine.low_phase,not a.on_ground() and p.actual.y-a.deck_height(p.actual)>5.,
-		Vector4(p.skills.active+1,p.roll_rate,p.gforce,p.rudder)]
+		Vector4(p.skills.active+1,p.roll_rate,p.gforce,p.rudder),p.elevator-p.aileron]
 	if frames.size()<MAX_FRAMES:frames.append(now)
 	else:
 		frames[_first%MAX_FRAMES]=now
@@ -86,7 +92,7 @@ func sample(dt:float):
 	while not highlights.is_empty() and highlights[0].t<_first/float(HZ):highlights.pop_front()
 
 func _clone():
-	# The equipped aircraft is fixed for the lifetime of this flight scene.
+	# A relay handover retires the previous ghost and all its hardpoints.
 	# Reopening a recording can reuse its meshes, rig and shader instances.
 	if is_instance_valid(_ghost):
 		_ghost.show()
@@ -101,6 +107,7 @@ func _clone():
 	_jets=FlightJets.new()
 	_ghost.add_child(_jets)
 	_jets.setup(i,Profile.levels[i][0],Profile.low_fx())
+	_fittings.fit(_ghost,i,Profile.levels[i])
 	_legs=preload("res://airfields/gear/gear.gd").new()
 	_ghost.add_child(_legs)
 	_legs.build(i,Profile.low_fx())
@@ -266,6 +273,7 @@ func _render():
 	cam.look_at(aim,up)
 	cam.fov=clampf(1780./maxf(1.,pos.distance_to(at)),13.,68.) if mount==4 else [56.,47.,56.,76.][mount]
 	_jets.fly(cursor,cam,fan,thermal,lerp_angle(a[6],b[6],t),state.x,a[7],command)
+	_fittings.update(cursor,thermal.x,lerpf(a[9],b[9],t),roundi(command.x)-1,true,state.x,thermal.y)
 	queue_redraw()
 
 func _draw():

@@ -24,6 +24,8 @@ var zoom:=1.
 var dragging:=false
 var panning:=false
 var rig:Node3D
+var retro=preload("res://fleet/installed.gd").new()
+var bench_time:=0.
 var lens:Camera3D
 var airframe:int
 var auto_turn:=true
@@ -80,7 +82,24 @@ func _init_model(i:int) -> void:
 	add_child(viewport)
 
 func matches(i:int) -> bool:
-	return airframe==i and installed_levels==Profile.levels[i] and _economy==Profile.low_fx()
+	return airframe==i and installed_levels==Profile.levels[i] and _economy==Profile.low_fx() and (not rig or retro.matches(i))
+
+func refresh_equipment() -> void:
+	# The detached aircraft has no camera or inspector. Keep its assembled
+	# wings, gear and interiors and queue just the changed production parts.
+	if not rig or lens or not complete() or retro.matches(airframe):return
+	var changed:Array[int]=[]
+	for slot in 8:
+		var now:int=Profile.levels[airframe][slot]
+		if Profile.Design.production(slot,installed_levels[slot])!=Profile.Design.production(slot,now):
+			changed.append(slot)
+	installed_levels=Profile.levels[airframe].duplicate()
+	retro.fit(rig,airframe,installed_levels)
+	if changed.is_empty():return
+	_assembly=Assembly.new(true)
+	for slot in changed:_fit_unit(slot,_assembly)
+	_assembly.add(surface.bind_moving.bind(units,installed_levels[7]))
+	if 7 in changed:_assembly.add(surface.set_grade.bind(Profile.Design.trim(installed_levels[7])))
 
 func prepare(i:int) -> void:
 	_init_model(i)
@@ -94,6 +113,7 @@ func _mount() -> void:
 	rig=load(Profile.AIRFRAMES[airframe]).instantiate()
 	viewport.add_child(rig)
 	surface.apply(rig,airframe,shown_paint,installed_levels[7],shown_serial)
+	retro.fit(rig,airframe,installed_levels)
 
 func _assemble(slot:int) -> void:
 	assembled=slot
@@ -120,6 +140,7 @@ func recover(previous) -> void:
 	# A pilot may have sampled an uninstalled number or livery.
 	shown_serial=-2 if previous.paint_mode else previous.shown_serial
 	surface=previous.surface
+	retro=previous.retro
 	surface.set_echo(0.)
 	rig=previous.rig
 	rig.reparent(viewport,false)
@@ -206,7 +227,7 @@ func _fit_unit(slot:int, jobs:=Assembly.new()) -> void:
 	else:
 		unit=UNITS[slot].new()
 		viewport.add_child(unit)
-		unit.setup(rig,airframe,slot,installed_levels[slot],surface.palette,jobs)
+		unit.setup(rig,airframe,slot,Profile.Design.production(slot,installed_levels[slot]),surface.palette,jobs)
 	units[slot]=unit
 	unit.name="Station"+str(slot)
 	jobs.add(unit.drive.bind(0.,0.,0.,0.,-1.))
@@ -280,7 +301,7 @@ func install(software:bool, index:int, level:int) -> void:
 		_staged=UNITS[index].new()
 		_staged.visible=false
 		viewport.add_child(_staged)
-		_staged.setup(rig,airframe,index,level,surface.palette,_build)
+		_staged.setup(rig,airframe,index,Profile.Design.production(index,level),surface.palette,_build)
 
 func fitting_status() -> String:
 	return Fixtures.phase(current,fitting)
@@ -292,6 +313,7 @@ func set_fitting(t:float) -> void:
 	if not _replaced and t>=.42:
 		focus.clear()
 		installed_levels[current]=Profile.levels[airframe][current]
+		retro.fit(rig,airframe,installed_levels)
 		demo.configure(installed_levels[current],airframe)
 		_fit_unit(current)
 		camera.survey(self)
@@ -300,7 +322,7 @@ func set_fitting(t:float) -> void:
 		_replaced=true
 	if current==7:
 		var grade:float=Profile.levels[airframe][7]-2+smoothstep(.26,.82,t)
-		surface.set_grade(grade*.25)
+		surface.set_grade(minf(4.,grade)*.25+maxf(0.,grade-4.)*.067)
 
 func end_fit() -> void:
 	station.hide()
@@ -308,7 +330,7 @@ func end_fit() -> void:
 	fitting=-1.
 	_settling=.44
 	units[current].drive(0.,0.,0.,0.,-1.)
-	if current==7:surface.set_grade((installed_levels[7]-1)*.25)
+	if current==7:surface.set_grade(Profile.Design.trim(installed_levels[7]))
 
 func camera_pose() -> void:
 	var feedback:=focus.vibration
@@ -338,6 +360,8 @@ func _process(dt:float) -> void:
 		_arrival=maxf(0.,_arrival-dt)
 		if _arrival==0.:start_demo(false)
 	demo.tick(dt)
+	bench_time+=dt
+	retro.update(bench_time,demo.power[0],sin(bench_time*2.)*demo.activity[2],-1)
 	for i in 8:
 		var motion:=demo.activity[i]>.0 or (fitting>=0. and i==current and not _software)
 		if not motion and i!=0 and not _needs_tick[i]:continue

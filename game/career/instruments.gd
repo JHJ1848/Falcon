@@ -43,6 +43,8 @@ func _draw():
 	var flying:bool = not (game.paused or game.crash or p.failed or p.victory)
 	pause_button.visible = flying and not game.flight_input.enabled and not Profile.touch_ui
 	if not flying:
+		if p.victory and not game.demo and not game.operation and not game.result_shown and not game.supply and not game.paused:
+			_crossed(p)
 		_measured_at=0
 		_measured_fps=0
 		return
@@ -50,6 +52,8 @@ func _draw():
 	var ground:float = game.airfield.deck_height(p.actual)
 	var height:float = maxf(0., p.actual.y - ground)
 	_route(p, game.stage, game.run)
+	if p.clock<2.2 and not game.demo and not game.operation and not game.stage.get("free",false):
+		_route_title(p.clock)
 	if not compact and game.flight_input.enabled and not Profile.touch_ui:
 		draw_style_box(chip,Rect2(size.x-70,21,46,46))
 		_text(size.x-70,50,46,"Esc",15,INK,gauge,HORIZONTAL_ALIGNMENT_CENTER)
@@ -75,6 +79,7 @@ func _draw():
 			_text(29,126,81,fps_label,16,INK,gauge,HORIZONTAL_ALIGNMENT_CENTER)
 	if not compact and game.viewmode!=4 and not Profile.touch_ui:_dials(p, height)
 	if not game.airfield.guidance:_prompts(p, game.stage, game.run, height)
+	if game.stage.relay and game.relay_drive:game.relay_fx.hud(self)
 
 func _chrono(p,stage:Dictionary,run):
 	if game.operation:return # Its deadline and objective replace the race counters.
@@ -269,3 +274,43 @@ func _prompts(p, stage:Dictionary, run, height:float):
 			offset=212. if p.systems.thermal_lock or p.systems.heat>.72 or not p.systems.fault().is_empty() else 169.
 		if compact and not game.demo:offset=notice_top()+(32. if game.airfield.time<game.airfield.hint_until else 0.)
 		_message(run.notice,offset,AMBER if p.clock-run.last_dive<1.5 else SKY,17,1.-smoothstep(1.06,1.5,run.notice_age))
+
+func _route_title(t:float):
+	var stage:Dictionary=game.stage
+	var alpha:=smoothstep(.01,.23,t)*(1.-smoothstep(1.35,2.18,t))
+	var x:=size.x*.5
+	var y:=size.y*.246
+	var advance:=1. if Profile.still else smoothstep(.0,.47,t)
+	var title:String=("%02d    %s"%[stage.leg+1,stage.area]) if stage.relay else stage.name
+	var stamp:="%s    /    %.1f km"%[title,stage.length*.001]
+	var visible_color:=Color(SKY,alpha)
+	readout_text(Vector2(x-241.,y+9.-advance*9.),482.,stamp,21,Color(INK,alpha),bold,HORIZONTAL_ALIGNMENT_CENTER)
+	hud_rule(Vector2(x-71.*advance,y+12.),Vector2(x+71.*advance,y+12.),visible_color,2.)
+
+func _crossed(p):
+	var t:float=game.elapsed
+	var phase:float=game.finish_length()
+	var signal_time:=1.28 if Profile.still else t
+	var fade:=1.-smoothstep(phase-.15,phase,t)
+	var left:=size.x*.068
+	var base:=size.y*.726
+	var stride:=minf(179.,size.x*.184)
+	var reveal:=smoothstep(.0,.31,signal_time)
+	var stage:Dictionary=game.stage
+	var pulse:float=0. if Profile.still else exp(-t*9.7)
+	if pulse>.015:draw_rect(Rect2(Vector2.ZERO,size),Color(.72,.96,1.,.21*pulse))
+	var score:="%s    /    %s"%[stage.area,("航段 %02d 完成"%(stage.leg+1)) if stage.relay else "航线完成"]
+	wash(Rect2(0.,base-67.,minf(size.x,4.7*stride+left),165.),false,.62*fade*reveal)
+	readout_text(Vector2(left,base-19),size.x*.8,score,27,Color(INK,reveal*fade),bold)
+	hud_rule(Vector2(left,base),Vector2(left+4.*stride*reveal,base),Color(PHOSPHOR,reveal*fade),2.5)
+	var values:=[stage.length*.001,p.peak_speed*3.6,p.perfect,game.run.max_chain]
+	var formats:=["%.1f km","%.0f km/h","%02d","× %02d"]
+	var titles:=["航程","最高速度","精准穿门","最高连击"]
+	for i in 4:
+		var k:=smoothstep(.11+.133*i,.51+.133*i,signal_time)
+		var at:=Vector2(left+i*stride,base+38.+(1.-k)*11.)
+		readout_text(at,stride-3.,formats[i]%(values[i]*k),25,Color(PHOSPHOR,k*fade))
+		readout_text(at+Vector2(1.,24.),stride-3.,titles[i],14,Color(MUTED,k*fade),regular)
+	if t>.47:
+		var key:="轻触继续" if Profile.touch_ui else ("A  继续" if game.controller.device>=0 else "Enter  继续")
+		readout_text(Vector2(size.x-220.,size.y-44.),166.,key,15,Color(MUTED,fade),regular,HORIZONTAL_ALIGNMENT_RIGHT)

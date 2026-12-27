@@ -250,7 +250,7 @@ func _emergency(p, readout: bool) -> void:
 	target = game.airfield.landing_target()
 	var range_m: float = target.distance_to(p.actual)
 	progress = .9 * (1. - clampf(range_m/3500., 0., 1.))
-	headline = "返场    %.2f km    %.0f kg" % [range_m*.001,p.engine.fuel_kg]
+	headline = "返场    %.2f km    %.0f kg" % [range_m*.001,2.*p.engine.fuel_kg]
 	good = game.airfield.gear >= .96
 	if not game.airfield.guidance:
 		cue = "轻触进近打开引导" if Profile.touch_ui else "I   开启进近引导"

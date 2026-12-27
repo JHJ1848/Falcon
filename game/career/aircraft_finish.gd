@@ -43,7 +43,7 @@ static func apply(ship: Node3D, airframe: int, levels: Array, livery: int = 0, n
 	if number == -2:
 		number = Profile.logbook.serial(airframe)
 	var camouflaged := livery in [2, 3, 6]
-	var finish := clampi(int(levels[7]), 1, 5) if levels.size() > 7 else 1
+	var finish := clampi(int(levels[7]), 1, Profile.Design.max_level(airframe)) if levels.size() > 7 else 1
 	var cache := {}
 	for mesh: MeshInstance3D in ship.find_children("SM_*", "MeshInstance3D", true, false):
 		var part := String(mesh.name).trim_prefix("SM_")
@@ -78,7 +78,7 @@ static func apply(ship: Node3D, airframe: int, levels: Array, livery: int = 0, n
 				continue
 			var key := (part if camouflaged else str(zone)) + tag
 			if not cache.has(key):
-				cache[key] = _material(tag, airframe, zone, (finish - 1) * 0.25, livery, offset, number)
+				cache[key] = _material(tag, airframe, zone, Profile.Design.trim(finish), livery, offset, number)
 			if cache[key] != null:
 				mesh.set_surface_override_material(surface, cache[key])
 

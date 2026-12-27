@@ -50,13 +50,13 @@ var _last_angles := Vector2.INF
 
 func setup(frame: int, level: int, side: float, budget: bool) -> void:
 	frame = clampi(frame, 0, 2)
-	level = clampi(level, 1, 5)
+	level = clampi(level, 1, preload("res://fleet/design.gd").max_level(frame))
 	_side = signf(side)
 	_budget = budget
 	_lod = -1
 	_last_angles = Vector2.INF
 	vector_angles = Vector2.ZERO
-	var key := frame*5 + level
+	var key := frame*10 + level
 	if not _parts.has(key):
 		_parts[key] = Cartridge.new(frame, level)
 	_kit = _parts[key]

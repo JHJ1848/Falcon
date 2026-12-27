@@ -10,7 +10,7 @@ const HEAT = preload("res://menu/hangar/engine_refraction.gdshader")
 const JET = preload("res://menu/hangar/engine_jet.gdshader")
 const FIELD = preload("res://impact/turbulence.tres")
 const HANGAR = preload("res://menu/hangar.png")
-const CATALOG = preload("res://menu/catalog.json")
+const Design = preload("res://fleet/design.gd")
 class Unit:
 	var side:float
 	var front:Node3D
@@ -55,7 +55,7 @@ var _last_fit := -1.
 
 func setup(ship:Node3D, frame:int, _slot:int, level:int, palette:Array, jobs:=Assembly.new()) -> void:
 	_tool = Pattern.new(frame,level,jobs)
-	var stats:Array = CATALOG.data[frame].parts[0].levels[level-1].stats
+	var stats:Array = Design.catalog[frame].parts[0].levels[level-1].stats
 	_rated = float(stats[0].current)/240.
 	_response = float(stats[1].current)/74.
 	var profile := get_node_or_null("/root/Profile") if is_inside_tree() else null
@@ -64,7 +64,7 @@ func setup(ship:Node3D, frame:int, _slot:int, level:int, palette:Array, jobs:=As
 	_alloy.shader = ALLOY
 	_alloy.set_shader_parameter("field",FIELD)
 	repaint(palette)
-	_alloy.set_shader_parameter("insulation",.18*(level-1)+.19*float(frame==2))
+	_alloy.set_shader_parameter("insulation",.71*Design.trim(level)+.19*float(frame==2))
 	_pitch = Basis(Vector3.BACK,PI/_tool.count)
 	_angles.resize(_tool.count)
 	_link = _tool.anchor()
@@ -155,11 +155,17 @@ func _build(side:float) -> Unit:
 	u.rods = _repeat(u.cartridge,"rod",_tool.count)
 	u.torch = _bounce(root,Vector3(0.,0.,5.41),1.96,.36,Color("ff9a57"))
 	u.reflected = _bounce(root,Vector3(0.,-.26,6.81),4.26,.62,Color("8cafff"))
-	u.jet = _plasma(JET,side,2)
-	u.jet.set_shader_parameter("pitch_m",[1.10,1.21,.99][_tool.frame]+.036*(_tool.level-1))
-	u.jet.set_shader_parameter("suppression",.94 if _tool.frame==2 else .0)
-	u.jet.set_shader_parameter("stability",.23*(_tool.level-1))
-	u.jet.set_shader_parameter("economy",_economy)
+	if _tool.frame==2:
+		var jet=preload("res://propulsion/flight_jet_lite.gdshader") if _economy else preload("res://propulsion/flight_jet.gdshader")
+		u.jet=_plasma(jet,side,2)
+		u.jet.set_shader_parameter("design",2)
+		u.jet.set_shader_parameter("pitch_m",preload("res://propulsion/flight_burn.gd").PITCH_M[2][_tool.level-1])
+		u.jet.set_shader_parameter("pixel_m",54.)
+	else:
+		u.jet = _plasma(JET,side,2)
+		u.jet.set_shader_parameter("pitch_m",[1.10,1.21][_tool.frame]+.036*(_tool.level-1))
+		u.jet.set_shader_parameter("economy",_economy)
+	u.jet.set_shader_parameter("stability",minf(.99,.92*Design.trim(_tool.level)))
 	u.plume = _bounds(root,u.jet)
 	u.heat = _plasma(HEAT,side,1)
 	u.heat.set_shader_parameter("backdrop",HANGAR)
@@ -193,7 +199,7 @@ func _bounds(parent:Node3D, mat:ShaderMaterial) -> MeshInstance3D:
 	var volume := Fab.mesh_node(parent,BoxMesh.new(),mat)
 	volume.set_meta("no_scan",true)
 	volume.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var limit := 1.82 if mat.shader==HEAT else 1.25
+	var limit := 1.95 if mat.shader==HEAT or _tool.frame==2 else 1.25
 	volume.custom_aabb = AABB(Vector3(-limit,-limit,0.),Vector3(2.*limit,2.*limit,10.0))
 	volume.visible = false
 	return volume
@@ -283,7 +289,7 @@ func _iris(u:Unit, flow:float, shift:float, fitting:float) -> void:
 		# Sector trim is active on the cooled high-grade cartridges. The VX's
 		# upper and lower lips open more slowly than its side petals.
 		var limit := 1.-.24*absf(sin(angle)) if _tool.frame==2 else 1.
-		var trim := sin(2.*angle+_clock*2.61+u.side)*.012*_wet if _tool.level==5 else 0.
+		var trim := sin(2.*angle+_clock*2.61+u.side)*.012*_wet if _tool.level>=5 else 0.
 		_angles[j] = stroke+flow*limit+trim
 	for j in _tool.count:
 		var leaf := _leaf(_axes[j],_angles[j])
@@ -325,6 +331,12 @@ func _plume(u:Unit, flow:float) -> void:
 	u.haze.visible = warmth>.026 and not _economy
 	if u.plume.visible:
 		u.plume.position.z = at
+		if _tool.frame==2:
+			var half_y:=_tool.lip+.009*_tool.level+sin(flow*.76)*_tool.reach-.071
+			u.jet.set_shader_parameter("shape",_tool.aspect*Vector2(1.,half_y/maxf(.08,radius)))
+			u.jet.set_shader_parameter("lip_depth",.315+.218*_wet)
+			u.jet.set_shader_parameter("power",_fuel)
+			u.jet.set_shader_parameter("bound",radius*1.65)
 		u.jet.set_shader_parameter("aperture",radius)
 		u.jet.set_shader_parameter("span_z",distance_m)
 		u.jet.set_shader_parameter("run",_fuel)

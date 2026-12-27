@@ -96,7 +96,7 @@ func navigation(game):
 	advisory=p.systems.fault()
 	if p.stalling:advisory="失速"
 	elif p.systems.heat>.83:advisory="高温"
-	elif p.engine.fuel_kg<24.:advisory="低油量"
+	elif p.endurance.alert>0:advisory=["","低油量","航程不足","燃油临界","滑翔"][p.endurance.alert]
 	elif field.guidance and field.recovery.final and agl<60. and config<.96:advisory="放轮"
 	warning=not advisory.is_empty()
 	var focus:=Vector3.INF

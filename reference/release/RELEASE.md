@@ -1,4 +1,4 @@
-# 夜隼 · Falcon　v0.1.0-rc.1
+# 夜隼 · Falcon　v0.1.0-rc.2
 
 ![夜隼，从甲板起飞，越过雪线。](launch.png)
 
@@ -6,7 +6,16 @@
 
 这是一款可离线游玩的中文单机飞行游戏。本次为候选版，桌面端面向 Windows、Linux 和 macOS，另有 Android 触屏预览包。
 
-## 这一版可以玩什么
+## RC.2 新增玩法
+
+- **无限接力**　每段从基地重新起飞，航程由 8 km 逐步增加到 50–53 km。抵达终点选卡后，可以补油、维修或换机再出发。换机保留构筑，依赖插件的卡片在缺少对应硬件时休眠。
+- **玄鳐试装**　进入战机列表，点玄鳐模型，再按 M 或点「模拟装配」。七个接口可自由试配，六级和七级部件可分解、剖视或通电。未解锁也能体验，离开预览时清空试装。
+- **正式改装**　机库按 M 进入装配台。三架战机各有 8、10、14 个改装部位，强化上限分别为 5、6、7 级。完成接力航段可积累蓝图里程与合金，15 种实体插件可解锁 6 种接力专属卡。
+- **飞行与续航**　改进辅助飞行的微调与接管、中央姿态仪和方向提示。关注实际油量、经济速度和预计航程，收油沿绿色航道空中补给。玄鳐可用 Q 延长巡航，用 E 突进转向。
+
+[查看装配与远航指南](../career/装配与远航.md)，了解试装、七槽组合和空中补给。升级时保留原存档目录。Android 继续使用同一预览包名与测试签名，建议直接覆盖安装。
+
+## 飞行模式
 
 - **从地面起飞**　海隼号航母、岩巢山地基地、霜线前沿机场各自有不同的起飞环境。按住加力滑跑，看见拉起提示后抬头。越过正式起点才开始计时。
 - **选一条航线**　九条生涯航线可挑战航门、信标与限时勋章。也可以绕开航门，从任意方向进入终点范围。
@@ -18,11 +27,11 @@
 
 | 平台 | 文件 | 启动方法 |
 |---|---|---|
-| Windows 10/11 x64 安装版 | `Nightfalcon-v0.1.0-rc.1-Windows-x86_64-Setup.exe` | 仅安装到当前用户，开始菜单启动，桌面快捷方式可选。 |
-| Windows x64 便携版 | `Nightfalcon-v0.1.0-rc.1-Windows-x86_64.zip` | 完整解压，打开 `Nightfalcon.exe`。 |
-| Linux x86-64 | `Nightfalcon-v0.1.0-rc.1-Linux-x86_64.zip` | 完整解压，在目录内运行 `./Nightfalcon.x86_64`。若解压工具丢失执行权限，可运行 `chmod +x Nightfalcon.x86_64`。 |
-| macOS 通用版 | `Nightfalcon-v0.1.0-rc.1-macOS-universal.zip` | Intel 和 Apple 芯片共用。解压后打开「夜隼 · Falcon.app」。采用临时签名，尚未公证，系统可能阻止打开。 |
-| Android ARM64 预览版 | `Nightfalcon-v0.1.0-rc.1-Android-arm64-preview.apk` | 使用支持 Vulkan 的 64 位 ARM 设备，横屏游玩。仅供测试，使用本地测试签名。尚未验证真机性能。 |
+| Windows 10/11 x64 安装版 | `Nightfalcon-v0.1.0-rc.2-Windows-x86_64-Setup.exe` | 仅安装到当前用户，开始菜单启动，桌面快捷方式可选。 |
+| Windows x64 便携版 | `Nightfalcon-v0.1.0-rc.2-Windows-x86_64.zip` | 完整解压，打开 `Nightfalcon.exe`。 |
+| Linux x86-64 | `Nightfalcon-v0.1.0-rc.2-Linux-x86_64.zip` | 完整解压，在目录内运行 `./Nightfalcon.x86_64`。若解压工具丢失执行权限，可运行 `chmod +x Nightfalcon.x86_64`。 |
+| macOS 通用版 | `Nightfalcon-v0.1.0-rc.2-macOS-universal.zip` | Intel 和 Apple 芯片共用。解压后打开「夜隼 · Falcon.app」。采用临时签名，尚未公证，系统可能阻止打开。 |
+| Android ARM64 预览版 | `Nightfalcon-v0.1.0-rc.2-Android-arm64-preview.apk` | 使用支持 Vulkan 的 64 位 ARM 设备，横屏游玩。仅供测试，使用本地测试签名。尚未验证真机性能。 |
 
 **Windows 安装与更新**　安装版和便携版二选一。两者共用存档。安装版默认放在 `%LOCALAPPDATA%\Programs\Nightfalcon`，退出游戏后可原位更新，通过「设置 → 应用」卸载，卸载保留存档。请勿将安装目录设为已有便携版目录。Windows 游戏和安装程序均未做发行商数字签名，系统可能提示未知发布者或阻止运行。请从项目发布页下载，并将 `Get-FileHash .\下载的文件名 -Algorithm SHA256` 的结果与 `SHA256SUMS.txt` 核对。校验和可用于确认文件完整性，无法证明发布者身份。
 

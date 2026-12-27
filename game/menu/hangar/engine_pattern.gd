@@ -4,8 +4,8 @@ const Assembly=preload("res://menu/hangar/assembly.gd")
 ## divergent AX-91R and flattened, shielded AX-80S. All dimensions are metres.
 const Tool = preload("res://menu/hangar/engine_turning.gd")
 const AXIS := 1.468
-const PETALS := [[18,18,20,20,22], [14,16,16,18,20], [12,12,14,14,16]]
-const LENGTHS := [[.90,.99,1.06,1.12,1.18], [1.12,1.19,1.26,1.33,1.39], [.83,.91,.97,1.04,1.10]]
+const PETALS := [[18,18,20,20,22], [14,16,16,18,20,22], [12,12,14,14,16,18,20]]
+const LENGTHS := [[.90,.99,1.06,1.12,1.18], [1.12,1.19,1.26,1.33,1.39,1.44], [.83,.91,.97,1.04,1.10,1.146,1.208]]
 const FRONT_HUB := Vector3(.382,-.538,-1.756)
 const FRONT_TILT := Vector3(.235,-.067,1.)
 
@@ -30,8 +30,8 @@ func _init(airframe:int, grade:int, jobs:=Assembly.new()) -> void:
 	hinge_z = 5.225+.022*(level-1)
 	hinge_r = .835+.008*(level-1)
 	lip = [.608,.586,.672][frame]+.022*(level-1)
-	aspect = Vector2(1.055,.875-.017*(level-1)) if frame==2 else Vector2.ONE
-	chevron = [.012,.022,.101][frame]+[0.,.005,.021,.050,.091][level-1]
+	aspect = Vector2(1.15+.006*(level-1),.771-.016*(level-1)) if frame==2 else Vector2.ONE
+	chevron = [.012,.022,.101][frame]+[0.,.005,.021,.050,.091,.103,.116][level-1]
 	front_count = [20,24,18][frame]+(level-1)*2
 	rear_count = [30,34,28][frame]+(level-1)*2
 	# One immutable mesh per distinct moving subassembly, instanced on both engines.

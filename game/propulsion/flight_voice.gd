@@ -63,12 +63,12 @@ func _source(group: Array) -> AudioStreamPlayer3D:
 
 func configure(frame: int, level: int) -> void:
 	frame = clampi(frame, 0, 2)
-	level = clampi(level, 1, 5)
+	level = clampi(level, 1, preload("res://fleet/design.gd").max_level(frame))
 	if _frame == frame and _level == level:
 		return
 	_frame = frame
 	_level = level
-	_grade = float(level - 1) * 0.25
+	_grade = preload("res://fleet/design.gd").trim(level)
 	_engine_id = 0
 	_port.stream = _fan_orders()
 	_starboard.stream = _port.stream
@@ -189,6 +189,8 @@ func drive(engine, dt: float, side: float, master: float) -> void:
 	var aft := 1.0 + 0.28 * side
 	var pair := master * (1.0 - 0.38 * _lost)
 	var ratio: Vector4 = RATIO[_frame]
+	ratio.y*=_mixer.relay_pitch
+	ratio.w*=1.0-(_mixer.relay_pitch-1.0)*.69
 	var color: Vector4 = BALANCE[_frame]
 	var blend := 1.0 - exp(-dt * (14.0 + 6.5 * _grade))
 	_phase = fposmod(_phase + dt * (19.0 + 11.0 * lp + 4.0 * rush), TAU * 3.0)

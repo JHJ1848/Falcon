@@ -284,13 +284,13 @@ func _status():
 		var detail:=PackedStringArray()
 		if f.enroute and f.gear>.02:detail.append("轮 %d%%"%roundi(f.gear*100.))
 		if f.enroute and f.flaps>.02:detail.append("翼 %d%%"%roundi(f.flaps*100.))
-		if p.systems.limited_fuel() or _drawer:detail.append("%.0f kg"%p.engine.fuel_kg)
+		if _drawer and not f.enroute:detail.append("%.0f kg"%(2.*p.engine.fuel_kg))
 		if not detail.is_empty():readout_text(Vector2(27.,y-9.),275.,"   ".join(detail),17,SKY,bold)
 		return
 	draw_style_box(_dash,Rect2(28.,y,244.,52.))
 	draw_string(gauge,Vector2(28.,y+34.),line,CENTER,244.,22,INK)
 	if p.systems.limited_fuel() or f.phase==Field.Phase.FLIGHT and (f.flaps>.02 or f.gear>.02):
 		var status:="轮 %d%%    翼 %d%%"%[roundi(f.gear*100.),roundi(f.flaps*100.)]
-		if p.systems.limited_fuel():status+="    %d kg"%roundi(p.engine.fuel_kg)
+		if not f.enroute:status+="    %d kg"%roundi(2.*p.engine.fuel_kg)
 		draw_style_box(_dash,Rect2(28.,y-41.,244.,37.))
 		draw_string(bold,Vector2(28.,y-16.),status,CENTER,244.,16,SKY)

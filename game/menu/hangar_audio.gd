@@ -1,7 +1,7 @@
 extends Node
 ## Persists across the menu's rebuilt controls. Only the demonstration in the
 ## aircraft viewport uses 3D sources. These are the operator's desk and tools.
-const PAGES := ["bay", "look", "fleet", "buy", "liveries"]
+const PAGES := ["bay", "look", "fleet", "buy", "liveries", "workshop"]
 const ENTER = preload("res://sounds/hangar/Enter.wav")
 const LIST = preload("res://sounds/hangar/List.wav")
 const BACK = preload("res://sounds/hangar/Back.wav")
@@ -86,12 +86,14 @@ const FIT_DB := [-13.5, -14.0, -14.5, -14.5, -13.0, -10.5, -15.0, -14.0]
 var _desk: AudioStreamPlayer
 var _drive: AudioStreamPlayer
 var _fit: AudioStreamPlayer
+var fittings:=preload("res://fleet/foley.gd").new()
 var _fade: Tween
 var _holding := false
 var _focused := true
 var _last_blocked := -300
 
 func _ready() -> void:
+	fittings.bind(self)
 	_desk = _voice()
 	_drive = _voice()
 	_fit = _voice()
@@ -219,15 +221,21 @@ func cancel_hold() -> void:
 # Only called after the profile accepts the displayed quote.
 func installed(software: bool, index: int, level: int) -> void:
 	_release_drive()
+	fittings.legacy(software,index,level)
 	if software:
 		_play(_fit, VERIFIED, -11., 1.0 + 0.018 * index)
 	else:
-		_play(_fit, INSTALL[index], FIT_DB[index] + (0.8 if level == 5 else 0.0))
+		_play(_fit, INSTALL[index], FIT_DB[index] + (0.8 if level >= 5 else 0.0))
 
-func end_fit() -> void:
+func jig_tick(step:int,slot:int,level:int,verb:String,part:String):
+	if audible():fittings.joint(step,slot,level,verb,part)
+
+func end_fit(cut:=true) -> void:
 	if _fit:_fit.stop()
+	if cut:fittings.stop()
 
 func stop_all() -> void:
+	fittings.stop()
 	_holding = false
 	if _fade and _fade.is_valid():_fade.kill()
 	for voice in [_desk, _drive, _fit]:

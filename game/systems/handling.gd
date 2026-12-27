@@ -225,9 +225,7 @@ func adjust_speed(p,dt:float):
 	var airbrake:float=field.brake
 	var drag:float=field.gear*3.1+field.flaps*3.4+airbrake*35.
 	if left_out:drag+=maxf(0.,p.speed-82.)*.135+2.5
-	if p.engine.fuel_kg<=0.:
-		p.speed=maxf(32.,p.speed-(6.+p.G*sin(p.gamma))*dt)
-	else:p.speed=maxf(42.,p.speed-drag*dt)
+	p.speed=maxf(29. if p.engine.fuel_kg<=0. else 42.,p.speed-drag*dt)
 	# Only the open sky allows a sustained supersonic dive. No gain on
 	# a scored route, where the original overdrive limits stay in force.
 	if not p.navigating and p.gamma<-.26 and p.burn_command and not left_out and field.gear<.05:
@@ -235,19 +233,24 @@ func adjust_speed(p,dt:float):
 	else:_breath=maxf(0.,_breath-dt*.54)
 	if _breath>0. and p.speed>182.:
 		p.speed=minf(382.,p.speed+dt*65.*_breath*smoothstep(.07,.54,-p.gamma))
-	if field.guidance:field.recovery.speed(p,dt)
+	if field.guidance and p.engine.fuel_kg>0.:field.recovery.speed(p,dt)
 
 func after(p,dt:float):
 	if not field:return
 	var radio=field.game.radio
 	var cooling:=.038+.026*clampf(p.speed/170.,0.,1.)
 	var load:float=p.engine.burner
-	heat=clampf(heat+dt*(.101*load-cooling*(1.-load)+maxf(0.,p.engine.demand-.88)*.104),0.,1.)
+	var extra:=0.
+	if p.tuned:
+		extra=p.kit.cool*.01+load*p.kit.sys_bleed*.01
+		if p.kit.lv_skin>=6:extra+=cloud*.045
+		if p.skills.active==p.Abilities.ECONOMY:extra+=.086
+	heat=clampf(heat+dt*(.101*load-cooling*(1.-load)+maxf(0.,p.engine.demand-.88)*.104-extra),0.,1.)
 	if heat>.80 and not _temp_warning:
 		_temp_warning=true
 		radio.say("heat",false,10.)
 		if not p.navigating:field.tip("排温过高   /   松开加力降温",2.)
-	if heat<.61:
+	if heat<(.73 if p.tuned and p.kit.lv_thermal>=6 else .61):
 		_temp_warning=false
 		thermal_lock=false
 	if not p.navigating and heat>=.94 and not thermal_lock:

@@ -40,6 +40,8 @@ var _fan: Vector4
 var _thermal: Vector4
 var _command: Vector4
 var _speed: float
+var relay_span:=1.
+var relay_vector:=0.
 
 func setup(frame: int, level: int, budget: bool, wingman: bool = false) -> void:
 	name = "FlightJets"
@@ -182,6 +184,9 @@ func _update_ports(pixels: float) -> void:
 	for i in 2:
 		var u := channels[i]
 		var angles: Vector2 = burn.steering[i]
+		if relay_vector>0.:
+			angles+=Vector2(clampf((_command.z-1.)*.024+_command.y*(.029 if i==0 else -.029),-.115,.115),
+				clampf(_command.w*.6,-.11,.11))*relay_vector
 		var axis := Basis.from_euler(Vector3(angles.x, angles.y, 0.))
 		u.nozzle.vector_angles = angles
 		var live := burn.power[i] / maxf(.001, burn.power.y)
@@ -203,6 +208,8 @@ func _display(i: int, u: Channel, axis: Basis, lip: Vector3, wet: float, pixels:
 	var shape := radii / aperture
 	aperture *= 1. + .23 * (1. - smoothstep(1.3, 5., pixels))
 	var span := burn.length_m[i]
+	if relay_span>1.:
+		span+=(17.5-span)*(1.-exp(-(relay_span-1.)*span/maxf(.1,17.5-span)))
 	u.fire.set_shader_parameter(&"power", power)
 	u.stream.visible = power > .01 and span > .04 and pixels > .31
 	if u.stream.visible:
@@ -212,7 +219,10 @@ func _display(i: int, u: Channel, axis: Basis, lip: Vector3, wet: float, pixels:
 		u.stream.transform = Transform3D(axis, lip - axis.z * inset)
 		u.fire.set_shader_parameter(&"aperture", aperture)
 		u.fire.set_shader_parameter(&"shape", shape)
-		u.fire.set_shader_parameter(&"bound", aperture * (1.54 if burn.frame == 2 else 1.17))
+		u.fire.set_shader_parameter(&"bound", aperture * (1.65 if burn.frame == 2 else 1.17))
+		if burn.frame == 2:
+			u.fire.set_shader_parameter(&"lip_depth",inset)
+			u.fire.set_shader_parameter(&"vector_mode",Vector2(float(burn.mode==Burn.Abilities.ECONOMY),float(burn.mode==Burn.Abilities.VECTOR)))
 		u.fire.set_shader_parameter(&"span_z", span + inset)
 		u.fire.set_shader_parameter(&"phase", burn.time)
 		u.fire.set_shader_parameter(&"wet", wet)
@@ -230,12 +240,13 @@ func _display(i: int, u: Channel, axis: Basis, lip: Vector3, wet: float, pixels:
 		u.air.set_shader_parameter(&"shape", shape)
 		u.air.set_shader_parameter(&"bound", aperture * 2.12)
 		u.air.set_shader_parameter(&"span_z", .62 + span + warmth * 2.47)
-		u.air.set_shader_parameter(&"run", strength * (.68 if burn.frame == 2 else 1.))
+		u.air.set_shader_parameter(&"run", strength * (.83 if burn.frame == 2 else 1.))
 		u.air.set_shader_parameter(&"gust", Vector2(wet, burn.kick + burn.overload))
 		u.air.set_shader_parameter(&"pixel_m", pixels)
 	u.glow.visible = warmth > .04 and pixels > 4.
 	if u.glow.visible:
 		u.glow.position = lip + axis.z * (.35 + .66 * wet)
 		u.glow.light_color = Color("ff9455").lerp(u.reflected, .69 * wet + .091 * burn.kick)
+		if burn.mode==Burn.Abilities.ECONOMY:u.glow.light_color=Color("66e5f2")
 		var flux := .52 * power + .21 * burn.hot[i] + 1.39 * wet + .68 * burn.kick * power
 		u.glow.light_energy = flux * (.54 if burn.frame == 2 else 1.) * (1. + .021 * sin(burn.time * 25. + u.seed))

@@ -13,6 +13,13 @@ var _bank_limit:=0.
 var _pitch_rate:=0.
 var _idle_time:=0.
 var _turn_gain:=0.
+var relay_speed:=0.
+var relay_drive_installed:=false
+var gust_factor:=1.
+var tuned:=false
+var vector_impulse:=0.
+var morph:=0.
+var peak_speed:=0.
 
 func setup(stage:Dictionary,levels:Array):
 	super.setup(stage,levels)
@@ -36,6 +43,24 @@ func setup(stage:Dictionary,levels:Array):
 	stall_speed=_clean_stall
 	_turn_gain=[1.72,1.68,1.74][frame_id]+.022*(levels[3]-1)
 	Profile.logbook.apply_handling(self)
+	if not tuned and not kit.is_empty():
+		tuned=true
+		_sprint+=kit.speed
+		_duration*=1.+kit.capacity*.01
+		_loss*=maxf(.51,1.-kit.loss*.01)
+		roll_gain*=1.+kit.roll*.01
+		_response*=1.+kit.roll*.01
+		_turn_gain*=1.+kit.steer*.01
+		_rates.y+=kit.steer*.17
+		_clean_stall-=maxi(0,levels[2]-5)*3.+kit.sys_morph*.31
+		_guidance*=1.+kit.scan*.00022
+		gust_factor=clampf(1.-kit.wind*.01,.12,1.)
+		computer.relay_authority=1.+kit.steer*.01
+		computer.scan_range=kit.scan
+		skills.reset_factor*=maxf(.50,1.-kit.reset*.01)
+		skills.vector_bonus=kit.vector*.01
+		skills.extra_charge=kit.lv_vector>=6
+		endurance.install(self)
 
 func assisted(lateral:float,vertical:float,sweep:float,boost:float)->Vector4:
 	# Guidance is applied once inside the fixed-step attitude update.
@@ -48,13 +73,24 @@ func pitch_limit()->float:
 	return (.42+.013*(_rates.y-25.))*(1.-.22*fold)*skills.vector_gain()
 
 func bank_response()->float:
-	return 4.3*stability
+	return 4.3*stability*(1.23 if tuned and kit.stages[1]>=6 else 1.)*(1.27 if skills.active==Abilities.ECONOMY else 1.)
 
 func _propulsion(dt:float,trigger:float):
 	var trim=.72 if throttle_trim<0. else throttle_trim
-	var fuel=engine.fuel_kg
+	fuel_ratio=endurance.ratio(self,dt)
 	if systems.thermal_lock:trim=minf(trim,.67)
 	_drive(dt,trigger,trim,3.2,not systems.thermal_lock and engine.fuel_kg>0.)
+	endurance.update(self,dt)
+	if skills.active==Abilities.ECONOMY and not burn_command and absf(bank)<.42 and absf(gamma)<.16:
+		add_energy(.115*dt)
+	if engine.fuel_kg<=0.:
+		# No thrust command, skill or flight director can maintain level
+		# flight with empty tanks. Preserve the kinetic energy of the dive.
+		burn_command=false
+		acceleration=-G*sin(gamma)-(.8+.000077*speed*speed+.57*absf(bank))
+		speed=maxf(29.,speed+acceleration*dt)
+		systems.adjust_speed(self,dt)
+		return
 	if burn_command:
 		_idle_time=0.
 	else:
@@ -63,23 +99,40 @@ func _propulsion(dt:float,trigger:float):
 		_idle_time+=dt
 		if _idle_time>1.15:
 			add_energy(dt*(.045+.04*cos(bank)*cos(gamma))*computer.recharge)
-	# Arcade training has unlimited endurance except during an actual fault.
-	if not navigating and not systems.limited_fuel():engine.fuel_kg=fuel
-	aircraft_kg=7870.+2.*(engine.data.mass_kg+engine.fuel_kg)
+	aircraft_kg=(Profile.Design.FRAMES[frame_id].mass+kit.mass if tuned else 7870.)+2.*(engine.data.mass_kg+engine.fuel_kg)
 	var lever=clampf((engine.n2-.55)/.45,0.,1.)
 	var dry=lerpf(58.,_cruise,lever/.72) if lever<.72 else _cruise+92.*(lever-.72)
-	var target=lerpf(dry,_sprint+skills.extra_speed(),_burn*engine.burner)+8.*fold
+	var target=lerpf(dry,_sprint+skills.extra_speed(),_burn*engine.burner)+8.*fold+relay_speed
 	# A dive trades height for speed. Induced drag increases under load;
 	# swept wings improve top speed but need a higher approach speed.
 	var drag=_loss*(.16*maxf(0.,gforce*gforce-1.)+.85*absf(_pitch_rate))
+	if tuned:
+		morph=move_toward(morph,smoothstep(104.,196.,speed),dt*1.9)
+		drag*=1.-kit.sys_morph*.013*morph
+		if absf(gforce)>3.5:drag*=1.-maxi(0,kit.stages[3]-5)*.15
+		target+=Profile.Design.trim_speed(kit,engine.burner,speed,endurance.wear)
+	if skills.active==Abilities.VECTOR:
+		var direction:=Vector2(request.x,request.y).limit_length()
+		vector_impulse=lerpf(vector_impulse,direction.length(),1.-exp(-dt*24.))
+		var surge:float=(15.+skills.discharge*17.+(kit.thrust if tuned else 0.))*(.47+.53*vector_impulse)
+		target+=surge
+		drag*=.18
+	else:vector_impulse=move_toward(vector_impulse,0.,dt*4.)
 	var gain=lerpf(.245,.68,_burn)
 	var braking:bool=skills.active==Abilities.BRAKE
 	if braking:
 		target=maxf(_cruise*.68,stall_speed+14.)
 		gain=1.9
 	elif skills.extra_speed()>0.:gain=1.95
+	elif skills.active==Abilities.VECTOR:gain=2.05
 	acceleration=clampf((target-speed)*gain-G*1.37*sin(gamma)-drag,-58. if braking else -27.,41.+2.*skills.extra_speed())
-	speed=clampf(speed+acceleration*dt,42.,_sprint+36. if navigating else 382.)
+	if tuned:acceleration/=1.+.00043*kit.mass
+	# Preserve momentum as a timed burst ends instead of clipping the
+	# aircraft to its unmodified ceiling on the very next tick.
+	var ceiling:=minf(408.,_sprint+36.+relay_speed) if navigating else 382.
+	if skills.active==Abilities.VECTOR:ceiling+=48.
+	if relay_drive_installed or frame_id==2:ceiling=maxf(ceiling,speed-58.*dt)
+	speed=clampf(speed+acceleration*dt,42.,ceiling)
 	systems.adjust_speed(self,dt)
 
 func _attitude(dt:float,stick:Vector2):
@@ -122,6 +175,9 @@ func _attitude(dt:float,stick:Vector2):
 		_pitch_rate=computer.pitch_rate
 	else:
 		_pitch_rate=lerpf(_pitch_rate,pitch,1.-exp(-dt*9.))
+	if endurance.glide>0.:
+		var sink:float=lerpf(-.24,-.059,smoothstep(55.,167.,speed))
+		_pitch_rate=lerpf(_pitch_rate,minf(_pitch_rate,(sink-gamma)*2.5),endurance.glide)
 	gamma=clampf(gamma+_pitch_rate*dt,-.94,1.)
 
 	# Coordinated turn, compressed radius for a compact training map.
@@ -141,6 +197,9 @@ func _attitude(dt:float,stick:Vector2):
 	elevator=move_toward(elevator,clampf(-.61*_pitch_rate-.015*gforce,-.32,.20),dt*1.3)
 	rudder=move_toward(rudder,clampf(.23*turn-.044*roll_rate,-.21,.21),dt*1.35)
 
+func track_velocity()->Vector3:
+	return heading*speed+systems.slip*gust_factor
+
 func advance(dt:float,cmd:Vector4):
 	if failed or victory:return
 	clock+=dt
@@ -148,12 +207,13 @@ func advance(dt:float,cmd:Vector4):
 	request=cmd
 	fold=move_toward(fold,request.z,dt*1.1) if frame_id==0 else 0.
 	_propulsion(dt,request.w)
+	peak_speed=maxf(peak_speed,speed)
 	if systems.trick>=0:systems.maneuver(self,dt,Vector2(request.x,request.y))
 	elif systems.field and systems.field.guidance and computer.enabled:
 		systems.field.recovery.fly(self,dt)
 	else:_attitude(dt,Vector2(request.x,request.y))
 	var previous=actual
-	actual+=(heading*speed+systems.slip)*dt
+	actual+=track_velocity()*dt
 	systems.after(self,dt)
 	d=-actual.z
 	pos=Vector2(actual.x,actual.y)
@@ -183,5 +243,7 @@ func _score_gates(previous:Vector3):
 		gates_seen|=1<<i
 		passed+=1
 		var precise:=Vector2(local.x,local.y).length()<=3.5
-		if precise:perfect+=1
+		if precise:
+			perfect+=1
+			skills.precision()
 		events.append({"gate":i+1,"time":clock,"clearance":margin,"fold":fold,"ok":true,"perfect":precise})

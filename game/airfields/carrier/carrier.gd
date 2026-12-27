@@ -66,10 +66,10 @@ var _hold := 0.
 var _recover := false
 
 
-func build(economy: bool) -> void:
+func build(economy: bool, frame: int = -1) -> void:
 	_budget = economy
 	var profile := get_node_or_null("/root/Profile")
-	var frame := clampi(int(profile.get("active")),0,2) if profile else 0
+	if frame<0:frame=clampi(int(profile.get("active")),0,2) if profile else 0
 	var gear = load("res://airfields/gear/gear.gd")
 	_frame_y = gear.HEIGHT[frame]
 	_front_wheel = gear.NOSE_Z[frame]

@@ -53,8 +53,8 @@ func survey(view) -> void:
 		_limits.append(Vector3(Gear.MAIN[frame].x*s,Gear.DECK,Gear.MAIN[frame].z))
 		for y:float in [-.69,.69]:
 			_limits.append(Vector3(1.95*s,y,kit.hinge_z+kit.reach+.09))
-		var ribs:=Plan.wing(frame,levels[2],s)
-		if frame!=2:ribs.append_array(Plan.fin(frame,levels[1],s))
+		var ribs:=Plan.wing(frame,mini(5,levels[2]),s)
+		if frame!=2:ribs.append_array(Plan.fin(frame,mini(5,levels[1]),s))
 		if frame==0:ribs.append_array(Plan.stabilator(levels[1],s))
 		for rib in ribs:
 			_limits.append(rib.nose)

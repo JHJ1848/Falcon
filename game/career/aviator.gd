@@ -3,6 +3,8 @@ extends "res://pilot.gd"
 # Shared performance, skills and engine. Only the explicit demonstration
 # uses this script's prerecorded course and two-axis tracking controller.
 var energy:=1.
+var relay_free:=false
+var relay_cost:=1.
 var cooling:=false
 var perfect:=0
 var missed:=false
@@ -16,12 +18,13 @@ var _brake:=8.
 var _loss:=1.
 var _burn:=0.
 var _guidance:=1.
+var fuel_ratio:=1.
 
 func setup(_stage:Dictionary,levels:Array):
 	# Engine, fin, wing, structure, canopy, sensors, tank and skin in
 	# catalog order. Trim speeds are calibrated per equipped airframe.
 	_cruise=[145.,149.,142.][frame_id]+(levels[0]-1)*.95+(levels[7]-1)*1.3
-	_sprint=[209.,221.,205.][frame_id]+(levels[0]-1)*3.1+(levels[7]-1)*1.35
+	_sprint=preload("res://fleet/design.gd").sprint(frame_id,levels)
 	_duration=[5.5,5.1,6.35][frame_id]+.34*(levels[6]-1)
 	_rates=Vector2([39.,36.,42.][frame_id]+(levels[2]-1)*.85,25.+.85*(levels[3]-1))
 	_response=[5.9,5.35,6.45][frame_id]*roll_gain
@@ -61,11 +64,11 @@ func _drive(dt:float,trigger:float,lever:float,ramp:float,reheat_enabled:=true):
 		pressure=0.
 		lever=.26
 	elif surge:pressure=1.
-	burn_command=surge or (reheat_enabled and pressure>0. and not cooling and energy>0.)
-	if burn_command and not surge:
-		add_energy(-dt*pressure/_duration*(.32 if skills.active==Abilities.ECONOMY else 1.))
+	burn_command=surge or (reheat_enabled and pressure>0. and (relay_free or (not cooling and energy>0.)))
+	if burn_command and not surge and not relay_free:
+		add_energy(-dt*pressure/_duration*relay_cost*(.32 if skills.active==Abilities.ECONOMY else 1.))
 		if energy<=0.:cooling=true
-	engine.step(dt,1. if burn_command else lever,burn_command,true,skills.fuel_ratio(),1.+skills.extra_speed()*.012)
+	engine.step(dt,1. if burn_command else lever,burn_command,true,fuel_ratio*skills.fuel_ratio(),1.+skills.extra_speed()*.012)
 	_burn=move_toward(_burn,pressure if burn_command else 0.,dt*ramp)
 
 func _power(dt:float,trigger:float):

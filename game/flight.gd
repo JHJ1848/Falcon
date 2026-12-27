@@ -16,6 +16,7 @@ var jets=preload("res://propulsion/flight_jets.gd").new()
 var outlets=[]
 var prop_sound=preload("res://propulsion/engine_audio.gd").new()
 var ship:Node3D
+var onboard=preload("res://fleet/installed.gd").new()
 var cam:Camera3D
 var pilot=Pilot.new()
 var world:Environment
@@ -48,6 +49,7 @@ var elapsed=0.
 var accumulator=0.
 var cam_style="cut"
 var wings=[]
+var relay_foil:=0.
 var trails=[]
 var paths=[[],[]]
 var last_state=""
@@ -72,41 +74,8 @@ func _ready():
 	if classic:_classic_pilot()
 	else:Profile.configure(pilot)
 	build_space()
-	ship=load(Profile.AIRFRAMES[airframe]).instantiate()
-	add_child(ship)
-	ship.name=Profile.catalog[airframe].call
-	if not shooting:preload("res://career/aircraft_finish.gd").apply(ship,airframe,Profile.levels[airframe],Profile.paint[airframe])
-	for key in ["WingL","WingR"]:wings.append(ship.find_child(key,true,false))
-	var vortex=ShaderMaterial.new()
-	vortex.shader=preload("res://propulsion/flight_vortex.gdshader")
-	vortex.set_shader_parameter(&"eddies",preload("res://impact/turbulence.tres"))
-	for s in [-1,1]:
-		var group=[]
-		for prefix in ["Flap","Stabilator","Foreplane","Yaw"]:group.append(ship.find_child(prefix+("R" if s>0 else "L"),true,false))
-		controls.append(group)
-		# Keep the stock, animated AX-72 convex hulls and fragment inventory
-		# independent of the fitted cartridge and of cosmetic detail levels.
-		var unit=Rig.new()
-		ship.add_child(unit)
-		unit.load_unit(true)
-		unit.position=Vector3(s*pilot.engine.data.axis_x_m,0.,pilot.engine.data.inlet_z_m)
-		for mesh in unit.find_children("*","MeshInstance3D",true,false):
-			mesh.layers=0
-			mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		outlets.append(unit)
-		var vapor=MeshInstance3D.new()
-		vapor.mesh=ImmediateMesh.new()
-		vapor.material_override=vortex
-		vapor.extra_cull_margin=.43
-		vapor.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(vapor)
-		trails.append(vapor)
-	ship.add_child(jets)
-	jets.setup(airframe,Profile.levels[airframe][0],Profile.low_fx())
+	_mount_aircraft()
 	if not shooting:
-		gear_model=preload("res://airfields/gear/gear.gd").new()
-		ship.add_child(gear_model)
-		gear_model.build(airframe,Profile.low_fx())
 		radio=preload("res://airfields/radio.gd").new()
 		add_child(radio)
 	cam=Camera3D.new();add_child(cam);cam.current=true
@@ -143,6 +112,45 @@ func _ready():
 		verify=args.has("--verify-flight")
 		soundstage=preload("res://acoustics.gd").new()
 		add_child(soundstage)
+
+func _mount_aircraft():
+	ship=load(Profile.AIRFRAMES[airframe]).instantiate()
+	add_child(ship)
+	ship.name=Profile.catalog[airframe].call
+	if not shooting:preload("res://career/aircraft_finish.gd").apply(ship,airframe,Profile.levels[airframe],Profile.paint[airframe])
+	for key in ["WingL","WingR"]:wings.append(ship.find_child(key,true,false))
+	var vortex=ShaderMaterial.new()
+	vortex.shader=preload("res://propulsion/flight_vortex.gdshader")
+	vortex.set_shader_parameter(&"eddies",preload("res://impact/turbulence.tres"))
+	for s in [-1,1]:
+		var group=[]
+		for prefix in ["Flap","Stabilator","Foreplane","Yaw"]:group.append(ship.find_child(prefix+("R" if s>0 else "L"),true,false))
+		controls.append(group)
+		# Keep the stock, animated AX-72 convex hulls and fragment inventory
+		# independent of the fitted cartridge and of cosmetic detail levels.
+		var unit=Rig.new()
+		ship.add_child(unit)
+		unit.load_unit(true)
+		unit.position=Vector3(s*pilot.engine.data.axis_x_m,0.,pilot.engine.data.inlet_z_m)
+		for mesh in unit.find_children("*","MeshInstance3D",true,false):
+			mesh.layers=0
+			mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		outlets.append(unit)
+		var vapor=MeshInstance3D.new()
+		vapor.mesh=ImmediateMesh.new()
+		vapor.material_override=vortex
+		vapor.extra_cull_margin=.43
+		vapor.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(vapor)
+		trails.append(vapor)
+	ship.add_child(jets)
+	jets.setup(airframe,Profile.levels[airframe][0],Profile.low_fx())
+	if not shooting:onboard.fit(ship,airframe,Profile.levels[airframe])
+	if not shooting:
+		gear_model=preload("res://airfields/gear/gear.gd").new()
+		ship.add_child(gear_model)
+		gear_model.build(airframe,Profile.low_fx())
+
 func open_airfield():
 	airfield=preload("res://airfields/airfield.gd").new()
 	valley.add_child(airfield)
@@ -256,7 +264,8 @@ func use_system(key:int):
 		if pilot.systems.thermal_lock and key==KEY_E and airframe!=2:
 			airfield.tip("加力冷却中")
 			return
-		pilot.skills.trigger(airframe,0 if key==KEY_Q else 1)
+		if pilot.skills.trigger(airframe,0 if key==KEY_Q else 1) and airframe==2 and radio:
+			radio.effect("economy" if key==KEY_Q else "vector",.97+.08*pilot.skills.bus)
 
 func close_player(exit_status=0):
 	if leaving:return
@@ -421,20 +430,22 @@ func _pose_shell(draw_trail:bool)->Basis:
 	for k in [0,1]:
 		var s=k*2-1
 		var wing_angle=pilot.fold*.073+clampf((pilot.gforce-1.)*.006,-.013,.036)
+		var camber=relay_foil*(.057+.031*pilot.engine.burner)
 		var tip_pos=Vector3(s*5.06,-.133,4.131)
 		if airframe==0:
-			wings[k].basis=Basis(Vector3.UP,-s*.579*pilot.fold)*Basis(Vector3.BACK,s*wing_angle)
+			wings[k].basis=Basis(Vector3.UP,-s*.579*pilot.fold)*Basis(Vector3.BACK,s*(wing_angle+camber))
 			var flap_axis=Vector3(1,-s*.036,s*.308).normalized()
 			controls[k][0].basis=Basis(flap_axis,-s*pilot.aileron+.014*(pilot.gforce-1.))
 			controls[k][1].basis=Basis(Vector3.RIGHT,pilot.elevator-s*pilot.aileron*.31)
 			controls[k][2].basis=Basis(Vector3.RIGHT,-pilot.elevator*.51+s*pilot.aileron*.084)
 			controls[k][3].basis=Basis(Vector3(.654*s,1.,.449).normalized(),pilot.rudder)
 		else:
-			wings[k].basis=Basis(Vector3.BACK,s*clampf((pilot.gforce-1.)*.003,-.009,.02))
+			wings[k].basis=Basis(Vector3.BACK,s*(camber+clampf((pilot.gforce-1.)*.003,-.009,.02)))
 			tip_pos=Vector3(s*4.44,.22,4.83) if airframe==1 else Vector3(s*8.4,.21,2.65)
 		if draw_trail and (not airfield or not airfield.on_ground()):
 			var tip=wings[k].global_transform*tip_pos
-			ribbon(k,tip,t,clampf((pilot.gforce-1.55)*.126+absf(pilot.roll_rate)*.072,0,.428))
+			var condensate:=.47 if pilot.skills.active==5 else 0.
+			ribbon(k,tip,t,clampf((pilot.gforce-1.55)*.126+absf(pilot.roll_rate)*.072+condensate,0,.428+condensate*.54))
 		elif draw_trail and not paths[k].is_empty():
 			paths[k].clear()
 			trails[k].mesh.clear_surfaces()
@@ -443,6 +454,9 @@ func _pose_shell(draw_trail:bool)->Basis:
 func update_pose():
 	var t:float=airfield.time if airfield and not demo else pilot.clock
 	var axes=_pose_shell(true)
+	if not shooting:
+		var heat:float=pilot.systems.heat if not demo and not classic else 0.
+		onboard.update(t,pilot.engine.burner,pilot.elevator-pilot.aileron,pilot.skills.active,false,pilot.speed,heat)
 	if airfield:
 		airfield.pose()
 		prop_sound.carriage(airfield.gear)

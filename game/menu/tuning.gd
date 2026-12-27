@@ -2,36 +2,41 @@ extends RefCounted
 
 # Always inspect a detached pilot. Never swap the player's airframe, levels,
 # active stage or Course just to calculate a preview in the hangar.
+const Endurance=preload("res://fleet/endurance.gd")
 const AVIATOR=preload("res://career/free/pilot.gd")
 
 static func pilot(i:int,levels:Array):
 	var trial=AVIATOR.new()
-	if i==Profile.active and levels==Profile.levels[i]:
-		Profile.configure(trial)
-	else:
-		# Profile.configure only accepts the equipped plane. These two gains
-		# feed Aviator.setup when trying a different plane or prospective tier.
-		trial.frame_id=i
-		trial.roll_gain=(1.+.025*(levels[2]-1))*Profile.logbook.roll_factor(i)
-		trial.stability=1.+.04*(levels[1]-1)
+	Profile.configure(trial,i)
+	trial.kit=Profile.depot.stats(i,levels)
+	trial.engine.fuel_kg=trial.kit.fuel*.5
+	trial.roll_gain=(1.+.025*(levels[2]-1))*Profile.logbook.roll_factor(i)
+	trial.stability=1.+.04*(levels[1]-1)
 	trial.setup({"free":true},levels)
 	return trial
 
+static func redline(p)->float:
+	return Profile.Design.redline(p._sprint,p.kit)
+
+static func fitted_speed(i:int,kit:Dictionary)->float:
+	var base:float=Profile.Design.sprint(i,kit.stages)+Profile.logbook.Tune.sprint_delta(i,Profile.logbook.fleet[i].maps)
+	return Profile.Design.redline(base+kit.speed,kit)
+
 static func fleet_stats(i:int)->Array:
 	var a=pilot(i,Profile.levels[i])
-	return ["%.0f km/h"%(a._sprint*3.6),"%.2f s"%a._duration,"%.0f°/s"%rad_to_deg(a.roll_limit())]
+	return ["%.0f km/h"%(redline(a)*3.6),"%.2f s"%a._duration,"%.0f°/s"%rad_to_deg(a.roll_limit())]
 
 static func comparison(i:int,part:int,upgrade:bool)->Array:
 	var levels=Profile.levels[i]
 	var trial=levels.duplicate()
-	if upgrade:trial[part]=mini(5,trial[part]+1)
+	if upgrade:trial[part]=mini(Profile.Design.max_level(i),trial[part]+1)
 	var now=pilot(i,levels)
 	var after=pilot(i,trial) if upgrade else null
 	var rows=[]
 	match part:
 		0,7:
-			rows.append(metric("平飞加力","%.0f","km/h",now._sprint*3.6,after._sprint*3.6 if after else null))
-			rows.append(metric("巡航速度","%.0f","km/h",now._cruise*3.6,after._cruise*3.6 if after else null))
+			rows.append(metric("平飞加力","%.0f","km/h",redline(now)*3.6,redline(after)*3.6 if after else null))
+			rows.append(metric("巡航速度","%.0f","km/h",(now._cruise-now.kit.drag*.39)*3.6,(after._cruise-after.kit.drag*.39)*3.6 if after else null))
 		1:
 			rows.append(metric("回中响应","%.2f","/s",now.bank_response(),after.bank_response() if after else null))
 			rows.append(["数值越高，松开转向后机翼回正越快",""])
@@ -44,13 +49,13 @@ static func comparison(i:int,part:int,upgrade:bool)->Array:
 		4,5:
 			if part==5:
 				var stage=Profile.selected
-				rows.append(metric("首关拾取半径" if stage==0 else "信标拾取半径","%.1f","m",AVIATOR.beacon_radius(stage,levels[5]),AVIATOR.beacon_radius(stage,trial[5]) if after else null))
+				rows.append(metric("首关拾取半径" if stage==0 else "信标拾取半径","%.1f","m",AVIATOR.beacon_radius(stage,levels[5])+now.kit.radius,AVIATOR.beacon_radius(stage,trial[5])+after.kit.radius if after else null))
 			var reach:float=[445.,680.,900.][Profile.guides]
 			rows.append(metric("信标显示距离","%.1f","m",reach*now._guidance,reach*after._guidance if after else null))
 			if part==4:rows.append(["提前发现信标，便于规划飞行路线",""])
 		6:
 			rows.append(metric("加力时长","%.2f","s",now._duration,after._duration if after else null))
-			rows.append(["满能量连续加力，不计途中补能",""])
+			rows.append(metric("经济航程","%.1f","km",Endurance.range_km(i,now.kit),Endurance.range_km(i,after.kit) if after else null))
 	return rows
 
 static func metric(title:String,pattern:String,unit:String,value:float,next)->Array:

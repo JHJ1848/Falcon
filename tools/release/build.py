@@ -82,9 +82,10 @@ def documents():
     for field in ("email", "artist", "phone"):
         check(META[field] in release, f"Outdated developer {field}")
     credits = (CAREER / "夜隼素材来源.md").read_text("utf-8").replace(
-        "../../tools/airfields/README.md", META["homepage"] + "/blob/main/tools/airfields/README.md")
+        "](../../tools/", f"]({META['homepage']}/blob/v{VERSION}/tools/")
     return {
         "RELEASE.md": release.encode(), "试玩说明.txt": guide, "夜隼素材来源.md": credits.encode(),
+        "装配与远航.md": (CAREER / "装配与远航.md").read_bytes(),
         "GODOT_LICENSES.txt": (CAREER / "GODOT_LICENSES.txt").read_bytes(),
         "audio.json": (CAREER / "audio.json").read_bytes(),
         **{p: (PRESS / p).read_bytes() for p in ["OFL-NotoSansSC.txt", "launch.png", "developer.png"]},

@@ -68,7 +68,7 @@ func setup(_ship:Node3D, frame:int, _slot:int, level:int, palette:Array, _jobs=n
 	var root:=2 if frame==2 else 1
 	var foil:=ribs[root].between(ribs[root+1],.57)
 	sample_at=foil.point(.345,1.)
-	_material.set_shader_parameter("grade",(level-1)*.25)
+	_material.set_shader_parameter("grade",Profile.Design.trim(level))
 	_field=FAB.mesh_node(self,_web(false),_material,sample_at)
 	_field.custom_aabb=AABB(Vector3(-9.,-1.,-9.),Vector3(18.,9.,18.))
 	_field.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

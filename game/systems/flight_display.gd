@@ -6,6 +6,10 @@ const CYAN=Color("5ee6ff")
 const DARK=Color("061824")
 const OUTLINE=Color(.39,.8,.95,.5)
 const RAILS=[Color("4eafff"),Color("55eeff"),Color("e1ffff")]
+const Director=preload("res://systems/director.gd")
+var director:=Director.new()
+var _halo:=GradientTexture2D.new()
+var _forces:=Vector4.ZERO
 const Stick=preload("res://systems/stick_view.gd")
 var model:Stick
 var mask:=ColorRect.new()
@@ -23,6 +27,14 @@ var _auto := false
 
 func _ready():
 	mouse_filter=MOUSE_FILTER_IGNORE
+	_halo.width=128
+	_halo.height=48
+	_halo.fill=GradientTexture2D.FILL_RADIAL
+	_halo.fill_from=Vector2(.5,0.)
+	_halo.fill_to=Vector2(1.,1.)
+	_halo.gradient=Gradient.new()
+	_halo.gradient.offsets=PackedFloat32Array([0.,.43,.71,1.])
+	_halo.gradient.colors=PackedColorArray([Color.WHITE,Color(1,1,1,.70),Color(1,1,1,.24),Color.TRANSPARENT])
 	drawer_open=not compact
 	slide=float(drawer_open)
 	if not Profile.touch_ui:
@@ -51,6 +63,11 @@ func sample():
 	visible=game.flight_input.enabled and not (game.pilot.failed or game.pilot.victory)
 	if not is_visible_in_tree():return
 	axes=game.flight_input.stick
+	var raw:=Vector4(axes.y,-axes.y,-axes.x,axes.x)
+	var fade:=6.8*get_process_delta_time()
+	for i in 4:
+		var value:=clampf(raw[i],0.,1.)
+		_forces[i]=value if Profile.still or value>=_forces[i] or raw[i]<-.04 else move_toward(_forces[i],value,fade)
 	thrust=game.flight_input.boost or game.pilot.burn_command
 	if game.airfield and game.airfield.time<time:_mode_until=0.
 	time=game.airfield.time if game.airfield else game.pilot.clock
@@ -71,7 +88,7 @@ func _mask(skills,burn:float):
 	var color:=AMBER
 	if id>=0:
 		var info:Dictionary=Abilities.KIT[id]
-		var age:float=skills.duration(id)-skills.remaining
+		var age:float=skills.elapsed
 		amount=smoothstep(0.,.13,age)*smoothstep(0.,.42,skills.remaining)
 		start=1.-smoothstep(0.,.6,age)
 		color=info.color
@@ -85,17 +102,19 @@ func _mask(skills,burn:float):
 
 func _draw():
 	if not game:return
-	_edge(Vector2(size.x*.5,0.),0.,size.x,axes.y)
-	_edge(Vector2(size.x*.5,size.y),PI,size.x,-axes.y)
-	_edge(Vector2(0.,size.y*.5),-PI*.5,size.y,-axes.x)
-	_edge(Vector2(size.x,size.y*.5),PI*.5,size.y,axes.x)
+	_edge(Vector2(size.x*.5,0.),0.,size.x,_forces[0])
+	_edge(Vector2(size.x*.5,size.y),PI,size.x,_forces[1])
+	_edge(Vector2(0.,size.y*.5),-PI*.5,size.y,_forces[2])
+	_edge(Vector2(size.x,size.y*.5),PI*.5,size.y,_forces[3])
 	draw_set_transform(Vector2.ZERO)
-	var goal_mark:=Vector2.INF
-	if game.pilot.navigating and (not game.airfield or game.airfield.enroute):goal_mark=_finish(game.pilot)
+	if game.pilot.navigating and (not game.airfield or game.airfield.enroute):_finish(game.pilot)
+	if game.airfield and game.airfield.phase==game.airfield.Phase.FLIGHT:
+		director.paint(self,game.pilot)
+		_endurance(game.pilot)
 	if Profile.touch_ui:return
 	_pointer()
 	var offset:=smoothstep(0.,1.,slide)
-	if compact and game.airfield and game.airfield.phase==game.airfield.Phase.FLIGHT:_flight_data(game.pilot,goal_mark)
+	if compact and game.airfield and game.airfield.phase==game.airfield.Phase.FLIGHT:_flight_data(game.pilot)
 	if slide<.01:_transients(game.pilot)
 	if not immersive or slide>0. or time<5.:
 		var tab:=Vector2(size.x-20.-offset*216.,size.y*.5)
@@ -110,23 +129,11 @@ func _draw():
 	_console()
 	draw_set_transform(Vector2.ZERO)
 
-func _flight_data(p,goal_mark:Vector2):
+func _flight_data(p):
 	if game.viewmode==4:return # The two physical tapes already carry these values.
 	var ground:float=game.airfield.deck_height(p.actual)
 	var agl:float=maxf(0.,p.actual.y-ground)
-	var velocity:Vector3=p.heading*p.speed+p.systems.slip
-	if not immersive and game.viewmode==0 and Profile.guides>0 and not game.airfield.guidance and not game.operation:
-		# The velocity vector includes slip. A head turn moves the cue off the
-		# nose; the marker is never glued to the camera or the mouse cursor.
-		var eye:Camera3D=game.cam
-		var target:Vector3=eye.global_position+velocity
-		if not eye.is_position_behind(target):
-			var at:=eye.unproject_position(target)
-			if Rect2(120.,116.,size.x-240.,size.y-256.).has_point(at) and at.distance_squared_to(goal_mark)>28.*28.:
-				draw_arc(at,5.,0.,TAU,24,Color(HUD_SHADE,.7),3.5,true)
-				draw_arc(at,5.,0.,TAU,24,PHOSPHOR,1.45,true)
-				for dir:Vector2 in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP]:
-					hud_rule(at+dir*5.,at+dir*(10. if dir.y else 15.),PHOSPHOR)
+	var velocity:Vector3=p.track_velocity()
 	if immersive and not drawer_open and agl>12. and not (game.airfield.guidance or p.stalling or thrust or p.cooling or game.operation):return
 	var base:=size.y-47.
 	var right:=size.x-30.
@@ -171,7 +178,7 @@ func _transients(p):
 		var left:float=p.skills.remaining if active else p.skills.cooldown[slot]
 		if left<=0.:continue
 		var tint:Color=Abilities.KIT[id].color if active else MUTED
-		var fraction:float=left/p.skills.duration(id) if active else 1.-left/p.skills.reset_time(id)
+		var fraction:float=minf(1.,left/p.skills.duration(id)) if active else 1.-left/p.skills.reset_time(id)
 		var name_:String=Abilities.KIT[id].title if active else "冷却"
 		readout_text(Vector2(x,y),148,"%s   %s   %.1f"%["QE"[slot],name_,left],15,tint,bold,HORIZONTAL_ALIGNMENT_RIGHT)
 		hud_rule(Vector2(x+22.,y+7.),Vector2(x+148.,y+7.),Color(INK,.3))
@@ -181,7 +188,7 @@ func _transients(p):
 func _summary(p):
 	var f=game.airfield
 	var first:="M %.2f      %+.1f G"%[p.speed/343.,p.gforce]
-	var second:="N1 %d%%      %.0f kg"%[roundi(p.engine.n1*100.),p.engine.fuel_kg]
+	var second:="N1 %d%%      %.0f kg"%[roundi(p.engine.n1*100.),2.*p.engine.fuel_kg]
 	if f.phase!=f.Phase.FLIGHT:first=["CV–18   /   PRI","118.35   MHz","119.45   MHz"][f.region]
 	# A single pane runs flush to the screen edge. Keep the stick, engine
 	# and flight information on the same glass, separated by two hairlines.
@@ -298,44 +305,83 @@ func _finish(p)->Vector2:
 			if (x+y)%2==0:draw_rect(Rect2(at+Vector2(x*3.-5.,y*3.-7.),Vector2(3.,3.)),INK)
 	return at
 
-# Work in the top edge's coordinate system. Each band gets its own
-# shoulders, travelling highlights and a pair of cut-in arrowheads.
+# Draw once in local edge space. The halo falls off across 4–8% of the
+# corresponding screen dimension. A diagonal input lights two edges.
 func _edge(origin:Vector2,angle:float,span:float,force:float):
-	if force<=.001:return
+	if force<.008:return
 	draw_set_transform(origin,angle)
+	var vertical:=absf(sin(angle))>.5
+	var across:=size.x if vertical else size.y
+	var ray:Vector3=-game.cam.global_basis.z
+	ray+=game.cam.global_basis.y*cos(angle)*.54+game.cam.global_basis.x*sin(angle)*.8
+	var bright:=Director.sunlight(game,ray.normalized())
+	var depth:=across*(.044+.036*force)
+	var alpha:=smoothstep(.008,.1,force)
+	var spread:=span*(.325+.133*force)
+	var haze:=Color("00b8ff").lerp(Color("36fff0"),force)
+	var base:=Color("03192c",(.13+.24*bright+.1*force)*alpha)
+	var glow:=Color(haze,(.14+.29*force)*alpha)
+	draw_texture_rect(_halo,Rect2(-spread,0.,2.*spread,depth),false,base)
+	draw_texture_rect(_halo,Rect2(-spread,0.,2.*spread,depth*.89),false,glow)
 	var tiers:=1+int(force>=.34)+int(force>=.68)
-	if compact:
-		for tier in tiers:
-			var reach:=span*(.085+.055*force-.015*tier)
-			var y:=2.+tier*4.
-			var ink:=Color(RAILS[tier],(.46 if immersive else .70)+force*.22)
-			for side in [-1.,1.]:
-				var from:=Vector2(side*32.,y)
-				var to:=Vector2(side*reach,y)
-				hud_rule(from,to,ink,1.6)
-				hud_rule(to,to+Vector2(side*7.,4.),ink,1.6)
-		return
+	var s:=clampf(size.y/820.,.88,1.42)
 	for tier in tiers:
-		var y:=2.5+tier*7.
-		var reach:=span*(.26+.105*force-.042*tier)
-		var ink:Color=RAILS[tier]
+		var y:=s*(6.+tier*14.5)
+		var reach:=span*(.19+.16*force-.04*tier)
+		var color:Color=RAILS[tier].lerp(Color("7ffffa"),.14*force)
+		var ink:=Color(color,(.79+.21*force)*alpha)
+		var weight:=s*(2.7+1.1*force)
+		var under:=Color(DARK,(.64+.32*bright)*alpha)
+		var bloom:=Color(haze,(.19+.11*force)*alpha)
 		for side in [-1.,1.]:
-			var a:=Vector2(side*21.,y)
-			var b:=Vector2(side*(reach-25.),y)
-			var c:=Vector2(side*(reach-17.),y+5.)
-			var path:=PackedVector2Array([a,b,c,Vector2(side*reach,y+5.)])
-			draw_polyline(path,Color(DARK,.70),5.4,true)
-			draw_polyline(path,Color(ink,.19),10.,true)
-			draw_polyline(path,Color(ink,.89),2.7,true)
-			var pulse:=fposmod(time*.94+float(tier)*.19,1.) if Profile.shake else .45
-			var x:=lerpf(26.,reach-60.,pulse)
-			draw_line(Vector2(x*side,y),Vector2((x+28.)*side,y),INK,2.,true)
-			for i in 4:
-				var start:=Vector2((reach+5.+7.*i)*side,y+7.)
-				draw_line(start,start+Vector2(3.*side,-5.),Color(ink,.94-.18*i),3.,true)
-		var arrow:=PackedVector2Array([Vector2(-15.,y+5.),Vector2(0.,y),Vector2(15.,y+5.)])
-		draw_polyline(arrow,Color(DARK,.7),5.,true)
-		draw_polyline(arrow,ink,3.,true)
+			var x1:float=side*27.*s
+			var x2:float=side*reach
+			var notch:=Vector2(side*10.*s,6.*s)
+			var path:=PackedVector2Array([Vector2(x1,y+3.*s),Vector2(x1+side*8.*s,y),Vector2(x2,y),Vector2(x2,y)+notch,Vector2(x2+side*26.*s,y+6.*s)])
+			draw_polyline(path,bloom,weight+9.*s,true)
+			draw_polyline(path,under,weight+3.3*s,true)
+			draw_polyline(path,ink,weight,true)
+			if tiers>=2 and not Profile.still:
+				var pulse:=fposmod(time*(.85+.42*force)+float(tier)*.19,1.)
+				var x:=lerpf(36.*s,reach-32.*s,pulse)
+				draw_line(Vector2(x*side,y),Vector2((x+28.*s)*side,y),Color(INK,alpha),weight,true)
+			for i in 3:
+				var tick:=Vector2((reach+(32.+7.*i)*s)*side,y+8.*s)
+				draw_line(tick,tick+Vector2(4.*side,-7.)*s,under,5.*s,true)
+				draw_line(tick,tick+Vector2(4.*side,-7.)*s,Color(ink,ink.a*(1.-.25*i)),3.*s,true)
+		var arrow:=PackedVector2Array([Vector2(-17.*s,y+7.*s),Vector2(0.,y),Vector2(17.*s,y+7.*s)])
+		draw_polyline(arrow,under,weight+3.8*s,true)
+		draw_polyline(arrow,ink,weight,true)
+
+func _endurance(p):
+	var e=p.endurance
+	if not e.applied:return
+	var eco:bool=p.skills.active==Abilities.ECONOMY
+	var warning:bool=e.alert!=0
+	if immersive and not warning and not eco and not drawer_open and (game.classic or not game.stage.relay):return
+	var ink:Color=(WARN if e.alert>=3 else AMBER) if warning else (PHOSPHOR if eco else SKY)
+	var kg:float=2.*p.engine.fuel_kg
+	var time_left:=clampi(roundi(e.seconds),0,5999)
+	var distance:=clampf(e.metres*.001,0.,999.)
+	var base:=size.y-(175. if not compact else 106.)
+	if game.viewmode==4:base=size.y*.63
+	if Profile.touch_ui:base=147. if game.classic or not game.stage.relay else 173.
+	var x:=28.
+	var line:="%d kg    %.1f km    %02d:%02d"%[roundi(kg),distance,time_left/60,time_left%60]
+	var width:=212.
+	wash(Rect2(0.,base-23.,298.,55.),false,.62)
+	readout_text(Vector2(x,base),252.,line,17,ink)
+	hud_rule(Vector2(x,base+8),Vector2(x+width,base+8),Color(INK,.32),2.)
+	hud_rule(Vector2(x,base+8),Vector2(x+width*clampf(kg/e.capacity,0.,1.),base+8),ink,2.4)
+	if game.airframe==2:
+		hud_rule(Vector2(x,base+14),Vector2(x+width*p.skills.bus,base+14),Color(CYAN,.88),1.6)
+	if eco or warning or not compact or drawer_open or (not game.classic and game.stage.relay):
+		var message:="%.2f kg/s    经济 %.0f km/h"%[e.flow,e.eco_speed*3.6]
+		if warning:message=e.warning()+"    经济 %.0f km/h"%(e.eco_speed*3.6)
+		elif eco:message="零损巡航    %.2f kg/s    +%.1f s"%[e.flow,p.skills.extended]
+		readout_text(Vector2(x,base-26.),282.,message,14,ink if warning or eco else MUTED,regular)
+	if game.airframe==2 and (eco or p.skills.active==5 or drawer_open):
+		readout_text(Vector2(x+220,base+11),112,"能源 %d%%"%roundi(100.*p.skills.bus),14,CYAN,bold)
 
 func _type(x:float,y:float,w:float,value:String,pt:int,tint:Color,font:Font,align:=HORIZONTAL_ALIGNMENT_LEFT):
 	draw_string(font,Vector2(x,y),value,align,w,pt,tint)

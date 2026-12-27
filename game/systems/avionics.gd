@@ -6,8 +6,8 @@ const Course=preload("res://course.gd")
 enum { DIRECTOR, TERRAIN, SCHEDULER, RECOVERY }
 const DEFAULTS=[1,0,0,0]
 const MODULES=[
-	{"title":"智能领航","icon":"director","code":"NAV","prices":[0,1400,2400],
-		"desc":"辅助档跟随航线，自由飞行时稳住姿态"},
+	{"title":"智能领航","icon":"director","code":"NAV","prices":[0,1400,2400,4400],
+		"desc":"稳姿防抖，升级增强弯道预测与地形预判"},
 	{"title":"地形保护","icon":"shield","code":"GPWS","prices":[1800],
 		"desc":"预测触地时自动拉起，每次起飞限一次"},
 	{"title":"技能调度","icon":"cycle","code":"SYNC","prices":[1200,2200],
@@ -15,8 +15,8 @@ const MODULES=[
 	{"title":"能量回收","icon":"cell","code":"REGEN","prices":[900,1750],
 		"desc":"松开加力后，加快能量恢复"}
 ]
-const GAIN=[0.,5.,6.5,8.]
-const RESPONSE=[0.,.28,.22,.17]
+const GAIN=[0.,7.,8.5,10.,12.]
+const RESPONSE=[0.,.28,.22,.17,.15]
 const RECHARGE=.25
 const REDUCTION=.10
 var enabled:=false
@@ -27,8 +27,15 @@ var pullup:=0.
 var recharge:=1.
 var yaw_rate:=0.
 var pitch_rate:=0.
+var relay_authority:=1.
 var _next_probe:=0.
 var _trim:=Vector2.ZERO
+var intent:=Vector2.ZERO
+var _owned:=Vector2.ZERO
+var _blend:=Vector2.ZERO
+var _clearance:=0.
+var _next_scan:=-1.
+var scan_range:=0.
 
 func configure(active:bool,software:Array,skills):
 	enabled=active
@@ -39,8 +46,18 @@ func configure(active:bool,software:Array,skills):
 
 func toggle():
 	enabled=not enabled
-	_trim=Vector2.ZERO
+	reset_guidance()
 	pullup=0.
+
+func reset_guidance():
+	_trim=Vector2.ZERO
+	intent=Vector2.ZERO
+	_owned=Vector2.ZERO
+	_blend=Vector2.ZERO
+	_clearance=0.
+	_next_scan=-1.
+	yaw_rate=0.
+	pitch_rate=0.
 
 static func turn_limit(tier:int)->float:
 	return .74+.09*tier
@@ -64,38 +81,91 @@ func watch(p,terrain):
 		pullup=.94
 		return
 
-# Predict a point on the guide, offset by at most 9 m sideways and 5 m up
-# or down. Commands are angular rates. Position always integrates from the
-# aircraft's actual velocity, including after re-engaging far off course.
+# Rate feedback and steering intent run at the physics rate. Small control
+# excursions move a reference track, never the aircraft or the camera.
+func _command(raw:Vector2,dt:float):
+	for axis in 2:
+		var a:=absf(raw[axis])
+		var manual:=a>(.77 if _owned[axis]>0. else .91)
+		_owned[axis]=float(manual)
+		var dead:=.048 if absf(intent[axis])<.024 else .023
+		var t:=clampf((a-dead)/(.81-dead),0.,1.)
+		var goal:=signf(raw[axis])*lerpf(t*t,t,.55)
+		var k:float=GAIN[level]*(1.+2.3*smoothstep(.42,.94,a))
+		intent[axis]=lerpf(intent[axis],goal,1.-exp(-dt*k))
+		if a<dead and absf(intent[axis])<.001:intent[axis]=0.
+		var rate:=47. if manual else (6. if level>=3 else 7.6)
+		_blend[axis]=lerpf(_blend[axis],_owned[axis],1.-exp(-dt*rate))
+		if _blend[axis]<.001:_blend[axis]=0.
+		_trim[axis]=lerpf(_trim[axis],intent[axis],1.-exp(-dt*(GAIN[level]+6.)))
+
+func _terrain(p,dt:float,lead:float)->float:
+	if not p.systems.field or Course.stage.is_empty():return 0.
+	if p.clock>=_next_scan:
+		_next_scan=p.clock+.055
+		var terrain=p.systems.field.game.valley
+		var span:float=Course.SPANS[p.frame_id]*(1.-.19*p.fold)
+		var side:Vector3=p.heading.cross(Vector3.UP).normalized()*span
+		var drop:float=absf(sin(p.bank))*span
+		var n:=1+int(level>=3)+int(level==4 or scan_range>0.)
+		_clearance=0.
+		for i in n:
+			var d:=minf(Course.END,p.d+lead*(1.+.66*i)+scan_range*.085*i)
+			var point:=Course.guide(d)
+			if n==1 and point.y>=Course.altitude(d)-10.:break
+			point.x+=_trim.x*9.
+			var terrain_y:float=terrain.ground_y(point+side*signf(p.bank))+drop
+			if n==3:
+				terrain_y=maxf(terrain_y,maxf(terrain.ground_y(point+side),terrain.ground_y(point-side)))
+			_clearance=maxf(_clearance,terrain_y+2.8-point.y-_trim.y*5.)
+	return _clearance
+
 func direct(p,stick:Vector2,dt:float)->Vector2:
 	if pullup>0.:
 		pullup=maxf(0.,pullup-dt)
 		return Vector2(0.,1.)
 	if not enabled or p.stalling:return stick
-	var gain:float=GAIN[level]
+	_command(stick,dt)
 	if not p.navigating:
-		# No route in exploration. Keep the heading free and damp the stick.
-		_trim=_trim.lerp(stick,1.-exp(-gain*dt))
-		return _trim*Vector2(.54,.28)
-	var lead:float=RESPONSE[level]
-	var offset:=stick*Vector2(9.,5.)
-	_trim=_trim.lerp(offset,1.-exp(-gain*dt))
-	var distance:float=p.speed*lead
-	var target:=Course.guide(minf(p.d+distance,Course.END))
-	# In the optional low line, offset the centre of the director by the
-	# actual vertical reach of the low wing. Manual trim still applies.
-	if p.systems.field and not Course.stage.is_empty() and target.y<Course.altitude(p.d+distance)-10.:
-		var span:float=Course.SPANS[p.frame_id]*(1.-.19*p.fold)
-		var tip:Vector3=target+p.heading.cross(Vector3.UP).normalized()*span*signf(p.bank)
-		var limit_y:float=p.systems.field.game.valley.ground_y(tip)+span*absf(sin(p.bank))+2.55
-		target.y=maxf(target.y,limit_y)
-	if p.d+distance<Course.END:target+=Vector3(_trim.x,_trim.y,0.)
-	var aim:Vector3=target-p.actual
-	var azimuth:=atan2(aim.x,-aim.z)
-	var elevation:=atan2(aim.y,Vector2(aim.x,aim.z).length())
-	var limit:=turn_limit(level)
-	yaw_rate=clampf(wrapf(azimuth-p.yaw,-PI,PI)*gain,-limit,limit)
-	pitch_rate=clampf((elevation-p.gamma)*gain,-.61,.78)
-	# Bank into the bend proportionally to the requested lateral acceleration.
-	var bank:=atan2(yaw_rate*p.speed,p.G*p._turn_gain)
-	return Vector2(clampf(bank/p._bank_limit,-.78,.78),0.)
+		return Vector2(lerpf(intent.x*.54,stick.x,_blend.x),lerpf(intent.y*.28,stick.y,_blend.y))
+	var speed:=maxf(p.speed,55.)
+	var limit:float=turn_limit(level)*relay_authority*p.skills.vector_gain()
+	var lead:=clampf(speed*(.22+.037*level)+speed*speed*.00040,28.,167.)
+	var d:float=p.d
+	var here:=Course.guide(d)
+	var ahead:=Course.guide(d+lead)
+	var next:=Course.guide(d+lead*2.)
+	var slope:Vector3=(ahead-here)/lead
+	var curve:Vector3=(next-2.*ahead+here)/(lead*lead)
+	# Tangent and curvature feed-forward plus a bounded cross-track PD
+	# correction. Preview is continuous through gates, even at high speed.
+	slope-=.5*lead*curve
+	var ease:=smoothstep(0.,maxf(lead*1.4,45.),Course.END-d)
+	var offset:=_trim*Vector2(9.,5.)*ease
+	offset.y+=_terrain(p,dt,lead)
+	var error:=Vector2(here.x-p.actual.x,here.y-p.actual.y)+offset
+	var omega:=3.5+.36*level
+	var yaw:=atan(slope.x)+atan2(error.x*omega*.52-p.systems.slip.x*p.gust_factor,speed)
+	var pitch:=atan2(slope.y,sqrt(1.+slope.x*slope.x))+atan2(error.y*omega*.52-p.systems.slip.y*p.gust_factor,speed)
+	if d>Course.END-160. and p.actual.distance_to(Course.finish())>180.:
+		var back:Vector3=Course.finish()-p.actual
+		var mix:=smoothstep(Course.END-160.,Course.END,d)
+		yaw=lerp_angle(yaw,atan2(back.x,-back.z),mix)
+		pitch=lerp_angle(pitch,atan2(back.y,Vector2(back.x,back.z).length()),mix)
+		curve*=1.-mix
+	var fwd:float=clampf(-p.heading.z,.0,1.)*speed
+	var yaw_cmd:=wrapf(yaw-p.yaw,-PI,PI)*2.*omega+curve.x*fwd/(1.+slope.x*slope.x)
+	var elev_cmd:float=(pitch-p.gamma)*2.*omega+curve.y*fwd
+	yaw_cmd=clampf(yaw_cmd,-limit,limit)
+	elev_cmd=clampf(elev_cmd,-.61*relay_authority,.78*relay_authority)
+	var authority:=clampf(164./speed,.63,1.2)
+	# An emphatic input releases just the requested axis. Until it eases
+	# back below the release threshold no opposing command can leak in.
+	if _owned.x>0. and yaw_cmd*stick.x<0.:yaw_cmd=0.
+	if _owned.y>0. and elev_cmd*stick.y<0.:elev_cmd=0.
+	yaw_cmd=lerpf(yaw_cmd,stick.x*limit*.66*authority,_blend.x)
+	elev_cmd=lerpf(elev_cmd,stick.y*p.pitch_limit()*authority,_blend.y)
+	yaw_rate=move_toward(yaw_rate,yaw_cmd,dt*(6.8+14.*_owned.x))
+	pitch_rate=move_toward(pitch_rate,elev_cmd,dt*(5.6+12.*_owned.y))
+	var bank:=atan2(yaw_rate*speed,p.G*p._turn_gain)
+	return Vector2(clampf(bank/p._bank_limit,-.83,.83),0.)

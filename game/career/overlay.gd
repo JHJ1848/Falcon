@@ -4,15 +4,17 @@ const PANEL_WIDTH = 754
 const INSET = 36
 const INNER = PANEL_WIDTH - 2 * INSET
 const LABELS = {
+	"build":"构筑图谱",
 	"resume": "继续飞行", "retry": "重新起飞", "next": "下一航线",
 	"relay": "无限接力", "routes": "选择航线", "home": "主菜单",
 	"operations":"选择任务", "replay":"飞行回放", "explore": "更换空域", "bay": "机库", "finish": "返航结算", "recover": "复飞此段"
 }
 var buttons := {}
 var pane:Panel
+var draft
 var pause_rail:=false
 const RAIL_ICONS = {"resume":"play", "assist":"director", "guide":"control", "retry":"cycle",
-	"routes":"route", "operations":"target", "explore":"jet", "finish":"hangar", "home":"back"}
+	"routes":"route", "operations":"target", "explore":"jet", "finish":"hangar", "home":"back", "build":"orbit"}
 
 func _ready():
 	process_mode = PROCESS_MODE_ALWAYS
@@ -24,12 +26,14 @@ func _ready():
 	resized.connect(_layout)
 
 func _draw():
+	if draft and draft.visible:return
 	if pause_rail:
 		wash(Rect2(size.x-490.,0.,490.,size.y),true,.42)
 	else:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(.011, .022, .041, .46))
 
 func _layout():
+	if draft:draft.fit(size)
 	if not pane: return
 	pane.scale = Vector2.ONE * minf(size.x / 1280., size.y / 720.)
 	pane.position = ((size - pane.size * pane.scale) * .5).round()
@@ -37,6 +41,7 @@ func _layout():
 
 func close_panel():
 	hide()
+	if draft:draft.dismiss()
 	buttons.clear()
 	pause_rail=false
 	if pane:
@@ -123,7 +128,8 @@ func _button(id:String, caption:String, x:float, y:float, w:float, h:float, prim
 
 func _activate(id:String):
 	if not visible or not buttons.has(id):return
-	if id=="guide" or id=="fold":
+	if id=="build":show_build()
+	elif id=="guide" or id=="fold":
 		var opening:=id=="guide"
 		show_pause(opening)
 		buttons["fold" if opening else "guide"].grab_focus()
@@ -206,13 +212,14 @@ func _pause_rail(title:String,metric:String,actions:Array):
 func show_pause(expanded:=false):
 	var stage:Dictionary = game.stage
 	var actions:=["resume", "finish", "retry", "routes", "home"] if stage.relay else ["resume", "retry", "operations" if game.operation else "routes", "home"]
+	if game.relay_drive:actions.insert(1,"build")
 	if compact and not expanded:
 		var title:String=preload("res://operations/catalog.gd").TITLES[Profile.operation] if game.operation else route_name(stage)
 		_pause_rail(title,stopwatch(game.pilot.clock,true),actions)
 		return
 	var pad:bool = game.controller.device >= 0
 	var tip := "自动档跟随航线，手动档自由飞行"
-	if stage.relay: tip = "抵达终点后选择补给"
+	if game.relay_drive:tip="B   构筑图谱     /     局内强化保留至本次返航"
 	_open(478, "pause", "飞行暂停", tip)
 	_label(pane, 509, 66, 209, 50, stopwatch(game.pilot.clock, true), 29, SKY, gauge, HORIZONTAL_ALIGNMENT_RIGHT)
 	_rule(173)
@@ -244,27 +251,27 @@ func show_pause(expanded:=false):
 	_actions(actions)
 	_mode_button()
 
-func show_supply(next_stage:Dictionary):
-	_open(437, "wings", "航段完成", "下一段  ·  %s     选择一项补给，仅在下一段生效" % next_stage.area)
-	_label(pane, 460, 66, 258, 50, "%.2f km" % (game.relay_distance * .001), 30, SKY, gauge, HORIZONTAL_ALIGNMENT_RIGHT)
-	var cards := [
-		["magnet", "target", "信标吸附", "收集半径 +2.5 m"],
-		["cell", "engine", "加力补给", "初始储量 45% → 100%"],
-		["risk", "medal", "积分加成", "航段得分 ×1.5"]
-	]
-	for i in cards.size():
-		var item:Array = cards[i]
-		var b := _button(item[0], "", 36 + 232 * i, 180, 218, 145)
-		b.accessibility_name = item[2] + " " + item[3]
-		_icon(b, item[1], 91, 18, 36, AMBER if i == 1 else SKY)
-		_label(b, 0, 61, 218, 34, item[2], 21, INK, bold, HORIZONTAL_ALIGNMENT_CENTER)
-		_label(b, 0, 100, 218, 28, item[3], 15, MUTED, regular, HORIZONTAL_ALIGNMENT_CENTER)
-	var finish := _button("finish", "安全返航并结算", 36, 351, INNER, 52)
-	_focus_ring(["magnet", "cell", "risk", "finish"])
-	for card in cards:
-		var choice:Button = buttons[card[0]]
-		choice.focus_neighbor_bottom = choice.get_path_to(finish)
-		choice.focus_neighbor_top = choice.get_path_to(finish)
+func prepare_relay():
+	if draft:return
+	draft=load("res://career/relay/console.gd").new()
+	add_child(draft)
+	draft.setup(self)
+	_layout()
+
+func show_supply(_next_stage:Dictionary):
+	close_panel()
+	show()
+	draft.present("supply")
+	_layout()
+	queue_redraw()
+
+func show_build(shortcut:=false):
+	if not draft or not game.relay_drive:return
+	close_panel()
+	show()
+	draft.present("flight" if shortcut else ("result" if game.result_shown else "pause"))
+	_layout()
+	queue_redraw()
 
 func _medal(index:int, title:String, goal:String, active:bool, fresh:bool):
 	var x := 36 + index * 231
@@ -304,9 +311,13 @@ func show_result(data:Dictionary):
 		heading="航段失误"
 	elif data.get("recovered",false):
 		heading="复飞完成" if won else "复飞结束"
-	_open(479, "wings" if won or relay else "route", heading, note, SKY if won or relay else WARN)
+	var summary:Dictionary=data.get("relay_summary",{})
+	if not summary.is_empty():heading=summary.rating
+	_open(547 if not summary.is_empty() else 479, "wings" if won or relay else "route", heading, note, SKY if won or relay else WARN)
 	_label(pane, 437, 62, 281, 53, ("离场 +%d CR" if pending else "+ %d CR") % data.get("reward", 0), 25 if pending else 30, AMBER, gauge, HORIZONTAL_ALIGNMENT_RIGHT)
-	if data.get("dive_reward",0)>0:
+	if data.get("relay_credit",0)>0:
+		_label(pane,434,102,284,22,"含军需补贴   + %d CR"%data.relay_credit,14,AMBER,regular,HORIZONTAL_ALIGNMENT_RIGHT)
+	elif data.get("dive_reward",0)>0:
 		_label(pane,454,102,264,22,"含低空双标奖励   + %d CR"%data.dive_reward,14,AMBER,regular,HORIZONTAL_ALIGNMENT_RIGHT)
 	_rule(173)
 	_metric(36, 191, "飞行得分", str(data.score), 169, SKY)
@@ -326,6 +337,15 @@ func show_result(data:Dictionary):
 		_medal(1, "信标收集", "收集 %d 枚信标" % stage.quota, mask & 2 != 0, earned & 2 != 0)
 		_medal(2, "限时冲刺", "复飞不计时限" if data.get("recovered",false) else "%.1f 秒内抵达" % stage.par, mask & 4 != 0, earned & 4 != 0)
 	var actions := ["retry", "bay", "routes", "home"]
+	if not summary.is_empty():
+		var record:Dictionary=Profile.record_for(9)
+		_rule(363)
+		_label(pane,36,374,INNER,29,"%s   /   强化 %d     进化 %d     目标 %d     精英 %d"%[summary.school,summary.picks,summary.links,summary.objectives,summary.elite],17,SKY,bold)
+		var rewards:="合金 +%d"%summary.get("materials",0)
+		var prints:Array=summary.get("prints",[])
+		if not prints.is_empty():rewards+="     新蓝图 ×%d"%prints.size()
+		_label(pane,36,405,INNER,27,"最远 %.2f km    最高分 %d    %s    局内强化已清空"%[record.distance*.001,record.score,rewards],15,MUTED)
+		actions.insert(1,"build")
 	if pending:actions.push_front("recover")
 	if won and not relay: actions.push_front("next" if stage.id < 8 else "relay")
 	_actions(actions)

@@ -23,6 +23,25 @@ var time:=0.
 var queue:Array[String]=[]
 var timeout:Dictionary={}
 var last_played:=""
+const CUES={
+	"boot":[preload("res://fleet/audio/boot.wav"),-22.],
+	"catapult":[preload("res://fleet/audio/catapult.wav"),-11.],
+	"retract":[preload("res://fleet/audio/sweep.wav"),-18.],
+	"line":[preload("res://fleet/audio/pass.wav"),-11.5],
+	"vector":[preload("res://fleet/audio/surge.wav"),-13.],
+	"economy":[preload("res://fleet/audio/contacts.wav"),-15.]}
+var accents:Array[AudioStreamPlayer]=[]
+var last_accent:=0
+
+func effect(id:String,ratio:=1.):
+	if accents.is_empty() or Profile.muted or Profile.fx_level<=0:return
+	var v:=accents[last_accent]
+	last_accent=(last_accent+1)%accents.size()
+	v.stop()
+	v.stream=CUES[id][0]
+	v.volume_db=CUES[id][1]
+	v.pitch_scale=ratio
+	v.play()
 
 func _player(db:float,clip:AudioStream=null) -> AudioStreamPlayer:
 	var pl:=AudioStreamPlayer.new()
@@ -33,6 +52,7 @@ func _player(db:float,clip:AudioStream=null) -> AudioStreamPlayer:
 	return pl
 
 func _ready():
+	for i in 3:accents.append(_player(-18.))
 	for key in LINES:cues[key]=load("res://airfields/radio/"+key+".wav")
 	callout=_player(-5.)
 	var loop:AudioStreamWAV=preload("res://airfields/radio/rolling.wav").duplicate()
@@ -44,9 +64,11 @@ func _ready():
 	boom=_player(-4.,preload("res://airfields/radio/sonic.wav"))
 
 func pause(on:bool):
+	for player in accents:player.stream_paused=on
 	for player in [callout,tires,impact,boom]:player.stream_paused=on
 
 func reset():
+	for player in accents:player.stop()
 	for player in [callout,tires,impact,boom]:player.stop()
 	last_played=""
 	time=0.
