@@ -2,13 +2,14 @@ extends Node3D
 
 const Course = preload("res://course.gd")
 const Finish = preload("res://career/aircraft_finish.gd")
+const FlightJets = preload("res://propulsion/flight_jets.gd")
+const EngineState = preload("res://propulsion/engine_state.gd")
 const SPACING := 48.
 const STATION := Vector3(-32., -7., 78.)
 const SPAN := Vector3(48., 37., 68.)
 
 var jet: Node3D
 var path := PackedVector3Array()
-var flames: Array[ShaderMaterial] = []
 var foil: ShaderMaterial
 var cursor := 0
 var datum := 0.
@@ -23,11 +24,20 @@ var lost := 0.
 var cleared := false
 var active := false
 var _frame := Basis.IDENTITY
+var _jets: FlightJets
+var _engine: EngineState
+var _cam: Camera3D
+var _lens := Transform3D.IDENTITY
+var _fov := -1.
+var _stamp := 0.
+var _heat := 0.
+var _pending := false
 
 func create(game, ghost: bool) -> void:
 	jet = load(Profile.AIRFRAMES[game.airframe]).instantiate()
 	add_child(jet)
 	hide()
+	set_process(not ghost)
 	if ghost:
 		foil = ShaderMaterial.new()
 		foil.shader = preload("res://operations/trace.gdshader")
@@ -37,25 +47,39 @@ func create(game, ghost: bool) -> void:
 	else:
 		var number := 2 if Profile.logbook.serial(game.airframe) != 2 else 3
 		Finish.apply(jet, game.airframe, Profile.levels[game.airframe], 2, number)
-		for side: float in [-1., 1.]:
-			_engine(side, game.pilot.engine.data)
+		_cam = game.cam
+		_engine = EngineState.new()
+		_engine.spool_gain = game.pilot.engine.spool_gain
+		_engine.prime(.72)
+		_jets = FlightJets.new()
+		jet.add_child(_jets)
+		_jets.setup(game.airframe, Profile.levels[game.airframe][0], Profile.low_fx(), true)
+		# The session updates its camera after all the 120 Hz route steps.
+		process_priority = 1
 
-func _engine(side: float, engine) -> void:
-	var outlet := MeshInstance3D.new()
-	var volume := BoxMesh.new()
-	volume.size = Vector3(1.76, 1.76, 9.)
-	outlet.mesh = volume
-	outlet.custom_aabb = AABB(Vector3(-.88, -.88, 0.), volume.size)
-	outlet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	outlet.position = Vector3(side * engine.axis_x_m, 0., engine.inlet_z_m + engine.length_m - .032)
-	var flame := ShaderMaterial.new()
-	flame.shader = preload("res://exhaust.gdshader")
-	flame.set_shader_parameter("seed", 3.91 * side)
-	flame.set_shader_parameter("budget", true)
-	flame.set_shader_parameter("turbulence", preload("res://impact/turbulence.tres"))
-	outlet.material_override = flame
-	jet.add_child(outlet)
-	flames.append(flame)
+func _drive(dt: float, cruise: float, demand: float, climb: float) -> void:
+	# Invert the free-flight dry speed curve and allow extra thrust to
+	# accelerate, climb or hold a bank. This shaft model is cosmetic only.
+	var target := demand + clampf((demand - speed) * .62, -15., 15.) + 12. * climb + 5. * absf(bank)
+	var lever := .72 * inverse_lerp(58., cruise, target) if target < cruise else .72 + (target - cruise) / 92.
+	var reheat := lever > (.88 if _engine.reheat_request else .99)
+	_engine.step(dt, 1. if reheat else lever, reheat, true, 0.)
+	var cooling := .038 + .026 * clampf(speed / 170., 0., 1.)
+	_heat = clampf(_heat + dt * (lerpf(-cooling, .101, _engine.burner) + maxf(0., _engine.demand - .88) * .104), 0., 1.)
+	_pending = true
+
+func _process(_dt: float) -> void:
+	if not active or not is_visible_in_tree():
+		return
+	# Photo mode can move the lens while the mission clock is frozen.
+	if not _pending and _lens == _cam.global_transform and _fov == _cam.fov:
+		return
+	_pending = false
+	_lens = _cam.global_transform
+	_fov = _cam.fov
+	var fan := Vector4(_engine.plume(), _engine.n1, _engine.n2, _engine.actuator)
+	var thermal := Vector4(_engine.burner, _heat, 0., _engine.temp)
+	_jets.fly(_stamp, _cam, fan, thermal, _engine.low_phase, speed, true)
 
 # Build a route once from the actual flight start. Only the leader's speed
 # responds to separation. Leaving the formation never teleports the plane.
@@ -124,9 +148,8 @@ func lead(p, terrain, dt: float) -> void:
 	aligned = separation_ratio <= 1. and p.heading.dot(forward) > .925 and not p.stalling
 	banking = aligned and absf(bank) > .2 and p.bank * signf(bank) > .12 and absf(p.bank - bank) < .64
 	lost = lost + dt if position.distance_squared_to(p.actual) > 660. * 660. else 0.
-	for flame in flames:
-		flame.set_shader_parameter("stamp", p.clock)
-		flame.set_shader_parameter("power", clampf(.63 + .008 * (speed - p._cruise), .35, .98))
+	_stamp = p.clock
+	_drive(dt, p._cruise, demand, forward.y)
 
 func chase(p, samples: PackedVector4Array, dt: float) -> void:
 	while cursor + 1 < samples.size() and samples[cursor + 1].w <= p.clock:

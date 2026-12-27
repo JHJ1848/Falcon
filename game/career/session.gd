@@ -49,7 +49,8 @@ func _ready():
 	Course.setup(stage)
 	signals = Nav.new()
 	super._ready()
-	for visual in ship.find_children("*","VisualInstance3D",true,false):visual.layers=1<<(AIRCRAFT_LAYER-1)
+	for visual in ship.find_children("*","VisualInstance3D",true,false):
+		if visual.layers!=0:visual.layers=1<<(AIRCRAFT_LAYER-1)
 	add_child(signals)
 	var panels := CanvasLayer.new()
 	panels.layer = 9
@@ -87,6 +88,8 @@ func build_space():
 		world.glow_enabled = false
 
 func _begin_leg(perk:String,from_checkpoint:=false):
+	jets.reset()
+	if wash:wash.hide()
 	if crash:
 		crash.restore()
 		crash = null
@@ -564,8 +567,6 @@ func _coast(dt:float):
 	ship.position = at
 	ship.basis = frame*Basis(Vector3.BACK,lerpf(-pilot.bank,-.33,k))*Basis(Vector3.RIGHT,.28*k+.025)
 	for trail in trails:trail.visible=false
-	for fx in fuel:fx.set_shader_parameter("stamp",pilot.clock+t)
-	for m in motors:m.set_shader_parameter("stamp",pilot.clock+t)
 	var orbit:float = -.69*k+sin(t*.28)*.17
 	var eye = at+frame*Vector3(35.*sin(orbit),8.+6.*k,36.*cos(orbit))
 	var eye_d = 1.-exp(-dt*5.)
@@ -573,6 +574,7 @@ func _coast(dt:float):
 	var target_basis = Basis.looking_at((at+Vector3.UP*2.-cam.global_position).normalized(),Vector3.UP)
 	cam.basis = cam.basis.slerp(target_basis,eye_d)
 	cam.fov = lerpf(cam.fov,47.,eye_d)
+	jets.coast(t,cam)
 
 func cycle_camera():
 	viewmode=MOUNTS[(MOUNTS.find(viewmode)+1)%MOUNTS.size()]

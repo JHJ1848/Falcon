@@ -1,8 +1,8 @@
 extends Control
 const GLASS=preload("res://menu/glass.gdshader")
 const SHADE=preload("res://menu/shade.gdshader")
-const PREVIEW=preload("res://menu/preview.gd")
 const HangarAudio=preload("res://menu/hangar_audio.gd")
+const MenuAudio=preload("res://menu/menu_audio.gd")
 const STAGES=preload("res://career/stages.gd")
 const ROUTES=preload("res://menu/routes.gd")
 const LIVERIES=preload("res://menu/liveries.gd")
@@ -21,13 +21,18 @@ const FROST=Color(.026,.058,.085,.64)
 const SOLID=Color(.022,.052,.083,.72)
 const CLEAR=Color(.855,.919,.943,.91)
 var field:TextureRect
+var previous_view:TextureRect
+var dissolve:Tween
+var terrain_id := -1
 var film:VideoStreamPlayer
-var flight_sound:AudioStreamPlayer
-var tap:AudioStreamPlayer
 var hangar_audio:HangarAudio
+var menu_audio:MenuAudio
 var shade:ColorRect
 var screen:Control
 var view:TextureRect
+var models=preload("res://menu/hangar/aircraft_pool.gd").new(self)
+var pending_bay:=""
+var bay_meter:ColorRect
 var bench=preload("res://menu/hangar/bench_controls.gd").new(self)
 var page=""
 var buttons={}
@@ -45,11 +50,26 @@ var quit_after_load=false
 var foreground=true
 var tray:Control
 var slot_bar:Control
-var icons={}
+var details_open := false
+var details_caption:Label
+var tray_motion:Tween
+# These small glyphs appear together on the first visit to the logbook.
+# Resolve them with the menu instead of issuing file reads on the click.
+var icons={
+	"back":preload("res://menu/icons/back.svg"),"arrow":preload("res://menu/icons/arrow.svg"),
+	"launch":preload("res://menu/icons/launch.svg"),"shield":preload("res://menu/icons/shield.svg"),
+	"check":preload("res://menu/icons/check.svg"),"cross":preload("res://menu/icons/cross.svg"),
+	"tune":preload("res://menu/icons/tune.svg"),"wings":preload("res://menu/icons/wings.svg")
+}
+const Prefetch=preload("res://menu/prefetch.gd")
+var prefetch:Prefetch
 var board
 var option_group=0
 var legacy_review=false
 var using_pad=false
+var pointer_nav:=false
+var empty_style:=StyleBoxEmpty.new()
+var focus_styles:Dictionary={}
 var receipt:Control
 var preview_help:Label
 var poster=preload("res://menu/poster.jpg")
@@ -66,7 +86,7 @@ func _ready():
 		return
 	get_tree().auto_accept_quit=false
 	get_window().min_size=Vector2i(800,450)
-	Engine.max_fps=30
+	menu_cap()
 	regular.font_names=PackedStringArray(["Microsoft YaHei UI","Microsoft YaHei","PingFang SC","Noto Sans CJK SC","SimHei"])
 	for face in [regular,bold,mono]:face.fallbacks=[preload("res://brand/NotoSansSC-Falcon.ttf")]
 	bold.font_names=regular.font_names
@@ -79,26 +99,22 @@ func _ready():
 	field.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	add_child(field)
 	field.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	previous_view=TextureRect.new()
+	previous_view.expand_mode=field.expand_mode
+	previous_view.stretch_mode=field.stretch_mode
+	previous_view.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	field.add_child(previous_view)
+	previous_view.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	film=VideoStreamPlayer.new()
 	film.expand=true
 	film.stream=load("res://menu/canyon.ogv")
 	film.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	film.loop=true
 	add_child(film)
-	flight_sound=AudioStreamPlayer.new()
-	flight_sound.bus="Effects"
-	flight_sound.stream=preload("res://sounds/airstream.ogg")
-	flight_sound.stream.loop=true
-	flight_sound.volume_db=-24
-	add_child(flight_sound)
-	tap=AudioStreamPlayer.new()
-	tap.bus="Effects"
-	tap.stream=preload("res://sounds/lock.ogg")
-	tap.volume_db=-19
-	tap.pitch_scale=1.46
-	add_child(tap)
 	hangar_audio=HangarAudio.new()
 	add_child(hangar_audio)
+	menu_audio=MenuAudio.new(hangar_audio)
+	add_child(menu_audio)
 	shade=ColorRect.new()
 	shade.material=ShaderMaterial.new()
 	shade.material.shader=SHADE
@@ -106,12 +122,17 @@ func _ready():
 	add_child(shade)
 	shade.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	part=Profile.last_part
+	prefetch=Prefetch.new()
+	# A scene can be replaced while a resource is still being read.
+	RenderQuality.add_child(prefetch)
+	tree_exiting.connect(prefetch.release)
 	resized.connect(layout)
 	legacy_review=args.has("--impact") or args.has("--showcase") or args.has("--hangar-test")
 	using_pad=not Input.get_connected_joypads().is_empty()
 	var initial=Profile.return_page
 	Profile.return_page=""
 	show_page(initial if initial in ["routes","bay","explore","pilot","operations"] else "home")
+	prefetch.prepare.call_deferred()
 	if Profile.isolated and (args.has("--career-test") or args.has("--career-film") or args.has("--career-review")) and not get_tree().root.has_node("Review"):
 		var runner=load("res://career/review.gd").new()
 		runner.name="Review"
@@ -127,6 +148,7 @@ func layout():
 	var ratio=minf(size.x/1280.,size.y/720.)
 	screen.scale=Vector2.ONE*ratio
 	screen.position=(size-Vector2(1280,720)*ratio)*.5
+	if ratio>0.:shade.material.set_shader_parameter("frame_scale",size/(Vector2(1280,720)*ratio))
 	if is_instance_valid(view) and view.get_parent()==self:
 		view.scale=screen.scale
 		view.position=screen.position
@@ -150,8 +172,11 @@ func _notification(what):
 		menu_cap()
 
 func menu_cap():
-	var display=page in ["bay","look","liveries"]
-	Engine.max_fps=(mini(60,RenderQuality.frame_limit()) if display else 30) if foreground else 8
+	# The 30 fps backdrop has its own playback clock. Keep input and UI
+	# presentation on the player's frame budget, including during loading.
+	var cap:int=RenderQuality.frame_limit()
+	if page in ["bay","look","liveries"] or Profile.touch_ui:cap=mini(60,cap)
+	Engine.max_fps=cap if foreground else 8
 
 func playback():
 	menu_cap()
@@ -160,37 +185,67 @@ func playback():
 	if running:
 		if not film.is_playing():film.play()
 		film.paused=false
-		if not flight_sound.playing:flight_sound.play()
 	else:
 		if film.is_playing():film.paused=true
-		flight_sound.stop()
 	film.visible=use_film and film.is_playing()
-	field.texture=poster if use_film else hangar
-	if page=="explore" and is_instance_valid(board) and board.selected>=0:
-		field.texture=board.photos[board.selected]
-	shade.material.set_shader_parameter("strength",.97 if page in ["home","explore"] else 1.32)
+	# Losing focus must not replace the currently selected airspace.
+	if terrain_id<0:field.texture=poster if use_film else hangar
+	shade.material.set_shader_parameter("home",page=="home")
+	shade.material.set_shader_parameter("free_flight",page=="explore")
+	shade.material.set_shader_parameter("missions",page=="operations")
+	shade.material.set_shader_parameter("strength",1.32)
+
+func flight_photo(id:int)->Texture2D:
+	var path="res://menu/thumbs/route_%d.jpg"%id
+	if ResourceLoader.exists(path):return load(path)
+	if FileAccess.file_exists(path):
+		var raw=Image.load_from_file(path)
+		if raw and not raw.is_empty():return ImageTexture.create_from_image(raw)
+	return poster
+
+# Both flight selectors share one large preview. Release the previous photo
+# after the dissolve so the menu never has to keep all nine photos resident.
+func landscape(id:int):
+	if id==terrain_id:return
+	if dissolve and dissolve.is_valid():dissolve.kill()
+	previous_view.texture=null
+	if id>=0:
+		if terrain_id>=0 and not Profile.still:
+			previous_view.texture=field.texture
+			previous_view.modulate.a=1.
+			dissolve=create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			dissolve.tween_property(previous_view,"modulate:a",0.,.22)
+			dissolve.tween_callback(func():previous_view.texture=null)
+		field.texture=flight_photo(id)
+	terrain_id=id
 
 func box(parent:Control,node:Control,x,y,w,h):
-	if node is BaseButton:ScoreAudio.bind_hover(node)
-	parent.add_child(node)
+	if node is BaseButton:
+		if page in HangarAudio.PAGES:ScoreAudio.bind_hover(node)
+		else:menu_audio.bind_pointer(node)
 	node.position=Vector2(x,y)
 	node.size=Vector2(w,h)
 	node.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	parent.add_child(node)
 	return node
 
 func label(parent,x,y,w,h,txt,pt=18,col=INK,font=null,align=HORIZONTAL_ALIGNMENT_LEFT):
 	var t=Label.new()
+	# In particular a full history page has dozens of labels. Recompute
+	# each control's theme once, after all its overrides are installed.
+	t.begin_bulk_theme_override()
 	t.text=txt
 	t.add_theme_font_override("font",regular if not font else font)
 	t.add_theme_font_size_override("font_size",pt)
 	t.add_theme_color_override("font_color",col)
 	t.horizontal_alignment=align
 	t.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
-	if page in ["home","explore"] and col!=DARK:
-		t.add_theme_color_override("font_shadow_color",Color(.015,.025,.04,.27))
+	if page in ["home","explore","operations","routes"] and col!=DARK:
+		t.add_theme_color_override("font_shadow_color",Color(.015,.025,.04,.58))
 		t.add_theme_constant_override("shadow_offset_x",0)
 		t.add_theme_constant_override("shadow_offset_y",1)
 		t.add_theme_constant_override("shadow_outline_size",1)
+	t.end_bulk_theme_override()
 	t.clip_text=true
 	return box(parent,t,x,y,w,h)
 
@@ -225,31 +280,47 @@ func glass(parent,x,y,w,h,r=24,tint=FROST):
 	pane.material=mat
 	return box(parent,pane,x,y,w,h)
 
-func hot(b,over):
+func hot(b:Button,over:bool):
 	if not is_instance_valid(b) or not b.is_inside_tree() or b.disabled:return
 	var mat=b.get_child(0).material
-	var high=over or b.has_focus() or b.is_hovered()
-	var prev=b.get_meta("glow") if b.has_meta("glow") else null
-	if prev and prev.is_valid():prev.kill()
-	var glow=b.create_tween().set_parallel().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	b.set_meta("glow",glow)
-	glow.tween_property(mat,"shader_parameter/hover",1. if high else 0.,.12)
-	glow.tween_property(mat,"shader_parameter/edge_strength",2. if high else 1.,.12)
-	b.get_node("FocusRing").visible=b.has_focus()
+	# Commit in the input event. A pointer crossing several controls within
+	# one frame must not leave old highlights or delayed tweens behind.
+	var focused:bool=b.has_focus() and not pointer_nav
+	var high:bool=(over and pointer_nav) or focused
+	if page=="home" and mat.get_shader_parameter("borderless"):b.get_child(0).visible=high
+	mat.set_shader_parameter("hover",1. if high else 0.)
+	mat.set_shader_parameter("edge_strength",2. if high else 1.)
+	b.get_node("FocusRing").visible=focused
+
+func _refocus(button:Button):
+	hot(button,button.is_hovered())
+
+func _pointer_nav(enabled:bool):
+	if pointer_nav==enabled:return
+	pointer_nav=enabled
+	var viewport:=get_viewport()
+	for button in [viewport.gui_get_focus_owner(),viewport.gui_get_hovered_control()]:
+		if button is Button and button.has_node("FocusRing") and is_ancestor_of(button):
+			_refocus(button)
 
 func key_button(parent,id,x,y,w,h,title,glyph="",active=false,pt=19,help="",radius=20):
 	var b=Button.new()
 	b.name="Key_"+id
 	b.accessibility_name=help if title=="" else title
 	b.tooltip_text=help
+	b.begin_bulk_theme_override()
 	for state in ["normal","hover","pressed","disabled","focus","hover_pressed"]:
-		b.add_theme_stylebox_override(state,StyleBoxEmpty.new())
+		b.add_theme_stylebox_override(state,empty_style)
+	b.end_bulk_theme_override()
 	box(parent,b,x,y,w,h)
 	b.mouse_filter=Control.MOUSE_FILTER_STOP
 	b.mouse_default_cursor_shape=CURSOR_POINTING_HAND
 	b.focus_mode=Control.FOCUS_ALL
 	if w>h*1.32:radius=mini(radius,14 if page!="home" else 18)
 	var pane=glass(b,0,0,w,h,radius,CLEAR if active else FROST)
+	if page=="home" and not active:
+		pane.material.set_shader_parameter("borderless",true)
+		pane.hide()
 	if active:pane.material.set_shader_parameter("shine",.14)
 	var ink=DARK if active else INK
 	if title=="" and not glyph.is_empty():
@@ -257,24 +328,27 @@ func key_button(parent,id,x,y,w,h,title,glyph="",active=false,pt=19,help="",radi
 	elif not title.is_empty():
 		var left=0.
 		if not glyph.is_empty():
-			var compact=page=="home" and w<145
+			var compact=(page=="home" and w<145) or (page in ["bay","look"] and w<190)
 			var side=20 if compact else 24
 			icon(b,glyph,12 if compact else 21,(h-side)*.5,side,side,ink)
 			left=41. if compact else 58.
 		label(b,left,0,w-left,h,title,pt,ink,bold,HORIZONTAL_ALIGNMENT_CENTER if left==0 else HORIZONTAL_ALIGNMENT_LEFT)
 	var focus_ring=box(b,Panel.new(),-3,-3,w+6,h+6)
 	focus_ring.name="FocusRing"
-	var ring=StyleBoxFlat.new()
-	ring.draw_center=false
-	ring.border_color=SKY
-	ring.set_corner_radius_all(radius+3)
-	ring.set_border_width_all(1)
-	focus_ring.add_theme_stylebox_override("panel",ring)
+	if not focus_styles.has(radius):
+		var ring=StyleBoxFlat.new()
+		ring.draw_center=false
+		ring.border_color=SKY
+		ring.set_corner_radius_all(radius+3)
+		ring.set_border_width_all(1)
+		focus_styles[radius]=ring
+	focus_ring.add_theme_stylebox_override("panel",focus_styles[radius])
 	focus_ring.hide()
 	b.mouse_entered.connect(hot.bind(b,true))
 	b.mouse_exited.connect(hot.bind(b,false))
-	b.focus_entered.connect(hot.bind(b,true))
-	b.focus_exited.connect(hot.bind(b,false))
+	b.focus_entered.connect(_refocus.bind(b))
+	b.focus_exited.connect(_refocus.bind(b))
+	if page not in HangarAudio.PAGES:menu_audio.bind_key(b,id)
 	b.pressed.connect(act.bind(id))
 	buttons[id]=b
 	return b
@@ -301,14 +375,21 @@ func title_bar(txt,caption):
 	label(screen,278,40,330,38,caption,15,MUTED,mono)
 
 func show_page(which:String,focus=""):
+	_cancel_bay()
+	menu_audio.reset_input()
 	var current=page
 	if page in ["bay","look"]:field.material=null
 	bench.reset()
 	hangar_audio.end_fit()
+	var handoff:=which in ["look","bay","liveries"]
+	models.release_cards(preview_id if which=="look" else Profile.active,handoff)
+	if page in ["bay","liveries"] and is_instance_valid(view) and (handoff or not Profile.touch_ui):
+		models.keep(view)
 	if is_instance_valid(view) and view.get_parent()==self:
 		remove_child(view)
 		view.queue_free()
 	page=which
+	if page in ["explore","operations"] and not Profile.touch_ui:prefetch.flight(prefetch.FREE)
 	if page not in ["bay","liveries"]:software=false
 	if is_instance_valid(screen):
 		remove_child(screen)
@@ -323,6 +404,7 @@ func show_page(which:String,focus=""):
 	screen.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	layout()
 	buttons.clear()
+	landscape(-1)
 	playback()
 	match page:
 		"home":home()
@@ -359,17 +441,58 @@ func show_page(which:String,focus=""):
 			"fleet":focus="plane"+str(Profile.active)
 			"settings","pilot","operations","about":focus=board.initial
 			"buy","quit":focus="back"
-	if buttons.has(focus) and not buttons[focus].disabled:buttons[focus].grab_focus()
-	if current!="" and current!=page:
-		screen.modulate.a=.28
-		create_tween().bind_node(screen).tween_property(screen,"modulate:a",1.,.17).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	if page=="home" and focus in MORE_KEYS:_set_more(true,focus)
+	elif buttons.has(focus) and not buttons[focus].disabled:buttons[focus].grab_focus()
 
 var playhead:ColorRect
+var more_panel:Control
+const MORE_KEYS := ["bench","about","sound","motion"]
+func _cancel_bay():
+	if is_instance_valid(bay_meter):bay_meter.queue_free()
+	bay_meter=null
+	pending_bay=""
+
+func _bay_requested(id:String):
+	var frame:int=Profile.active if id=="bay" else id.right(1).to_int()
+	if models.ready_for(frame) or not buttons.has(id) or page not in ["home","fleet"]:
+		_open_bay(id,frame)
+		return
+	# A quick click can beat idle preparation. Keep the current controls
+	# live and show completed stations on the command that started it.
+	pending_bay=id
+	var button:Button=buttons[id]
+	bay_meter=line(button,8,button.size.y-4,2,2,SKY)
+
+func _open_bay(id:String,frame:int):
+	if id.begins_with("look"):
+		preview_id=frame
+		hangar_audio.preview()
+		show_page("look")
+		return
+	var changed:bool=frame!=Profile.active
+	if id.begins_with("plane") and Profile.select(frame):hangar_audio.aircraft(changed)
+	show_page("bay")
+	if changed:notify_change("当前战机    /    "+Profile.catalog[frame].name)
+
+func _prepare_bay(dt:float):
+	if changing or not foreground:return
+	if not pending_bay.is_empty():
+		var frame:int=Profile.active if pending_bay=="bay" else pending_bay.right(1).to_int()
+		if models.advance(frame,bay_meter):_open_bay(pending_bay,frame)
+	elif page in ["pilot","fleet"]:
+		models.advance_cards()
+	elif page=="home" and not Profile.touch_ui:
+		models.idle(dt)
+
 func _process(dt):
+	if not menu_audio:return
+	_prepare_bay(dt)
+	var playing:=not changing and film.visible and not film.paused and film.is_playing() and hangar_audio.audible()
+	menu_audio.film.mix(dt,film.stream_position,playing,page!="home")
 	bench.advance(dt)
-	if page=="home" and is_instance_valid(playhead):
+	if page=="home" and more_panel.visible and is_instance_valid(playhead):
 		var length:float=film.get_stream_length()
-		playhead.size.x=88.*clampf(film.stream_position/(length if length>0. else 26.4),0.,1.)
+		playhead.size.x=132.*clampf(film.stream_position/(length if length>0. else 26.4),0.,1.)
 	if is_instance_valid(preview_help):
 		preview_help.visible=not is_instance_valid(receipt)
 		preview_help.text="右摇杆旋转" if using_pad else "拖动旋转    /    滚轮缩放"
@@ -393,38 +516,87 @@ func home():
 		var stage=STAGES.get_stage(route)
 		heading=stage.name
 		caption="%02d   /   09      %s     ·     %.2f km     ·     %d 道航门"%[route+1,stage.area,stage.length*.001,stage.gate_count]
-	# A single baseline for the header, the primary action and the playback strip.
+	# The active aircraft is also the way into the fleet. Keep the centre
+	# transparent so the flight footage reads even at the smallest window.
 	var insignia:=TextureRect.new()
 	insignia.texture=preload("res://brand/falcon.svg")
 	insignia.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 	insignia.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	box(screen,insignia,48,37,68,48)
-	line(screen,126,49,1,25,Color(1,1,1,.48))
-	label(screen,147,35,83,51,f.id,20,SKY,mono)
-	label(screen,223,34,136,52,f.name,23,INK,bold)
-	key_button(screen,"pilot",378,38,205,46,"飞行员    Lv.%02d"%Profile.logbook.rank(),"medal",false,17,"档案与个性化",21)
-	balance(958,38)
-	key_button(screen,"sound",1124,38,46,46,"","mute" if Profile.muted else "volume",false,19,"开启声音" if Profile.muted else "静音",23)
-	key_button(screen,"settings",1182,38,46,46,"","gear",false,19,"系统设置",23)
-	line(screen,58,491,27,2,SKY)
-	label(screen,99,475,664,34,caption,16,INK)
-	label(screen,52,506,720,75,heading,53,INK,bold)
-	if not legacy_review:home_progress(route)
-	if Profile.result>0:
-		var payout=glass(screen,634,38,310,46,23)
-		icon(payout,"check",21,13,22,22,SKY)
-		label(payout,60,0,237,48,"航线完成     + "+Profile.format_cr(Profile.result)+" CR",17,INK,bold)
-	var go=key_button(screen,"fly",56,601,211,64,"开始飞行","launch",true,20,"",22)
-	icon(go,"arrow",163,20,24,24,DARK)
-	for j in 6:
-		var id=["routes","explore","operations","bay","fleet","bench"][j]
-		key_button(screen,id,279+j*132,601,122,64,["航线","自由飞行","任务","机库","战机","试车"][j],["route","jet","target","tune","hangar","0"][j],false,16,"",20)
-	key_button(screen,"motion",1182,610,46,46,"","play" if Profile.still else "pause",false,19,"播放背景" if Profile.still else "暂停背景",23)
-	key_button(screen,"about",1071,601,98,64,"关于","",false,16,"开发者名片与版本",20)
-	line(screen,1076,673,88,2,Color(1,1,1,.33))
-	playhead=line(screen,1076,673,1,2,INK)
+	box(screen,insignia,52,32,60,44)
+	line(screen,128,42,1,24,Color(INK,.48))
+	var aircraft=key_button(screen,"fleet",141,28,192,52,"","",false,18,"战机列表",8)
+	label(aircraft,13,0,73,52,f.id,17,SKY,mono)
+	label(aircraft,85,0,62,52,f.name,19,INK,bold)
+	icon(aircraft,"cycle",153,17,18,18,MUTED)
+	aircraft.accessibility_name="战机列表，当前"+f.name
+	key_button(screen,"pilot",848,28,186,52,"飞行员  Lv.%02d"%Profile.logbook.rank(),"medal",false,16,"档案与个性化",8)
+	var more=key_button(screen,"more",1048,28,107,52,"","",false,16,"更多",8)
+	for j in 3:line(more,14,19+j*6,13 if j==2 else 19,2,SKY)
+	more_label=label(more,46,0,58,52,"更多",17,INK,bold)
+	line(screen,1166,44,1,21,Color(INK,.4))
+	key_button(screen,"settings",1178,28,52,52,"","gear",false,19,"系统设置",8)
 
-func home_progress(route:int):
+	line(screen,57,504,20,2,AMBER)
+	label(screen,90,486,625,36,caption,15,SKY)
+	label(screen,53,519,660,64,heading,44,INK,bold)
+	if Profile.result>0:
+		var payout=glass(screen,481,30,318,48,8)
+		icon(payout,"check",17,13,22,22,SKY)
+		label(payout,54,0,252,48,"航线完成     + "+Profile.format_cr(Profile.result)+" CR",17,INK,bold)
+	var go=key_button(screen,"fly",56,603,186,56,"开始飞行","launch",true,19,"",8)
+	icon(go,"arrow",148,18,20,20,DARK)
+	var next_x:=263
+	for id in ["routes","explore","operations","bay"]:
+		var text:String={"routes":"航线","explore":"自由飞行","operations":"任务","bay":"机库"}[id]
+		var glyph:String={"routes":"route","explore":"jet","operations":"target","bay":"hangar"}[id]
+		var span:=140 if id=="explore" else 109
+		key_button(screen,id,next_x,603,span,56,text,glyph,false,17,"",8)
+		next_x+=span+7
+	# Explicit vertical links keep the keyboard and gamepad header reachable.
+	for id in ["fly","routes","explore","operations","bay"]:
+		buttons[id].focus_neighbor_top=buttons[id].get_path_to(buttons.fleet if id in ["fly","routes"] else buttons.pilot)
+	for id in ["fleet","pilot","more","settings"]:
+		buttons[id].focus_neighbor_bottom=buttons[id].get_path_to(go if id=="fleet" else buttons.bay)
+
+	more_panel=glass(screen,842,96,386,355,12)
+	more_panel.material.set_shader_parameter("tint",Color(.012,.042,.068,.76))
+	more_panel.mouse_filter=Control.MOUSE_FILTER_STOP
+	icon(more_panel,"cr",23,21,22,22,SKY)
+	label(more_panel,55,10,290,44,TUNING.credits(Profile.credits),19,INK,mono)
+	line(more_panel,24,61,338,1,Color(INK,.22))
+	home_progress(more_panel,route)
+	line(more_panel,24,149,338,1,Color(INK,.22))
+	key_button(more_panel,"bench",12,159,362,53,"发动机试车","0",false,17,"",8)
+	key_button(more_panel,"about",12,214,362,53,"关于","chip",false,17,"开发者名片与版本",8)
+	key_button(more_panel,"sound",12,271,170,54,"开启声音" if Profile.muted else "静音","mute" if Profile.muted else "volume",false,16,"",8)
+	key_button(more_panel,"motion",190,271,184,54,"播放背景" if Profile.still else "暂停背景","play" if Profile.still else "pause",false,16,"",8)
+	line(more_panel,212,328,132,2,Color(INK,.23))
+	playhead=line(more_panel,212,328,1,2,SKY)
+	more_panel.hide()
+
+var more_label:Label
+var more_motion:Tween
+func _set_more(open:bool,focus:="bench"):
+	if more_motion and more_motion.is_valid():more_motion.kill()
+	more_panel.position.x=842.
+	more_panel.modulate.a=1.
+	more_panel.visible=open
+	more_label.text="收起" if open else "更多"
+	buttons.more.accessibility_name="收起更多选项" if open else "更多选项"
+	buttons.more.tooltip_text=buttons.more.accessibility_name
+	for id in buttons:
+		if id!="more" and id not in MORE_KEYS:
+			buttons[id].focus_mode=Control.FOCUS_NONE if open else Control.FOCUS_ALL
+	buttons.more.focus_neighbor_bottom=buttons.more.get_path_to(buttons.bench if open else buttons.bay)
+	buttons[focus if open else "more"].grab_focus()
+	if open and not Profile.still:
+		more_panel.position.x=868.
+		more_panel.modulate.a=.3
+		more_motion=more_panel.create_tween().set_parallel().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		more_motion.tween_property(more_panel,"position:x",842.,.17)
+		more_motion.tween_property(more_panel,"modulate:a",1.,.14)
+
+func home_progress(parent,route:int):
 	var pending_id=0
 	while pending_id<9 and (Profile.record_for(pending_id).mask&1)!=0:pending_id+=1
 	var leg=""
@@ -439,26 +611,26 @@ func home_progress(route:int):
 		leg="生涯通关    ·    勋章  %d / 27"%Profile.stars()
 	else:
 		leg="生涯全勋章    ·    27 / 27"
-	var panel=glass(screen,826,476,401,102,23)
-	panel.material.set_shader_parameter("tint",Color(.015,.043,.072,.63))
-	icon(panel,"route",23,19,21,21,SKY)
-	icon(panel,"medal",23,62,21,21,AMBER)
-	label(panel,58,8,325,42,leg,17,INK,bold)
-	label(panel,58,50,326,43,TUNING.goal(),16,INK)
+	icon(parent,"route",24,77,18,18,SKY)
+	icon(parent,"medal",24,112,18,18,AMBER)
+	label(parent,54,68,320,36,leg,15,INK,bold)
+	label(parent,54,103,320,36,TUNING.goal(),15,MUTED)
 
 func bay():
 	var i=preview_id if page=="look" else Profile.active
 	var f=Profile.catalog[i]
-	if page=="look":title_bar("战机预览","P R E V I E W")
-	else:title_bar("机库","H A N G A R")
+	details_open=false
+	title_bar("战机预览" if page=="look" else "机库","")
 	balance(870,38)
 	key_button(screen,"fleet",1038,37,196,49,"返回战机列表" if page=="look" else "切换战机","hangar",false,17,"",24)
-	bench.aircraft_title=box(screen,Control.new(),292,131,585,92)
-	bench.aircraft_title.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	label(bench.aircraft_title,3,0,580,30,f.call+"     /     "+f.type,15,MUTED,mono)
-	label(bench.aircraft_title,0,27,563,64,f.id+"   "+f.name,41,INK,bold)
-	view=PREVIEW.new()
-	box(self,view,0,0,1280,720)
+	bench.aircraft_title=box(screen,Control.new(),292,32,390,54)
+	line(bench.aircraft_title,0,12,1,30,Color(INK,.28))
+	label(bench.aircraft_title,23,0,175,54,f.id+"   "+f.name,22,INK,bold)
+	label(bench.aircraft_title,200,0,171,54,f.type,16,MUTED)
+	var details=key_button(screen,"details",697,37,158,49,"","",false,16,"",12)
+	icon(details,"tune",15,14,21,21,SKY)
+	details_caption=label(details,46,0,106,49,"",16,INK,bold)
+	view=models.take(self,i,0,0,1280,720)
 	move_child(view,screen.get_index())
 	view.position=screen.position
 	view.scale=screen.scale
@@ -483,6 +655,32 @@ func selected_slot()->int:
 func preview_part()->int:
 	return [4,5,0,6][module] if software else part
 
+func set_details(open:bool,animate:=true):
+	details_open=open
+	view.details_open=open
+	tray.visible=open
+	var tip:="收起" if open else ("性能" if page=="look" else "改装")
+	details_caption.text=tip+("" if Profile.touch_ui else ("   L3" if using_pad else "   F4"))
+	buttons.details.accessibility_name=tip+"部件详情"
+	buttons.details.tooltip_text=buttons.details.accessibility_name
+	if tray_motion and tray_motion.is_valid():tray_motion.kill()
+	tray.position.x=908.
+	tray.modulate.a=1.
+	if open and animate and not Profile.still:
+		tray.position.x=932.
+		tray.modulate.a=.25
+		tray_motion=tray.create_tween().set_parallel().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tray_motion.tween_property(tray,"position:x",908.,.17)
+		tray_motion.tween_property(tray,"modulate:a",1.,.14)
+	var dest:Button=buttons.details
+	if page=="bay" and open and not buttons.upgrade.disabled:dest=buttons.upgrade
+	var count:int=Systems.MODULES.size() if software else 8
+	for n in count:
+		var slot:Button=buttons["slot"+str(n)]
+		slot.focus_neighbor_right=slot.get_path_to(buttons.center if n>=6 else dest)
+	buttons.test.focus_neighbor_right=buttons.test.get_path_to(dest)
+	buttons.details.focus_neighbor_bottom=buttons.details.get_path_to(dest if dest!=buttons.details else buttons.test)
+
 func refresh_parts():
 	bench.clear_details()
 	var i=preview_id if page=="look" else Profile.active
@@ -495,9 +693,11 @@ func refresh_parts():
 		for n in 8:buttons.erase("slot"+str(n))
 		for id in ["hardware","software","auto","manual","upgrade"]:buttons.erase(id)
 	slot_bar=box(screen,Control.new(),0,0,264,720)
+	var rail_y:=166 if page=="bay" else 125
+	glass(slot_bar,45,rail_y,200,276 if software else 475,10,Color(.013,.042,.063,.52))
 	if page=="bay":
-		key_button(slot_bar,"hardware",45,113,104,46,"硬件","tune",not software,16,"硬件  Q",14)
-		key_button(slot_bar,"software",155,113,104,46,"软件","chip",software,16,"飞控软件  E",14)
+		key_button(slot_bar,"hardware",45,109,97,48,"硬件","tune",not software,16,"硬件  Q",9)
+		key_button(slot_bar,"software",148,109,97,48,"软件","chip",software,16,"飞控软件  E",9)
 	var count=Systems.MODULES.size() if software else 8
 	for n in count:
 		var current=n==selected_slot()
@@ -505,41 +705,35 @@ func refresh_parts():
 		var title=spec.title if software else ("吸波涂层" if n==7 else spec.name)
 		var level=Profile.software[i][n] if software else Profile.levels[i][n]
 		var limit=spec.prices.size() if software else 5
-		var h=74 if software else 53
-		var y=174+n*(86 if software else 62)
-		if page=="look":y=129+n*67
+		var h=60 if software else 51
+		var y=rail_y+9+n*(66 if software else 58)
 		var hint=title+"   LV.%d / %d"%[level,limit]
-		var b=key_button(slot_bar,"slot"+str(n),45,y,214,h,title,spec.icon if software else str(n),current,17,hint,15)
+		var b=key_button(slot_bar,"slot"+str(n),51,y,188,h,title,spec.icon if software else str(n),current,16,hint,7)
+		if not current:b.get_child(0).material.set_shader_parameter("borderless",true)
 		b.accessibility_name=hint
 		var ink=DARK if current else SKY
-		var w=48./limit
+		var w=39./limit
 		for k in limit:
-			var step=line(b,150+k*w,h*.5-4,w-3.,8,ink if k<level else Color(ink,.24))
+			var step=line(b,136+k*w,h*.5-3,w-2.,6,ink if k<level else Color(ink,.24))
 			if current and k==level:bench.slot_step=step
-		if software:
-			icon(b,"check" if level>0 else "lock",169,13,13,13,ink)
 	if software:
-		var panel=instrument(slot_bar,45,529,214,133)
-		label(panel,22,15,166,31,"起飞档位",16,SKY,bold)
-		key_button(panel,"auto",17,58,87,48,"自动","",Profile.assist,17,"默认辅助驾驶",13)
-		key_button(panel,"manual",110,58,87,48,"手动","",not Profile.assist,17,"默认自由操纵",13)
+		label(slot_bar,52,459,166,31,"起飞档位",16,SKY,bold)
+		key_button(slot_bar,"auto",45,495,97,48,"自动","",Profile.assist,16,"默认辅助驾驶",9)
+		key_button(slot_bar,"manual",148,495,97,48,"手动","",not Profile.assist,16,"默认自由操纵",9)
 	tray=instrument(screen,908,126,326,536)
+	tray.mouse_filter=Control.MOUSE_FILTER_STOP
 	if software:
 		software_details(i)
 	else:
 		hardware_details(i)
+	set_details(details_open,false)
 	if page=="look":return
 	var upgrade=buttons.upgrade
-	var linked=buttons.center if upgrade.disabled else upgrade
-	for n in count:
-		var slot=buttons["slot"+str(n)]
-		slot.focus_neighbor_right=slot.get_path_to(buttons.center if n>=6 else linked)
 	upgrade.focus_neighbor_left=upgrade.get_path_to(buttons["slot"+str(selected_slot())])
 	buttons.center.focus_neighbor_right=buttons.center.get_path_to(buttons.liveries)
 	buttons.liveries.focus_neighbor_left=buttons.liveries.get_path_to(buttons.center)
 	buttons.liveries.focus_neighbor_right=buttons.liveries.get_path_to(buttons.test_mode)
 	buttons.test_mode.focus_neighbor_right=buttons.test_mode.get_path_to(buttons.test)
-	buttons.test.focus_neighbor_right=buttons.test.get_path_to(buttons.fleet if upgrade.disabled else upgrade)
 
 func instrument(parent,x,y,w,h):
 	var panel=Panel.new()
@@ -690,6 +884,17 @@ func fleet():
 func toggle_fullscreen():
 	Profile.fullscreen=get_window().mode!=Window.MODE_FULLSCREEN
 	get_window().mode=Window.MODE_FULLSCREEN if Profile.fullscreen else Window.MODE_WINDOWED
+	if (get_window().mode==Window.MODE_FULLSCREEN)==Profile.fullscreen:
+		menu_audio.switched("full",Profile.fullscreen)
+
+func toggle_playback(id:String):
+	if id=="sound":
+		Profile.muted=not Profile.muted
+		Profile.apply_audio()
+		menu_audio.switched(id,not Profile.muted)
+	elif id=="motion":
+		Profile.still=not Profile.still
+		menu_audio.switched(id,not Profile.still)
 
 func confirm_action():
 	if page!="quit":
@@ -724,28 +929,29 @@ func confirm_spending():
 	key_button(card,"back",35,309,214,62,"取消","",false,18)
 	key_button(card,"accept",263,309,295,62,"购买并切换","",true,18)
 
-func shutdown():
+func shutdown(confirmed:=false):
 	if departing:
 		quit_after_load=true
 		return
 	if changing:return
 	ScoreAudio.stop_all()
-	hangar_audio.stop_all()
+	menu_audio.stop()
+	if confirmed:menu_audio.confirm_exit()
 	changing=true
 	film.stop()
-	for source in [tap,flight_sound]:
-		source.stop()
-		source.stream=null
 	var until=Time.get_ticks_msec()+280
 	while Time.get_ticks_msec()<until:
 		OS.delay_msec(8)
 		await get_tree().process_frame
+	await prefetch.drain()
 	get_tree().quit()
 
 func launch_operation(id:int,variant:int):
 	if changing or id<0 or id>6 or variant<0 or variant>8:return
 	if id==5:
-		if Profile.record_for(variant).time<=0. or not Profile.choose_stage(variant):return
+		if Profile.record_for(variant).time<=0. or not Profile.choose_stage(variant):
+			hangar_audio.denied()
+			return
 		navigate("Flight",id)
 	else:
 		Profile.free_variant=variant
@@ -754,25 +960,25 @@ func launch_operation(id:int,variant:int):
 func navigate(target,mission:=-1):
 	Profile.operation=mission
 	changing=true
-	hangar_audio.stop_all()
+	menu_audio.depart(target,mission)
 	film.stop()
-	tap.stop()
-	flight_sound.stop()
 	Profile.result=0
 	Profile.manual=target=="Flight"
 	if Profile.manual and Profile.stage_id>=0:target="Career"
 	var scene_path="res://"+target+".tscn"
 	if target not in ["Career","FreeFlight"]:
-		get_tree().change_scene_to_file.call_deferred(scene_path)
+		open_scene.call_deferred(scene_path)
 		return
 	departing=true
+	prefetch.flight(scene_path)
 	var roam=target=="FreeFlight"
 	var curtain=preload("res://career/departure.gd").new()
 	curtain.present(STAGES.get_stage(Profile.free_variant if roam else Profile.stage_id),roam)
+	curtain.moving=true
 	await get_tree().process_frame
-	await curtain.warm()
+	var packed=await prefetch.take(scene_path)
+	if packed and not quit_after_load:await curtain.warm()
 	await get_tree().process_frame
-	var packed=load(scene_path)
 	departing=false
 	if quit_after_load:
 		curtain.depart()
@@ -780,25 +986,46 @@ func navigate(target,mission:=-1):
 		shutdown()
 		return
 	if not packed or get_tree().change_scene_to_packed(packed)!=OK:
-		changing=false
 		curtain.depart()
-		playback()
-		push_error("Flight scene unavailable: "+scene_path)
+		launch_failed(scene_path)
+
+func open_scene(scene_path:String):
+	await prefetch.drain()
+	if get_tree().change_scene_to_file(scene_path)!=OK:launch_failed(scene_path)
+
+func launch_failed(scene_path:String):
+	changing=false
+	ScoreAudio.departure.stop()
+	hangar_audio.denied()
+	playback()
+	push_error("Flight scene unavailable: "+scene_path)
 
 
 func act(id:String):
 	if changing or id=="upgrade":return
+	if not pending_bay.is_empty():
+		if pending_bay==id:return
+		_cancel_bay()
+		if id=="back":return
+	if page=="home" and (id=="more" or (id=="back" and more_panel.visible)):
+		menu_audio.switched("more",not more_panel.visible)
+		_set_more(not more_panel.visible)
+		return
 	if page in ["bay","look"]:
 		bench.cancel()
+		if id=="details":
+			hangar_audio.command(page,"align")
+			set_details(not details_open)
+			buttons.details.grab_focus()
+			return
 		if id in ["test","test_mode"]:
 			if bench.fitting<0.:
 				if id=="test_mode":
 					view.cycle_mode()
-					hangar_audio.handles(page,id)
+					hangar_audio.command(page,id)
 				else:view.start_demo(false)
 			return
-	if hangar_audio.handles(page,id):tap.stop()
-	else:tap.play()
+	menu_audio.command(page,id)
 	if page in ["pilot","operations","about"] and board.act(id):return
 	if page=="settings" and id not in ["back","quit"]:
 		board.select_option(id)
@@ -821,7 +1048,8 @@ func act(id:String):
 		var route=9 if id=="relay" else (-1 if id=="classic" else id.trim_prefix("stage").to_int())
 		buttons[id].grab_focus()
 		board.preview(route)
-		if Profile.unlocked(route) and Profile.selected!=route:Profile.choose_stage(route)
+		if not Profile.unlocked(route):hangar_audio.denied()
+		elif Profile.selected!=route and Profile.choose_stage(route):menu_audio.route_selected()
 		return
 	if page=="bay" and id in ["auto","manual"]:
 		bench.finish_now()
@@ -848,20 +1076,17 @@ func act(id:String):
 		view.highlight(preview_part(),software)
 		view.refresh()
 		refresh_parts()
-		if screen.visible:buttons[id].grab_focus()
+		if screen.visible:
+			if not details_open:set_details(true)
+			buttons[id].grab_focus()
 		return
-	if id.begins_with("look"):
-		preview_id=id.right(1).to_int()
-		hangar_audio.preview()
-		show_page("look")
+	if id=="bay" or id.begins_with("look"):
+		_bay_requested(id)
 		return
 	if id.begins_with("plane"):
 		pending=id.right(1).to_int()
 		if Profile.owned[pending]:
-			var changed=Profile.active!=pending
-			if Profile.select(pending):hangar_audio.aircraft(changed)
-			show_page("bay")
-			if changed:notify_change("当前战机    /    "+Profile.catalog[pending].name)
+			_bay_requested(id)
 		elif Profile.available(pending):
 			hangar_audio.purchase(false)
 			show_page("buy","back")
@@ -881,15 +1106,14 @@ func act(id:String):
 		"fly":
 			var route=board.selected if page=="routes" else Profile.selected
 			if legacy_review:Profile.stage_id=-1
-			elif not Profile.choose_stage(route):return
+			elif not Profile.choose_stage(route):
+				hangar_audio.denied()
+				return
 			navigate("Flight")
 		"bench":navigate("Bench")
 		"motion","sound","full":
-			if id=="motion":Profile.still=not Profile.still
-			if id=="sound":
-				Profile.muted=not Profile.muted
-				Profile.apply_audio()
 			if id=="full":toggle_fullscreen()
+			else:toggle_playback(id)
 			Profile.persist()
 			if id!="full":show_page(page,id)
 		"center":view.reset_view()
@@ -905,13 +1129,28 @@ func act(id:String):
 					else:hangar_audio.denied()
 					show_page("bay")
 					if bought:notify_change("已解锁并切换至    "+Profile.catalog[pending].name)
-				"quit":shutdown()
+				"quit":shutdown(true)
 		_:show_page(id)
 
 func _input(e):
 	if changing:return
+	if e is InputEventMouseMotion or e is InputEventMouseButton:
+		models.idle_time=0.
+		_pointer_nav(true)
+	elif e is InputEventKey or e is InputEventJoypadButton or (e is InputEventJoypadMotion and absf(e.axis_value)>.25):
+		_pointer_nav(false)
+	if menu_audio and page not in HangarAudio.PAGES:menu_audio.navigation(e)
+	if page=="home" and more_panel.visible and e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT:
+		if not more_panel.get_global_rect().has_point(e.position) and not buttons.more.get_global_rect().has_point(e.position):
+			_set_more(false)
+			get_viewport().set_input_as_handled()
+			return
 	if e is InputEventJoypadButton or (e is InputEventJoypadMotion and absf(e.axis_value)>.25):using_pad=true
 	elif e is InputEventKey or e is InputEventMouseButton:using_pad=false
+	if page in ["bay","look"] and screen.visible and ((e is InputEventKey and e.keycode==KEY_F4 and not e.alt_pressed) or (e is InputEventJoypadButton and e.button_index==JOY_BUTTON_LEFT_STICK)):
+		if e.is_pressed() and not e.is_echo():act("details")
+		get_viewport().set_input_as_handled()
+		return
 	if bench.handle(e):
 		get_viewport().set_input_as_handled()
 		return
@@ -938,6 +1177,7 @@ func _input(e):
 			get_viewport().set_input_as_handled()
 			if page=="explore":act("launch")
 			elif not buttons.fly.disabled:act("fly")
+			else:hangar_audio.denied()
 			return
 	if page=="liveries" and accept:
 		if get_viewport().gui_get_focus_owner() in board.rows:
@@ -972,7 +1212,7 @@ func _unhandled_key_input(e):
 	match e.keycode:
 		KEY_ESCAPE:act("back")
 		KEY_ENTER,KEY_KP_ENTER:
-			if page=="home":act("fly")
+			if page=="home" and not more_panel.visible:act("fly")
 		KEY_F11:act("full")
 		KEY_LEFT,KEY_RIGHT:
 			if page in ["look","bay"]:act("slot"+str(posmod(selected_slot()+(1 if e.keycode==KEY_RIGHT else -1),count)))

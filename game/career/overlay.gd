@@ -10,6 +10,9 @@ const LABELS = {
 }
 var buttons := {}
 var pane:Panel
+var pause_rail:=false
+const RAIL_ICONS = {"resume":"play", "assist":"director", "guide":"control", "retry":"cycle",
+	"routes":"route", "operations":"target", "explore":"jet", "finish":"hangar", "home":"back"}
 
 func _ready():
 	process_mode = PROCESS_MODE_ALWAYS
@@ -21,16 +24,21 @@ func _ready():
 	resized.connect(_layout)
 
 func _draw():
-	draw_rect(Rect2(Vector2.ZERO, size), Color(.011, .022, .041, .46))
+	if pause_rail:
+		wash(Rect2(size.x-490.,0.,490.,size.y),true,.42)
+	else:
+		draw_rect(Rect2(Vector2.ZERO, size), Color(.011, .022, .041, .46))
 
 func _layout():
 	if not pane: return
 	pane.scale = Vector2.ONE * minf(size.x / 1280., size.y / 720.)
 	pane.position = ((size - pane.size * pane.scale) * .5).round()
+	if pause_rail:pane.position.x=roundf(size.x-(pane.size.x+32.)*pane.scale.x)
 
 func close_panel():
 	hide()
 	buttons.clear()
+	pause_rail=false
 	if pane:
 		pane.hide()
 		pane.queue_free()
@@ -45,9 +53,13 @@ func _open(height:int, symbol:String, heading:String, detail:String, accent:Colo
 	add_child(pane)
 	_layout()
 	show()
+	queue_redraw()
 	_icon(pane, symbol, 36, 27, 26, accent)
 	_label(pane, 74, 25, 440, 30, route_name(game.stage), 17, accent, bold)
-	_label(pane, 460, 25, 258, 30, str(game.stage.area) if not game.stage.relay else "无限接力", 16, MUTED, regular, HORIZONTAL_ALIGNMENT_RIGHT)
+	if compact and symbol=="pause":
+		_button("fold","收起说明",592,13,126,48)
+	else:
+		_label(pane, 460, 25, 258, 30, str(game.stage.area) if not game.stage.relay else "无限接力", 16, MUTED, regular, HORIZONTAL_ALIGNMENT_RIGHT)
 	_label(pane, 34, 62, 452, 59, heading, 37, INK, bold)
 	_label(pane, 36, 124, INNER, 30, detail, 17, MUTED)
 	pane.modulate.a = .33
@@ -110,14 +122,20 @@ func _button(id:String, caption:String, x:float, y:float, w:float, h:float, prim
 	return b
 
 func _activate(id:String):
-	if visible and buttons.has(id): game.action(id)
+	if not visible or not buttons.has(id):return
+	if id=="guide" or id=="fold":
+		var opening:=id=="guide"
+		show_pause(opening)
+		buttons["fold" if opening else "guide"].grab_focus()
+	else:
+		game.action(id)
 
 func _actions(ids:Array):
 	var width := floorf((INNER - 12. * (ids.size() - 1)) / ids.size())
 	for i in ids.size():
 		var id:String = ids[i]
 		_button(id, LABELS[id], INSET + i * (width + 12.), pane.size.y - 87, width, 53, i == 0)
-	_focus_ring(ids)
+	_focus_ring(ids+["fold"] if buttons.has("fold") else ids)
 
 func _focus_ring(ids:Array):
 	for i in ids.size():
@@ -147,11 +165,51 @@ func _mode_button():
 
 func _mode_label():
 	var b:Button=buttons.assist
-	b.text=("LB" if game.controller.device>=0 else "F1")+"    "+("自动档" if game.pilot.computer.enabled else "手动档")
+	var key:="LB    " if game.controller.device>=0 else ("" if Profile.touch_ui else "F1    ")
+	b.text=key+("自动档" if game.pilot.computer.enabled else "手动档")
 	b.accessibility_name="切换驾驶模式，当前"+b.text
 
-func show_pause():
+# Keep pause actions accessible while leaving the flight in view. The full
+# shortcut reference is shared with the original, always-expanded layout.
+func _pause_rail(title:String,metric:String,actions:Array):
+	close_panel()
+	pause_rail=true
+	var order:=actions.duplicate()
+	order.insert(1,"guide")
+	if not game.demo:order.insert(1,"assist")
+	pane=Panel.new()
+	pane.size=Vector2(308.,132.+56.*order.size())
+	pane.mouse_filter=MOUSE_FILTER_IGNORE
+	pane.add_theme_stylebox_override("panel",surface(Color(HUD_SHADE,.82),Color(SKY,.21),14))
+	add_child(pane)
+	_layout()
+	show()
+	queue_redraw()
+	_icon(pane,"pause",25,22,18,PHOSPHOR)
+	_label(pane,53,15,112,32,"飞行暂停",16,PHOSPHOR,bold)
+	_label(pane,165,15,118,32,metric,16,SKY,gauge,HORIZONTAL_ALIGNMENT_RIGHT)
+	_label(pane,24,49,260,44,title,24,INK,bold)
+	for index in order.size():
+		var id:String=order[index]
+		var b:=_button(id,LABELS.get(id,"操控说明"),20.,104.+56.*index,268.,48.,index==0)
+		if index!=0:b.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+		_icon(b,RAIL_ICONS[id],16,14,20,NIGHT if index==0 else SKY)
+		if id=="assist":
+			b.tooltip_text="切换驾驶模式"
+			b.pressed.connect(_mode_label)
+			_mode_label()
+	_focus_ring(order)
+	if not Profile.still:
+		pane.modulate.a=.38
+		pane.create_tween().tween_property(pane,"modulate:a",1.,.12)
+
+func show_pause(expanded:=false):
 	var stage:Dictionary = game.stage
+	var actions:=["resume", "finish", "retry", "routes", "home"] if stage.relay else ["resume", "retry", "operations" if game.operation else "routes", "home"]
+	if compact and not expanded:
+		var title:String=preload("res://operations/catalog.gd").TITLES[Profile.operation] if game.operation else route_name(stage)
+		_pause_rail(title,stopwatch(game.pilot.clock,true),actions)
+		return
 	var pad:bool = game.controller.device >= 0
 	var tip := "自动档跟随航线，手动档自由飞行"
 	if stage.relay: tip = "抵达终点后选择补给"
@@ -161,7 +219,7 @@ func show_pause():
 	var controls := [
 		["移动鼠标", "操纵 / 右键回中"], ["WASD", "偏转视角"],
 		["左键 / Shift", "按住加力"], ["X / Z / T", "增油 / 减油 / 自动"],
-		["C / Tab", "切换视角 / 座舱"], ["H / M", "仪表 / 静音"],
+		["C / Tab", "切换视角 / 座舱"], ["F4 / H / M", "侧栏 / 仪表 / 静音"],
 		["R", "重新起飞"], ["空格", "按住收翼"] if game.airframe == 0 else ["P", "自动演示"]
 	]
 	game.flight_input.describe(controls)
@@ -171,6 +229,7 @@ func show_pause():
 		controls[2][0] = "RT"
 		controls[3] = ["Y", "重新起飞"]
 		controls[4] = ["X", "切换视角"]
+		controls[5] = ["L3", "仪表侧栏"]
 		controls[6] = ["Back", "振动开关"]
 		if game.airframe == 0: controls[7][0] = "A"
 	for i in controls.size():
@@ -182,7 +241,7 @@ func show_pause():
 	if Profile.touch_ui:extra = preload("res://systems/abilities.gd").pair(game.airframe).replace("Q  ","").replace("E  ","") + ("    ·    长按收翼" if game.airframe==0 else "")
 	if pad:extra = "Y   重新起飞    ·    B   返回    ·    左摇杆   调整方向"
 	_label(pane,36,331,INNER,34,extra,15,MUTED)
-	_actions(["resume", "finish", "retry", "routes", "home"] if stage.relay else ["resume", "retry", "operations" if game.operation else "routes", "home"])
+	_actions(actions)
 	_mode_button()
 
 func show_supply(next_stage:Dictionary):

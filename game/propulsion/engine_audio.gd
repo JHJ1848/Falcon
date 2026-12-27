@@ -5,6 +5,20 @@ var muted=false
 var effects=[]
 var extension=0.
 var direction=0
+var _flight
+
+# Only Flight opts in. The test stand retains its original four dry/wet
+# loops, its carriage sounds and its own start/stop and orbit controls.
+func configure_flight(frame:int,level:int) -> void:
+	if not _flight:
+		_flight=preload("res://propulsion/flight_voice.gd").new()
+		_flight.bind(self)
+	_flight.configure(frame,level)
+
+func flight_mix(heat:float,damage:float,kick:float,speed:float) -> void:
+	if _flight:
+		_flight.sample(heat,damage,kick,speed)
+
 func carriage(stage):
 	if muted:
 		for p in effects:p.stop()
@@ -40,6 +54,9 @@ func _ready():
 		pl.volume_db=-80.
 		players.append(pl)
 func drive(s,dt,side=0.,master=.9):
+	if _flight:
+		_flight.drive(s,dt,side,0. if muted else master)
+		return
 	var a=clampf(side,-1.,1.)
 	var lp=s.n1
 	var hp=s.n2
@@ -56,6 +73,7 @@ func drive(s,dt,side=0.,master=.9):
 		pl.pitch_scale=pitch[i]
 		if pl.playing and value<.0001 and g<.0001:pl.stop()
 func stop_all():
+	_flight=null
 	for p in players+effects:
 		p.stop()
 		p.stream=null

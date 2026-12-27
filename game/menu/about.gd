@@ -45,7 +45,10 @@ func act(id:String)->bool:
 		"copy_mail","copy_phone":
 			DisplayServer.clipboard_set(info.email if id=="copy_mail" else info.phone)
 			feedback.text="邮箱已复制" if id=="copy_mail" else "手机号已复制"
+			hub.menu_audio.about(id)
 		"project_link":
-			if OS.shell_open(info.homepage)!=OK:feedback.text="无法打开浏览器"
+			var opened:=OS.shell_open(info.homepage)==OK
+			if not opened:feedback.text="无法打开浏览器"
+			hub.menu_audio.about(id,opened)
 		_:return false
 	return true

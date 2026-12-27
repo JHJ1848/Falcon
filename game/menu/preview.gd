@@ -37,7 +37,7 @@ var highlighted:Array=[]
 var installed_levels:Array
 var studio:=Studio.new()
 var surface:=Finish.new()
-var focus:=Inspection.new()
+var focus:Inspection
 var camera:=Framing.new()
 var demo:=Cycle.new()
 var sounds:Sound
@@ -59,16 +59,83 @@ var _thumb:=false
 var _last_echo:=0.
 var clean:=false
 var openness:=0.
+var details_open:=true
+var side_space:=0.
+
+# Keep at most one parked airframe. The studio, cameras, audio and full
+# resolution targets are created only when the user actually enters.
+var _assembly:Assembly
+var assembled:=0
+var _economy:bool
+
+func _init_model(i:int) -> void:
+	airframe=i
+	installed_levels=Profile.levels[i].duplicate()
+	_economy=Profile.low_fx()
+	units.resize(8)
+	_needs_tick.resize(8)
+	viewport=SubViewport.new()
+	viewport.own_world_3d=true
+	viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
+	add_child(viewport)
+
+func matches(i:int) -> bool:
+	return airframe==i and installed_levels==Profile.levels[i] and _economy==Profile.low_fx()
+
+func prepare(i:int) -> void:
+	_init_model(i)
+	_assembly=Assembly.new(true)
+	shown_paint=Profile.paint[i]
+	shown_serial=Profile.logbook.serial(i)
+	_assembly.add(_mount)
+	_assembly.add(_assemble.bind(0))
+
+func _mount() -> void:
+	rig=load(Profile.AIRFRAMES[airframe]).instantiate()
+	viewport.add_child(rig)
+	surface.apply(rig,airframe,shown_paint,installed_levels[7],shown_serial)
+
+func _assemble(slot:int) -> void:
+	assembled=slot
+	if slot<8:
+		_fit_unit(slot,_assembly)
+		_assembly.add(_assemble.bind(slot+1))
+	else:
+		surface.bind_moving(units,installed_levels[7])
+		Studio.Gear.prepare(airframe,_assembly)
+
+func complete() -> bool:
+	return viewport!=null and _assembly==null
+
+func advance_build(budget_usec:int) -> bool:
+	if _assembly:
+		_assembly.build(budget_usec)
+		if _assembly.finished():_assembly=null
+	return not _assembly
+
+func recover(previous) -> void:
+	_init_model(previous.airframe)
+	previous.focus.clear()
+	shown_paint=previous.shown_paint
+	# A pilot may have sampled an uninstalled number or livery.
+	shown_serial=-2 if previous.paint_mode else previous.shown_serial
+	surface=previous.surface
+	surface.set_echo(0.)
+	rig=previous.rig
+	rig.reparent(viewport,false)
+	for i in 8:
+		var unit=previous.units[i]
+		unit.drive(0.,0.,0.,0.,-1.)
+		unit.reparent(viewport,false)
+		units[i]=unit
 
 func setup(i:int, part:int, software:bool=false) -> void:
-	airframe=i
+	if not viewport:_init_model(i)
+	advance_build(0)
 	paint_mode=part<0
 	_thumb=paint_mode and size.x<512.
 	_software=software
-	installed_levels=Profile.levels[airframe].duplicate()
 	mouse_default_cursor_shape=Control.CURSOR_DRAG
-	viewport=SubViewport.new()
-	add_child(viewport)
 	studio.open(self,viewport,airframe,paint_mode)
 	lens=Camera3D.new()
 	lens.fov=25.
@@ -76,6 +143,7 @@ func setup(i:int, part:int, software:bool=false) -> void:
 	lens.far=180.
 	viewport.add_child(lens)
 	lens.current=true
+	focus=Inspection.new()
 	viewport.add_child(focus)
 	focus.open()
 	if not paint_mode:
@@ -88,8 +156,7 @@ func setup(i:int, part:int, software:bool=false) -> void:
 		viewport.add_child(sounds)
 		sounds.setup(i)
 	camera.setup(i)
-	units.resize(8)
-	_needs_tick.resize(8)
+	if rig:units[0].set_plume()
 	refinish()
 	current=part
 	if not paint_mode:
@@ -116,9 +183,7 @@ func show_paint(id:int, serial:int=-2) -> void:
 	shown_serial=number
 	focus.clear()
 	if not rig:
-		rig=load(Profile.AIRFRAMES[airframe]).instantiate()
-		viewport.add_child(rig)
-		surface.apply(rig,airframe,id,installed_levels[7],number)
+		_mount()
 		for slot in 8:_fit_unit(slot)
 	else:
 		surface.repaint(airframe,id,number)
@@ -127,7 +192,7 @@ func show_paint(id:int, serial:int=-2) -> void:
 	if current>=0:focus.select(rig,units,airframe,current)
 	if _thumb:viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
 
-func _fit_unit(slot:int) -> void:
+func _fit_unit(slot:int, jobs:=Assembly.new()) -> void:
 	if units[slot]:
 		units[slot].drive(0.,0.,0.,0.,-1.)
 		units[slot].free()
@@ -141,10 +206,10 @@ func _fit_unit(slot:int) -> void:
 	else:
 		unit=UNITS[slot].new()
 		viewport.add_child(unit)
-		unit.setup(rig,airframe,slot,installed_levels[slot],surface.palette)
+		unit.setup(rig,airframe,slot,installed_levels[slot],surface.palette,jobs)
 	units[slot]=unit
 	unit.name="Station"+str(slot)
-	unit.drive(0.,0.,0.,0.,-1.)
+	jobs.add(unit.drive.bind(0.,0.,0.,0.,-1.))
 	_needs_tick[slot]=0
 
 func highlight(part:int, software:bool=false) -> void:
@@ -260,6 +325,9 @@ func toggle_clean() -> void:
 
 func _process(dt:float) -> void:
 	if not is_instance_valid(lens):return
+	if not paint_mode and side_space!=float(not details_open):
+		side_space=move_toward(side_space,float(not details_open),dt*4.7 if not Profile.still else 1.)
+		material.set_shader_parameter("side_space",smoothstep(0.,1.,side_space))
 	if not paint_mode and openness!=float(clean):
 		openness=move_toward(openness,float(clean),dt*3.2 if not Profile.still else 1.)
 		material.set_shader_parameter("openness",smoothstep(0.,1.,openness))

@@ -5,6 +5,7 @@ const HZ:=20
 const MAX_FRAMES:=HZ*150
 const CAMERAS:=["追踪","伴飞","机鼻","翼尖","定点掠过"]
 const RATES:=[.25,.5,1.,2.]
+const FlightJets=preload("res://propulsion/flight_jets.gd")
 var active:=false
 var cursor:=0.
 var rate:=2
@@ -22,10 +23,8 @@ var _last:={}
 var _restore:Array=[]
 var _ghost:Node3D
 var _legs
-var _engines:Array=[]
+var _jets:FlightJets
 var _wings:Array=[]
-var _fx:Array=[]
-var _motion=preload("res://propulsion/engine_state.gd").new()
 var _panel:=backplate()
 var _flyby:=Vector3.ZERO
 var _spot:=-1
@@ -77,7 +76,9 @@ func sample(dt:float):
 	var now:=[Transform3D(basis,p.actual),Vector4(p.speed,p.fold,p.bank,p.gforce),
 		Vector4(a.gear,a.compression,a.wheel,a.brake),Vector4(a.flaps,a.steering,a.hook,p.aileron),
 		Vector4(p.engine.plume(p.skills.extra_speed()),p.engine.n1,p.engine.n2,p.engine.actuator),
-		p.systems.left_out,p.engine.low_phase,p.engine.high_phase]
+		Vector4(p.engine.burner,p.systems.heat,p.systems.engine_stress(),p.engine.temp),
+		p.engine.low_phase,not a.on_ground() and p.actual.y-a.deck_height(p.actual)>5.,
+		Vector4(p.skills.active+1,p.roll_rate,p.gforce,p.rudder)]
 	if frames.size()<MAX_FRAMES:frames.append(now)
 	else:
 		frames[_first%MAX_FRAMES]=now
@@ -85,6 +86,11 @@ func sample(dt:float):
 	while not highlights.is_empty() and highlights[0].t<_first/float(HZ):highlights.pop_front()
 
 func _clone():
+	# The equipped aircraft is fixed for the lifetime of this flight scene.
+	# Reopening a recording can reuse its meshes, rig and shader instances.
+	if is_instance_valid(_ghost):
+		_ghost.show()
+		return
 	var i:int=game.airframe
 	_ghost=load(Profile.AIRFRAMES[i]).instantiate()
 	game.add_child(_ghost)
@@ -92,18 +98,9 @@ func _clone():
 	for s in [-1,1]:
 		var suffix:="L" if s<0 else "R"
 		_wings.append(_ghost.find_child("Wing"+suffix,true,false))
-		for tag in ["Nozzle","Fan"]:_ghost.find_child(tag+suffix,true,false).hide()
-		var u=preload("res://propulsion/rig.gd").new()
-		_ghost.add_child(u)
-		u.load_unit(true)
-		u.position=game.outlets[_engines.size()].position
-		_engines.append(u)
-	for item in game.ship.get_children():
-		if item is MeshInstance3D and (item.material_override in game.fuel or item.material_override in game.motors):
-			var copy:MeshInstance3D=item.duplicate()
-			copy.material_override=item.material_override.duplicate()
-			_ghost.add_child(copy)
-			_fx.append([copy.material_override,item.material_override in game.fuel,item.position.x<0.])
+	_jets=FlightJets.new()
+	_ghost.add_child(_jets)
+	_jets.setup(i,Profile.levels[i][0],Profile.low_fx())
 	_legs=preload("res://airfields/gear/gear.gd").new()
 	_ghost.add_child(_legs)
 	_legs.build(i,Profile.low_fx())
@@ -130,6 +127,7 @@ func open():
 	game.disarm_controls()
 	_clone()
 	cursor=maxf(_first/float(HZ),_end()-10.)
+	_flyby=Vector3.ZERO
 	playing=true
 	chrome=true
 	rate=2
@@ -138,6 +136,7 @@ func open():
 	_spot=-1
 	show()
 	set_process(true)
+	_restore_jets()
 	_render()
 
 func close():
@@ -145,10 +144,8 @@ func close():
 	hide()
 	set_process(false)
 	active=false
-	_ghost.queue_free()
-	_wings.clear()
-	_engines.clear()
-	_fx.clear()
+	_ghost.hide()
+	_jets.reset()
 	var cam:Camera3D=game.cam
 	cam.global_transform=_last.tr
 	cam.cull_mask=_last.mask
@@ -172,13 +169,29 @@ func _end()->float:
 func seek(value:float):
 	cursor=clampf(value,_first/float(HZ),_end())
 	_flyby=Vector3.ZERO
+	_restore_jets()
+	_render()
+
+func _restore_jets():
+	# Only the previous three seconds affect the hot metal, wake and smoke.
+	# Index by recorded time, including after the 150 s buffer has wrapped.
+	_jets.reset()
+	var tick:=floori(cursor*HZ+.00001)
+	for n in range(maxi(_first,tick-3*HZ),tick):
+		var row:Array=frames[n%MAX_FRAMES]
+		_ghost.transform=row[0]
+		_jets.history(n/float(HZ),row[4],row[5],row[1].x,row[7],row[8])
+
+func _cycle_camera():
+	mount=(mount+1)%CAMERAS.size()
+	_flyby=Vector3.ZERO
 	_render()
 
 func handle(e:InputEvent):
 	if e is InputEventJoypadButton and e.pressed:
 		match e.button_index:
 			JOY_BUTTON_B,JOY_BUTTON_START:close()
-			JOY_BUTTON_X:mount=(mount+1)%CAMERAS.size()
+			JOY_BUTTON_X:_cycle_camera()
 			JOY_BUTTON_A:playing=not playing
 			JOY_BUTTON_LEFT_SHOULDER:seek(cursor-4.)
 			JOY_BUTTON_RIGHT_SHOULDER:seek(cursor+4.)
@@ -189,7 +202,7 @@ func handle(e:InputEvent):
 	if not e is InputEventKey or not e.pressed:return
 	match e.keycode:
 		KEY_F3,KEY_ESCAPE:close()
-		KEY_C:mount=(mount+1)%CAMERAS.size();_flyby=Vector3.ZERO
+		KEY_C:_cycle_camera()
 		KEY_SPACE:
 			if cursor>=_end():seek(0.)
 			playing=not playing
@@ -208,7 +221,7 @@ func handle(e:InputEvent):
 				_message=item.title
 				_stop=cursor+item.lead+2.
 				playing=true
-	if active:_render()
+	if active:queue_redraw()
 
 func _process(dt):
 	if playing:
@@ -217,7 +230,7 @@ func _process(dt):
 		_render()
 
 func _render():
-	var tick:=clampi(floori(cursor*HZ),_first,_first+frames.size()-1)
+	var tick:=clampi(floori(cursor*HZ+.00001),_first,_first+frames.size()-1)
 	var a:Array=frames[tick%MAX_FRAMES]
 	var b:Array=frames[(tick+1)%MAX_FRAMES] if tick<_first+frames.size()-1 else a
 	var t:=clampf(cursor*HZ-tick,0.,1.)
@@ -226,19 +239,16 @@ func _render():
 	var gear:Vector4=a[2].lerp(b[2],t)
 	var flap:Vector4=a[3].lerp(b[3],t)
 	var fan:Vector4=a[4].lerp(b[4],t)
+	var thermal:Vector4=a[5].lerp(b[5],t)
+	var command:Vector4=a[8].lerp(b[8],t)
+	# Shutdown and skill transitions happen at recorded ticks. Interpolating
+	# their identifiers would invent a partial failure or an unrelated skill.
+	if a[5].z>=1. or b[5].z>=1.:thermal.z=a[5].z
+	command.x=a[8].x
 	for i in 2:
 		if game.airframe==0:_wings[i].basis=Basis(Vector3.UP,(1.-2.*i)*.579*state.y)
 	_legs.pose(gear.x,gear.y,gear.z,gear.w,flap.x,flap.y)
 	_legs.hook(flap.z)
-	_motion.n1=fan.y
-	_motion.n2=fan.z
-	_motion.actuator=fan.w
-	_motion.low_phase=lerp_angle(a[6],b[6],t)
-	_motion.high_phase=lerp_angle(a[7],b[7],t)
-	for engine in _engines:engine.pose(_motion)
-	for fx in _fx:
-		fx[0].set_shader_parameter("stamp",cursor)
-		fx[0].set_shader_parameter("power" if fx[1] else "throttle",0. if a[5] and fx[2] else fan.x)
 	var at:=_ghost.position
 	var axes:=_ghost.basis
 	var cam:Camera3D=game.cam
@@ -255,6 +265,7 @@ func _render():
 	if absf(up.dot((aim-pos).normalized()))>.996:up=axes.x
 	cam.look_at(aim,up)
 	cam.fov=clampf(1780./maxf(1.,pos.distance_to(at)),13.,68.) if mount==4 else [56.,47.,56.,76.][mount]
+	_jets.fly(cursor,cam,fan,thermal,lerp_angle(a[6],b[6],t),state.x,a[7],command)
 	queue_redraw()
 
 func _draw():

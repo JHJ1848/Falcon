@@ -85,6 +85,7 @@ func place():
 		game.cam.fov=fov
 		game.cam.position=eye
 		game.cam.basis=Basis(Vector3.UP,yaw)*Basis(Vector3.RIGHT,pitch)
+		game.jets.refocus(game.cam)
 		queue_redraw()
 		return
 	var normal:=_basis*Vector3(sin(yaw)*cos(pitch),sin(pitch),cos(yaw)*cos(pitch))
@@ -101,6 +102,7 @@ func place():
 	cam.rotate_object_local(Vector3.BACK,roll)
 	cam.rotate_object_local(Vector3.UP,pan.x*deg_to_rad(fov))
 	cam.rotate_object_local(Vector3.RIGHT,pan.y*deg_to_rad(fov))
+	game.jets.refocus(cam)
 	queue_redraw()
 
 func close():
@@ -112,6 +114,7 @@ func close():
 	game.update_camera(_basis)
 	if not game.demo:game.airfield.camera()
 	game.apply_glance()
+	game.jets.refocus(game.cam)
 	game.paused=_had_pause
 	if _had_pause:
 		game.overlay.show()

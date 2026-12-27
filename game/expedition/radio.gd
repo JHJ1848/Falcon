@@ -23,9 +23,13 @@ func _process(_dt:float):
 	if visible:queue_redraw()
 
 func _button()->String:
+	if Profile.touch_ui:return "J"
 	return "RS" if game.controller and game.controller.device>=0 else "J"
 
 func _text(x:float,y:float,w:float,s:String,pt:int,tint:Color,font:Font,right:=false):
+	if compact:
+		readout_text(_at+Vector2(x,y),w,s,pt,tint,font,HORIZONTAL_ALIGNMENT_RIGHT if right else HORIZONTAL_ALIGNMENT_LEFT)
+		return
 	draw_string(font,_at+Vector2(x,y),s,HORIZONTAL_ALIGNMENT_RIGHT if right else HORIZONTAL_ALIGNMENT_LEFT,w,pt,tint)
 
 func _keycap(y:float):
@@ -123,12 +127,30 @@ func _bar(t:float,tint:Color):
 func _draw():
 	if not host or not host.on_station or host.silent():return
 	var task=host.encounters
-	var compact:bool=task.state==Events.IDLE and task.selected<0
-	draw_style_box(_panel,Rect2(_at,Vector2(280.,76. if compact else 122.)))
+	var idle:bool=task.state==Events.IDLE and task.selected<0
+	_at=Vector2(11.,12.) if compact else Vector2(24.,147.)
+	var expanded:bool=not compact or game.flight_display.drawer_open or (Profile.touch_ui and game.touch_deck.drawer_visible())
+	var wind_alert:bool=host.weather.enabled and (host.cloud>.41 or host.wind.length()>10.)
+	if compact:
+		if idle and not expanded:
+			if wind_alert:
+				wash(Rect2(0,19,305,39))
+				_wind(32.)
+			elif not immersive and game.pilot.clock<4.:
+				if Profile.touch_ui:
+					_text(16.,30.,255.,"更多 · 呼叫    搜索隐藏地标",15,INK,bold)
+				else:
+					_keycap(30.)
+					_text(48.,30.,180.,"搜索隐藏地标",15,INK,bold)
+			return
+		var h:=76. if idle or (task.state==Events.IDLE and not (expanded or wind_alert)) else 122.
+		wash(Rect2(0.,_at.y+6.,324.,h-6.),false,.63)
+	else:
+		draw_style_box(_panel,Rect2(_at,Vector2(280.,76. if idle else 122.)))
 	if task.state==Events.IDLE:
 		var done:=int(host.known[0])+int(host.known[1])
 		_keycap(29.)
-		if compact:
+		if idle:
 			_text(48.,29.,150.,"搜索隐藏地标",15,INK,bold)
 			_text(190.,29.,72.,"%d / 2"%done,16,SKY,gauge,true)
 			_wind(59.)
@@ -139,6 +161,7 @@ func _draw():
 		_text(48.,29.,146.,Sites.TITLES[name_id],16,INK,bold)
 		_text(188.,29.,75.,"已记录" if found else "+%d CR"%Profile.SITE_REWARD,14,SKY if found else AMBER,regular,true)
 		_navigation(task.nav_point(),SKY if found else ACTIVE,58.)
+		if compact and not (expanded or wind_alert):return
 		draw_line(_at+Vector2(18.,73.),_at+Vector2(260.,73.),LINE,1.)
 		_wind(101.)
 		return

@@ -9,6 +9,7 @@ var kind:int
 var panel:Display
 var instruments:SubViewport
 var menu
+var sample:=-1
 
 func setup(hub,airframe:int,category:int):
 	menu=hub
@@ -17,13 +18,16 @@ func setup(hub,airframe:int,category:int):
 	if kind==Book.PANEL:
 		_cluster()
 		return
-	view=hub.PREVIEW.new()
-	hub.box(self,view,0,0,size.x,size.y)
+	hub.models.card(self,frame,Rect2i(Vector2i.ZERO,Vector2i(size)),_ready_model)
+
+func _ready_model(model):
+	view=model
 	view.mouse_filter=MOUSE_FILTER_STOP
-	view.setup(frame,-1)
 	reset_angle()
+	preview(sample)
 
 func reset_angle():
+	if not view:return
 	view.reset_view()
 	view.auto_turn=false
 	if kind==Book.FLAME:
@@ -46,6 +50,8 @@ func reset_angle():
 	view.refresh()
 
 func preview(index:int):
+	sample=index
+	if kind!=Book.PANEL and not view:return
 	match kind:
 		Book.FLAME:
 			view.units[0].set_plume(index)

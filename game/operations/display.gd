@@ -28,6 +28,12 @@ func _process(_dt: float) -> void:
 func _draw() -> void:
 	if not is_instance_valid(task) or task.finished or task.elapsed <= 0. or game.paused or game.pilot.failed:
 		return
+	if compact and task.id == Catalog.EMERGENCY and game.airfield.on_ground():
+		# On touchdown the runway owns the left readout. The deadline still
+		# matters until the aircraft comes to a complete stop.
+		var left: float = task.limit - task.elapsed
+		readout_text(Vector2(28., 96.), 190., stopwatch(left), 17, WARN if left < 10. else SKY)
+		return
 	match task.id:
 		Catalog.PASSAGE:
 			_portal()
@@ -40,6 +46,9 @@ func _draw() -> void:
 				_beacon(task.target, AMBER, "着陆区")
 	_meter()
 	if task.toast_until > task.elapsed:
+		if compact:
+			readout_text(Vector2(28.,122.),300.,task.toast,15,WARN if task.warning else OKAY,bold)
+			return
 		var origin := Vector2(24, 286)
 		draw_style_box(flash, Rect2(origin, Vector2(306,39)))
 		draw_string(bold, origin+Vector2(12,26), task.toast, HORIZONTAL_ALIGNMENT_CENTER, 282, 16,
@@ -49,6 +58,24 @@ func _meter() -> void:
 	var tint := OKAY if task.good else SKY
 	var clock: float = game.pilot.clock if task.id == Catalog.GHOST else task.elapsed
 	var remaining: float = task.limit - clock
+	if compact:
+		# This is the only mission title and clock in the compact layouts.
+		var deadline:=WARN if remaining<10. else tint
+		var show_title:bool=not immersive or task.elapsed<3.
+		wash(Rect2(0.,19.,328.,85. if show_title else 64.),false,.62)
+		if show_title:
+			draw_texture_rect(insignia,Rect2(27.,26.,18.,18.),false,tint)
+			readout_text(Vector2(53.,41.),130.,Catalog.TITLES[task.id],15,INK,bold)
+		var y:=66. if show_title else 41.
+		var goal:String=task.headline
+		readout_text(Vector2(28.,y),273.,goal,16,INK,bold)
+		readout_text(Vector2(164. if show_title else 297.,41.),89.,stopwatch(remaining),17,deadline,gauge,HORIZONTAL_ALIGNMENT_RIGHT)
+		hud_rule(Vector2(28.,y+9.),Vector2(252.,y+9.),Color(INK,.26),2.)
+		var fill:=clampf(task.progress,0.,1.)
+		if fill>.001:hud_rule(Vector2(28.,y+9.),Vector2(28.+224.*fill,y+9.),deadline,2.)
+		if not (game.airfield.guidance and task.id==Catalog.EMERGENCY):
+			readout_text(Vector2(28.,y+30.),290.,task.cue,15,tint,bold)
+		return
 	draw_style_box(plate, Rect2(24, 145, 306, 133))
 	draw_texture_rect(insignia, Rect2(43,161,21,21), false, tint)
 	draw_string(bold, Vector2(74,178), Catalog.TITLES[task.id], HORIZONTAL_ALIGNMENT_LEFT, 135, 17, INK)

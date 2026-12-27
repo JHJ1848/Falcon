@@ -1,7 +1,39 @@
 extends "res://career/instruments.gd"
 # Compass and target bracket share the in-flight type, scale and contrast.
 # A bearing is always relative to the aircraft, even with a reverse camera.
+func _compass(p,run):
+	if game.airfield.guidance:return # ILS takes over navigation.
+	var mid:=size.x*.5
+	var hdg:=fposmod(rad_to_deg(p.yaw),360.)
+	if not immersive and game.viewmode!=4:
+		# Major lines every 30 degrees. Only the central heading is numeric.
+		for tick in range(floori(hdg/5.)-8,floori(hdg/5.)+10):
+			var x:float=(tick*5.-hdg)*3.4
+			if absf(x)>143. or absf(x)<35.:continue
+			var major:=tick%6==0
+			var ink:=Color(SKY,1.-smoothstep(108.,150.,absf(x)))
+			hud_rule(Vector2(mid+x,27.),Vector2(mid+x,37. if major else 32.),ink,1.5 if major else 1.)
+			if tick%18==0:
+				readout_text(Vector2(mid+x-14.,52.),28.,"NESW"[posmod(tick,72)/18],14,ink,gauge,HORIZONTAL_ALIGNMENT_CENTER)
+		readout_text(Vector2(mid-35.,41.),70.,"%03d°"%(roundi(hdg)%360),20,PHOSPHOR,gauge,HORIZONTAL_ALIGNMENT_CENTER)
+	if game.operation or run.target<0:return
+	var mark:Dictionary=run.marks[run.target]
+	var delta:Vector3=mark.pos-p.actual
+	var turn:=wrapf(atan2(delta.x,-delta.z)-p.yaw,-PI,PI)
+	var tint:=SKY if (run.surveyed & (1<<run.target))!=0 else AMBER
+	var dist:=delta.length()
+	var label:String=mark.title+"    "+("%.2f km"%(dist*.001) if dist>=1e3 else "%d m"%roundi(dist))
+	if absf(turn)>.18:label=("←  " if turn<0. else "→  ")+label
+	var y:=26. if immersive or game.viewmode==4 else 54.
+	if not immersive and game.viewmode!=4:
+		var index:=Vector2(mid+clampf(rad_to_deg(turn)*3.4,-143.,143.),17.)
+		for side in [-1.,1.]:hud_rule(index+Vector2(side*4.,0.),index+Vector2.DOWN*4.,tint)
+	if not immersive or Profile.guides>0:hud_note(label,y,tint,15)
+
 func _route(p,stage:Dictionary,run):
+	if compact:
+		_compass(p,run)
+		return
 	draw_style_box(panel,Rect2(24,21,248,77))
 	_text(41,50,200,stage.area,20,INK,bold)
 	_text(41,82,200,("自由飞行" if not game.operation else preload("res://operations/catalog.gd").TITLES[Profile.operation])+"    /    %.2f km"%(run.traveled*.001),15,MUTED)
@@ -85,12 +117,13 @@ func _prompts(p,_stage:Dictionary,run,height:float):
 	elif game.operation:return
 	elif run.notice_age<2.35:
 		_message(run.notice,y,SKY)
-	elif p.clock<7.:
+	elif immersive:return
+	elif p.clock<(2.2 if compact else 7.):
 		var axes:String="LB 切换驾驶    RB 切地标" if pad else game.flight_input.hint(p.computer.enabled)
 		_message(axes,y,INK)
-	elif p.throttle_trim>=0.:
+	elif not compact and p.throttle_trim>=0.:
 		_message("手动油门  %d%%    T   自动巡航"%roundi(p.throttle_trim*100.),y,INK)
-	elif p.clock<14. and game.viewmode==0:
+	elif not compact and p.clock<14. and game.viewmode==0:
 		_message("进近返航    ·    J 侦听呼叫    ·    更多操作" if Profile.touch_ui else ("X    座舱视角" if pad else "I   进近返航    ·    J   侦听呼叫    ·    Esc   查看操作"),y,MUTED)
 	elif run.count_marks()==3 and run.target<0 and p.clock-run.last_ping<6.:
 		_message("已集齐 3 个航线地标",y,AMBER)

@@ -62,8 +62,14 @@ func button(down:bool, target:String="upgrade") -> void:
 
 func test_cancellation() -> void:
 	var balance:int = profile.credits
+	verify(not menu.tray.visible and not menu.buttons.upgrade.is_visible_in_tree(),"hangar opens on aircraft")
+	button(true)
+	advance(1.)
+	button(false)
+	verify(profile.credits==balance and menu.bench.gesture.is_empty(),"hidden upgrade cannot charge")
 	menu.act("slot0")
-	for reason in ["release","leave","resize","switch","focus","preview","clean"]:
+	verify(menu.tray.visible,"selected component opens details")
+	for reason in ["release","leave","resize","switch","focus","preview","clean","fold"]:
 		button(true)
 		advance(.85)
 		verify(menu.view.charge>.9 and menu.view.charge==menu.bench.fill,"synchronised "+reason)
@@ -78,6 +84,7 @@ func test_cancellation() -> void:
 			"switch":menu.act("slot1")
 			"focus":menu._notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
 			"preview":menu.act("test_mode")
+			"fold":menu.act("details")
 			"clean":
 				menu.bench.toggle_instruments()
 				button(true)

@@ -102,36 +102,30 @@ func _voice() -> AudioStreamPlayer:
 	add_child(voice)
 	return voice
 
-func _audible() -> bool:
+func audible() -> bool:
 	return _focused and not Profile.muted and Profile.fx_level > 0 and not ScoreAudio.cinema
 
 func _play(voice: AudioStreamPlayer, sound: AudioStream, db: float, rate := 1.0) -> void:
-	if not _audible():return
+	if not audible():return
 	voice.stop()
 	voice.stream = sound
 	voice.pitch_scale = rate
 	voice.volume_db = db
 	voice.play()
 
-# Return true even for silent or deferred actions so the generic menu click
-# cannot mask the actual result. Focus restoration alone makes no sound.
-func handles(page: String, action: String) -> bool:
-	# The pilot desk also offers aircraft configurations. Its archive and
-	# mission log keep their existing feedback.
-	if page == "pilot":
-		if action == "align":_play(_desk, FOCUS, -19.)
-		for prefix in ["log", "rack", "map", "sample", "style"]:
-			if action.begins_with(prefix):return true
-		return action in ["align", "fit", "install", "tens+", "unit+", "tens-", "unit-", "factory"]
-	if page not in PAGES and action not in ["bay", "fleet"]:return false
+# The front desk shares a single result voice with the hangar. The tool
+# drive and the fitting sequence remain independent.
+func cue(sound: AudioStream, db: float) -> void:
+	_play(_desk, sound, db)
+
+func command(page: String, action: String) -> void:
 	match action:
 		"bay": _play(_desk, ENTER, -18.)
 		"fleet": _play(_desk, LIST, -15.)
 		"liveries": _play(_desk, FOCUS, -17., 0.94)
 		"back": _play(_desk, RELEASE if page=="buy" else BACK, -19.)
-		"center": _play(_desk, FOCUS, -19.)
+		"center", "align": _play(_desk, FOCUS, -19.)
 		"test_mode": _play(_desk, STAGE, -19.)
-	return true
 
 func tab(software: bool) -> void:
 	if software:_play(_desk, SOFTWARE, -14.5)
@@ -199,7 +193,7 @@ func disabled_press(event: InputEvent, button: BaseButton) -> void:
 # One non-looping take per gesture. The actual UI progress controls both
 # gain and pitch. Nothing here can spend credits or advance the operation.
 func hold(progress: float, software: bool, index: int) -> void:
-	if not _audible():return
+	if not audible():return
 	var amount := clampf(progress, 0., 1.)
 	var gain := -13.5 if software else float(PREPARE_DB[index])
 	var pitch := (0.94 + 0.04 * index) if software else 1.

@@ -33,6 +33,8 @@ func pulse(k):
 
 func press(id,wait=10):
 	var hub=get_tree().current_scene
+	if hub.has_method("_set_more") and hub.page=="home" and id!="more" and ((id in hub.MORE_KEYS)!=hub.more_panel.visible):
+		await press("more")
 	var b=hub.buttons[id]
 	check(not b.disabled,"disabled "+id)
 	var pt=b.get_global_rect().get_center()

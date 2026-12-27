@@ -36,9 +36,9 @@ static func describe(rows:Array):
 	if Profile.touch_ui:
 		var extra:=rows.size()==10
 		rows.assign([["左杆","控制转弯与俯仰"],["滑动空白处","环顾，松开复位"],
-			["推力","按住加速"],["制动","按住减速"],["镜头","切换视角"],["自动 / 手动","切换辅助驾驶"],
-			["更多","座舱、摄影与回放"],["技能","轻触释放，显示冷却"]])
-		if extra:rows.append_array([["进近 / 补给","返航引导 / 停稳补给"],["更多","特技、起落架与襟翼"]])
+			["推力","按住加速"],["制动","按住减速"],["更多 · 镜头","切换视角"],["自动 / 手动","切换辅助驾驶"],
+			["更多","仪表、摄影与回放"],["技能","轻触释放，显示冷却"]])
+		if extra:rows.append_array([["进近 / 补给","返航引导 / 停稳补给"],["更多","呼叫、地标、特技与襟翼"]])
 		return
 	if Profile.steering_mode==Profile.Steering.DIRECT:return
 	rows[0]=["WASD","操纵 / 方向键备用"] if Profile.steering_mode==Profile.Steering.KEYBOARD else ["左键拖动","操纵 / 松开回中"]

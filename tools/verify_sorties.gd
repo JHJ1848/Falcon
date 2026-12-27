@@ -169,10 +169,34 @@ func _systems():
 	var a=g.airfield
 	var p=g.pilot
 	var position:Vector3=p.actual
+	var display=g.flight_display
+	check(not display.drawer_open,"stick starts stowed")
+	var toggle:=InputEventKey.new()
+	toggle.pressed=true
+	toggle.keycode=KEY_F4
+	root.push_input(toggle,true)
+	check(display.drawer_open and not g.flight_input.boost,"open instruments by keyboard")
+	toggle.echo=true
+	root.push_input(toggle,true)
+	check(display.drawer_open,"ignore key repeat")
+	var middle:=InputEventMouseButton.new()
+	middle.button_index=MOUSE_BUTTON_MIDDLE
+	middle.pressed=true
+	root.push_input(middle,true)
+	check(not display.drawer_open and not g.flight_input.boost,"mouse button does not command power")
+	var stick:=InputEventJoypadButton.new()
+	stick.pressed=true
+	stick.button_index=JOY_BUTTON_LEFT_STICK
+	root.push_input(stick,true)
+	check(display.drawer_open and g.controller.device==stick.device,"left stick button")
+	g.controller.release_pad()
 	g.viewmode=4
 	g.update_pose()
 	check(g.deck.visible and g.deck.display.taxi and g.deck.display.track.is_finite(),"cockpit on apron")
 	g.photo.open()
+	toggle.echo=false
+	root.push_input(toggle,true)
+	check(display.drawer_open and not display.is_visible_in_tree(),"photography owns its input")
 	g.photo.switch_lens()
 	g.photo.eye=a.position+Vector3(5.,-50.,11.)
 	g.photo.place()

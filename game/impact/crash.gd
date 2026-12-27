@@ -214,8 +214,7 @@ func approach():
 	tint.set_shader_parameter("gain",smoothstep(.08,.45,age)*(.73+.17*cos(age*9.))*(1.-smoothstep(BURST-.17,BURST,age)))
 	flare.position=mark()+frame.z*.68+Vector3.UP*.4
 	flare.light_energy=6.+18.*exp(-age*13.)+sin(age*17.)*1.6
-	for m in game.motors:m.set_shader_parameter("stamp",game.pilot.clock+time)
-	for m in game.fuel:m.set_shader_parameter("stamp",game.pilot.clock+time)
+	game.jets.coast(time,game.cam)
 
 func clear_tint():
 	for pair in contact_surfaces:

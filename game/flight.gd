@@ -12,6 +12,7 @@ var contact=Contact.new()
 var crash
 var valley
 const Rig=preload("res://propulsion/rig.gd")
+var jets=preload("res://propulsion/flight_jets.gd").new()
 var outlets=[]
 var prop_sound=preload("res://propulsion/engine_audio.gd").new()
 var ship:Node3D
@@ -39,9 +40,8 @@ var leaving=false
 var verify=false
 var captured=false
 var viewmode=0
-var fuel=[]
-var motors=[]
-var lights=[]
+var fuel: Array[ShaderMaterial]:
+	get: return jets.fuel
 var hud:Control
 var export_folder=""
 var elapsed=0.
@@ -66,6 +66,7 @@ func _ready():
 	if classic:Course.setup({})
 	lighting()
 	airframe=Profile.active
+	if not shooting:prop_sound.configure_flight(airframe,Profile.levels[airframe][0])
 	demo=not Profile.manual or shooting
 	Profile.manual=true
 	if classic:_classic_pilot()
@@ -76,31 +77,32 @@ func _ready():
 	ship.name=Profile.catalog[airframe].call
 	if not shooting:preload("res://career/aircraft_finish.gd").apply(ship,airframe,Profile.levels[airframe],Profile.paint[airframe])
 	for key in ["WingL","WingR"]:wings.append(ship.find_child(key,true,false))
+	var vortex=ShaderMaterial.new()
+	vortex.shader=preload("res://propulsion/flight_vortex.gdshader")
+	vortex.set_shader_parameter(&"eddies",preload("res://impact/turbulence.tres"))
 	for s in [-1,1]:
 		var group=[]
 		for prefix in ["Flap","Stabilator","Foreplane","Yaw"]:group.append(ship.find_child(prefix+("R" if s>0 else "L"),true,false))
 		controls.append(group)
-		# The original fan and nozzle were aft-facing display geometry.
-		var suffix="R" if s>0 else "L"
-		for old_part in ["Fan","Nozzle"]:
-			ship.find_child(old_part+suffix,true,false).visible=false
+		# Keep the stock, animated AX-72 convex hulls and fragment inventory
+		# independent of the fitted cartridge and of cosmetic detail levels.
 		var unit=Rig.new()
 		ship.add_child(unit)
 		unit.load_unit(true)
 		unit.position=Vector3(s*pilot.engine.data.axis_x_m,0.,pilot.engine.data.inlet_z_m)
+		for mesh in unit.find_children("*","MeshInstance3D",true,false):
+			mesh.layers=0
+			mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		outlets.append(unit)
-		exhaust(s)
 		var vapor=MeshInstance3D.new()
 		vapor.mesh=ImmediateMesh.new()
-		var tm=StandardMaterial3D.new()
-		tm.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-		tm.vertex_color_use_as_albedo=true
-		tm.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-		tm.cull_mode=BaseMaterial3D.CULL_DISABLED
-		vapor.material_override=tm
+		vapor.material_override=vortex
+		vapor.extra_cull_margin=.43
 		vapor.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(vapor)
 		trails.append(vapor)
+	ship.add_child(jets)
+	jets.setup(airframe,Profile.levels[airframe][0],Profile.low_fx())
 	if not shooting:
 		gear_model=preload("res://airfields/gear/gear.gd").new()
 		ship.add_child(gear_model)
@@ -192,7 +194,7 @@ func lighting():
 	world.fog_sky_affect=.089
 	world.fog_aerial_perspective=.327
 	world.fog_sun_scatter=.185
-	world.ssao_enabled=true
+	world.ssao_enabled=not Profile.low_fx() and RenderingServer.get_current_rendering_method()!="mobile"
 	world.ssao_radius=1.03
 	world.ssao_intensity=2.58
 	world.ssao_power=1.7
@@ -221,40 +223,6 @@ func lighting():
 		var l=OmniLight3D.new();add_child(l)
 		l.omni_range=31;l.light_energy=18;l.position=Vector3(0,20,-i*30)
 		l.light_color=Color(.695,.833,1)
-func exhaust(s):
-	var axis=s*pilot.engine.data.axis_x_m
-	var outlet_z=pilot.engine.data.inlet_z_m+pilot.engine.data.length_m
-	var body=MeshInstance3D.new()
-	# A small, closed volume bounds the radiance integral in exhaust.gdshader.
-	var volume=BoxMesh.new()
-	volume.size=Vector3(1.76,1.76,9.)
-	body.mesh=volume
-	body.custom_aabb=AABB(Vector3(-.88,-.88,0.),volume.size)
-	body.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var m=ShaderMaterial.new()
-	m.shader=preload("res://exhaust.gdshader")
-	Profile.logbook.apply_plume(m,airframe)
-	m.set_shader_parameter("seed",s*4.2)
-	m.set_shader_parameter("turbulence",preload("res://impact/turbulence.tres"))
-	m.set_shader_parameter("budget",Profile.low_fx())
-	body.material_override=m
-	ship.add_child(body)
-	body.position=Vector3(axis,0,outlet_z-.032)
-	fuel.append(m)
-	var disk=MeshInstance3D.new()
-	disk.mesh=SphereMesh.new()
-	disk.scale=Vector3(1.113,1.113,.145)
-	disk.position=Vector3(axis,0,outlet_z-.245)
-	disk.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var core=ShaderMaterial.new()
-	core.shader=preload("res://combustion.gdshader")
-	core.set_shader_parameter("seed",s*4.2)
-	disk.material_override=core
-	ship.add_child(disk)
-	motors.append(core)
-	var light=OmniLight3D.new();ship.add_child(light)
-	light.light_color=Color(1.,.434,.168);light.position=Vector3(axis,0,outlet_z+1.07)
-	light.omni_range=3.;light.light_energy=3.;lights.append(light)
 func _notification(what):
 	if what==NOTIFICATION_WM_CLOSE_REQUEST and is_inside_tree() and not shooting:close_player()
 	if not classic or not is_node_ready() or shooting:return
@@ -360,6 +328,8 @@ func release_scene():
 	soundstage.release_audio()
 
 func reset(auto:bool):
+	jets.reset()
+	if wash:wash.hide()
 	if crash:
 		crash.restore()
 		crash=null
@@ -465,6 +435,9 @@ func _pose_shell(draw_trail:bool)->Basis:
 		if draw_trail and (not airfield or not airfield.on_ground()):
 			var tip=wings[k].global_transform*tip_pos
 			ribbon(k,tip,t,clampf((pilot.gforce-1.55)*.126+absf(pilot.roll_rate)*.072,0,.428))
+		elif draw_trail and not paths[k].is_empty():
+			paths[k].clear()
+			trails[k].mesh.clear_surfaces()
 	return axes
 
 func update_pose():
@@ -473,30 +446,29 @@ func update_pose():
 	if airfield:
 		airfield.pose()
 		prop_sound.carriage(airfield.gear)
-		wash.advance(get_process_delta_time())
-	for unit in outlets:unit.pose(pilot.engine)
-	# Dry thrust still produces a hot jet. Reserve the long plume for reheat.
-	var plume:float=pilot.engine.plume(pilot.skills.extra_speed())
-	show_power(t,plume,not demo and pilot.systems.left_out)
 	update_camera(axes)
 	if airfield and not demo:airfield.camera()
 	if airport_display:airport_display.queue_redraw()
 	if not shooting:
 		apply_glance()
 		flight_display.sample()
+	var e=pilot.engine
+	for unit in outlets:unit.pose(e)
+	var fan:=Vector4(e.plume(pilot.skills.extra_speed()),e.n1,e.n2,e.actuator)
+	var thermal:=Vector4(e.burner,0.,0.,e.temp)
+	var airborne:=true
+	if not demo:
+		thermal.y=pilot.systems.heat
+		thermal.z=pilot.systems.engine_stress()
+		if airfield:
+			var clearance:float=pilot.actual.y-airfield.deck_height(pilot.actual)
+			airborne=not airfield.on_ground() and clearance>5.
+			wash.advance(clearance)
+	var command:=Vector4(pilot.skills.active+1,pilot.roll_rate,pilot.gforce,pilot.rudder)
+	jets.fly(t,cam,fan,thermal,e.low_phase,pilot.speed,airborne,command)
+	if not shooting:
+		prop_sound.flight_mix(maxf(thermal.y,jets.burn.overload),jets.burn.damage,jets.burn.kick,pilot.speed)
 	hud.queue_redraw()
-
-func show_power(t:float,plume:float,out:bool):
-	for i in 2:
-		var alive:=not (out and i==0)
-		var power:=plume if alive else 0.
-		var q:=power*(.96+.04*sin(t*31.))
-		motors[i].set_shader_parameter("stamp",t)
-		motors[i].set_shader_parameter("throttle",q)
-		lights[i].light_energy=4.7*q
-		lights[i].light_color=Color(1.,.434,.168).lerp(Color(.42,.62,1.),pilot.engine.burner*.72)
-		fuel[i].set_shader_parameter("power",power)
-		fuel[i].set_shader_parameter("stamp",t)
 
 func apply_glance():
 	flight_input.glance(cam,viewmode,pilot.actual,valley,get_process_delta_time())
@@ -568,20 +540,29 @@ func update_camera(axes:Basis):
 	cam.fov=lens
 	if shooting:hud.visible=not clean and not (side or nose or wingcam or passby or t<2.29 or t>21.2)
 
-func ribbon(k,tip,stamp,force):
-	var mesh=trails[k].mesh
-	var points=paths[k]
+func ribbon(k:int,tip:Vector3,stamp:float,force:float):
+	var mesh:ImmediateMesh=trails[k].mesh
+	var points:Array=paths[k]
+	if points.is_empty() and force<.005:return
+	if not points.is_empty() and stamp==points[0][1]:return
 	mesh.clear_surfaces()
-	points.push_front([tip,stamp,force])
-	while points.size()>1 and stamp-points[-1][1]>.266:points.pop_back()
-	if points.size()<3:return
+	if not points.is_empty() and stamp<points[0][1]:points.clear()
+	while not points.is_empty() and stamp-points[-1][1]>.29:points.pop_back()
+	if force<.005 and (points.is_empty() or points[0][2]<.005):
+		if points.is_empty() or stamp-points[0][1]>.29:
+			points.clear()
+			return
+	else:
+		points.push_front([tip,stamp,force,pilot.heading])
+	if points.size()<2:return
 	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
 	for item in points:
-		var u=(stamp-item[1])/.266
-		var edge=Vector3.UP*(.044+.211*u)
+		var u:float=(stamp-item[1])/.29
+		mesh.surface_set_normal(item[3])
+		mesh.surface_set_color(Color(1.,1.,1.,item[2]*pow(1.-u,1.65)))
 		for off in [-1,1]:
-			mesh.surface_set_color(Color(.873,.896,.922,item[2]*pow(1.-u,1.82)))
-			mesh.surface_add_vertex(item[0]+edge*off)
+			mesh.surface_set_uv(Vector2(off,u))
+			mesh.surface_add_vertex(item[0])
 	mesh.surface_end()
 
 func record(args):

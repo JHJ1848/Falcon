@@ -19,6 +19,9 @@ func add(job:Callable) -> void:
 	if tool is RefCounted and not _tools.has(tool):_tools.append(tool)
 	_pending.append(job)
 
+func finished() -> bool:
+	return _pending.is_empty()
+
 func build(budget_usec:int=0) -> void:
 	var started:=Time.get_ticks_usec()
 	while not _pending.is_empty():

@@ -3,17 +3,13 @@ extends RefCounted
 # so pause, mute, restarts and the shutdown audio barrier apply to them too.
 const CUES={
 	"plume":preload("res://sounds/Plume.ogg"),
-	"lightoff":preload("res://sounds/Lightoff.ogg"),
 	"slip":preload("res://sounds/Slip.ogg"),
 	"bridge":preload("res://sounds/Underpass.ogg")
 }
 var rig
-var hot:=false
-var lit_at:=-10.
 var crossed:=false
 var rumble:=0.
 var heat:=0.
-var boost_voice:=.9
 
 func bind(host):
 	rig=host
@@ -28,12 +24,10 @@ func bind(host):
 		if player.stream.loop:player.play()
 
 func reset():
-	hot=false
 	crossed=false
 	heat=0.
 	rumble=0.
-	lit_at=-10.
-	for k in ["lightoff","bridge"]:rig.layers[k].stop()
+	rig.layers.bridge.stop()
 	for k in ["slip","plume"]:rig.layers[k].volume_db=-82.
 
 func drive(p,dt:float,view:int):
@@ -49,16 +43,16 @@ func drive(p,dt:float,view:int):
 	if valid and not crossed and distance<p.speed*1.54/pitch and distance>0.:
 		crossed=true
 		rig.strike("bridge",.69,pitch)
-	if valid and p.burn_command and not hot and p.clock>lit_at+1.03:
-		boost_voice=[1.,1.13,.86][game.airframe]
-		rig.strike("lightoff",.38 if view not in [2,4] else .27,boost_voice)
-		lit_at=p.clock
-	hot=p.burn_command
-	var amount:float=p.engine.burner if valid else 0.
+	# FlightVoice fires the ignition at actual light-off in all game modes.
+	# This layer is the reflected tail, which also falls away on a flameout.
+	var burning:bool=valid and p.engine.enabled and p.engine.fuel_kg>0.
+	var amount:float=p.engine.burner if burning else 0.
+	if "systems" in p and p.systems.left_out:amount*=.6
+	var boost_voice:float=[1.,1.13,.86][game.airframe]*(.97+.03*p.engine.spool_gain)
 	heat=lerpf(heat,amount,1.-exp(-dt*(5.3 if amount>heat else 9.2)))
 	rumble=lerpf(rumble,pressure,1.-exp(-dt*8.7))
 	var cabin:=.54 if view in [2,4] else 1.
 	rig.set_layer("plume",(.28+.059*closed)*cabin*heat,boost_voice*(.935+speed*.081))
 	rig.set_layer("slip",(.41*rumble+.10*closed)*(.77+speed*.35)*cabin,[1.08,.88,1.22][region]*(.78+speed*.38))
 	if not valid:
-		for k in ["lightoff","bridge"]:rig.layers[k].volume_db=move_toward(rig.layers[k].volume_db,-80.,165.*dt)
+		rig.layers.bridge.volume_db=move_toward(rig.layers.bridge.volume_db,-80.,165.*dt)

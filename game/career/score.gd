@@ -3,6 +3,7 @@ extends Node
 # turbine in the foreground. Pausing ducks the score instead of restarting it.
 const HOVER_GAP_MS := 70
 var hover := AudioStreamPlayer.new()
+var departure := AudioStreamPlayer.new()
 var last_hover_ms := -HOVER_GAP_MS
 var menu:AudioStreamPlayer
 var race:AudioStreamPlayer
@@ -20,6 +21,8 @@ func _ready():
 	hover.volume_db = -19.
 	hover.max_polyphony = 2
 	add_child(hover)
+	departure.bus = &"Effects"
+	add_child(departure)
 	var limiter := AudioEffectHardLimiter.new()
 	limiter.ceiling_db = -1.3
 	AudioServer.add_bus_effect(0, limiter)
@@ -37,7 +40,17 @@ func _hover(button:BaseButton):
 	last_hover_ms = now
 	hover.play()
 
+# A short latch may outlive the menu, particularly when opening the test
+# stand. Never delay loading the scene to finish playing it.
+func depart(clip:AudioStream,db:float):
+	if not focused or cinema or Profile.muted or Profile.fx_level == 0:return
+	departure.stream = clip
+	departure.volume_db = db
+	departure.play()
+
 func _notification(what):
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
+		departure.stop()
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT: focused = false
 	if what == NOTIFICATION_APPLICATION_FOCUS_IN: focused = true
 
@@ -76,10 +89,10 @@ func _process(dt):
 
 func stop_all():
 	set_process(false)
-	for player in [menu,race,hover]:
+	for player in [menu,race,hover,departure]:
 		player.stop()
 
 func _exit_tree():
-	for player in [menu,race,hover]:
+	for player in [menu,race,hover,departure]:
 		player.stop()
 		player.stream = null

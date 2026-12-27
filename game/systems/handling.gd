@@ -51,6 +51,11 @@ func initialize(site):
 	g_load=0.
 	slip=Vector3.ZERO
 
+# The flight effects see the existing warning window and the real trip,
+# independent of landing-gear or airframe damage.
+func engine_stress()->float:
+	return 1. if left_out else .93 * clampf(_hot_time / 1.4, 0., 1.)
+
 func undamaged()->bool:
 	return not (left_out or strut or hydraulics or wing!=0)
 

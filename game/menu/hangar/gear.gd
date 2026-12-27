@@ -32,21 +32,43 @@ static func build(parent:Node3D, model:int):
 	var press=new()
 	_stock[model]=press.make(parent,model)
 
+# The same press is used for a cold entry and for bounded idle work.
+# Only the completed mesh is published to the shared stock.
+static func prepare(model:int, jobs):
+	if _stock.has(model):return
+	var press=new()
+	press._parts(model,jobs)
+	jobs.add(press._store)
+
+func _store():
+	var mount:=Node3D.new()
+	_stock[frame]=tool.finish(mount,"Oleo").mesh
+	mount.free()
+
 func make(parent:Node3D,model:int) -> ArrayMesh:
+	_parts(model,preload("res://menu/hangar/assembly.gd").new())
+	return tool.finish(parent,"Oleo").mesh
+
+func _parts(model:int,jobs):
 	frame=model
-	_sensor()
-	var rear:Vector3=MAIN[model]
-	var forward:Vector2=NOSE[model]
-	for s:float in [-1.,1.]:
-		wheel=Vector3(s*rear.x,DECK+rear.y,rear.z)
-		var pin:=Vector3(1.66*s,-.66,rear.z-.3)
-		var fork:=wheel-Vector3.RIGHT*s*(.228 if frame!=2 else 0.)
-		_leg(pin,fork,s)
-		if frame==2:
-			tool.rod(clamp,wheel-Vector3.RIGHT*.302,wheel+Vector3.RIGHT*.302,.071,16)
-			for lane:float in [-1.,1.]:_hub(rear.y,.104,lane,9)
-		else:_hub(rear.y,.147,s,10)
-		_door(pin+Vector3(s*.49,.13,.02),s,.69,1.34)
+	jobs.add(_sensor)
+	for s:float in [-1.,1.]:jobs.add(_rear.bind(s))
+	jobs.add(_nose)
+
+func _rear(s:float):
+	var rear:Vector3=MAIN[frame]
+	wheel=Vector3(s*rear.x,DECK+rear.y,rear.z)
+	var pin:=Vector3(1.66*s,-.66,rear.z-.3)
+	var fork:=wheel-Vector3.RIGHT*s*(.228 if frame!=2 else 0.)
+	_leg(pin,fork,s)
+	if frame==2:
+		tool.rod(clamp,wheel-Vector3.RIGHT*.302,wheel+Vector3.RIGHT*.302,.071,16)
+		for lane:float in [-1.,1.]:_hub(rear.y,.104,lane,9)
+	else:_hub(rear.y,.147,s,10)
+	_door(pin+Vector3(s*.49,.13,.02),s,.69,1.34)
+
+func _nose():
+	var forward:Vector2=NOSE[frame]
 	wheel=Vector3(0.,DECK+forward.x,forward.y)
 	var pivot:=Vector3(0.,-.295,forward.y+.31)
 	var lower:=wheel+Vector3(0.,forward.x+.115,-.134)
@@ -72,7 +94,6 @@ func make(parent:Node3D,model:int) -> ArrayMesh:
 		var at:=fixture+Vector3(.067*s,0.,-.154)
 		tool.ring(clamp,at,Vector3.FORWARD,.063,.048,.049,24)
 		tool.rod(lamp,at,at+Vector3.FORWARD*.021,.049,24)
-	return tool.finish(parent,"Oleo").mesh
 
 # Shouldered trunnions penetrate the curved well by different amounts at
 # each station. The flexible gaiter sits under the compression seal.

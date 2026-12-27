@@ -63,11 +63,11 @@ func survey(view) -> void:
 # Compute the tightest offset and distance satisfying every landmark at
 # this heading, including the perspective enlargement of the closer wing.
 # Use the nominal lens for zoom so the user can still crop or pan freely.
-func _contain(vector:Vector3,reveal:float,usable:float,focal:float,offset:Vector2) -> Vector3:
+func _contain(vector:Vector3,reveal:float,usable:float,focal:float,offset:Vector2,side_space:float) -> Vector3:
 	var right:=Vector3.UP.cross(vector).normalized()
 	var up:=vector.cross(right)
-	var lo:=Vector2(-364.,-179.).lerp(Vector2(-601.,-321.),reveal)/usable
-	var hi:=Vector2(251.,234.).lerp(Vector2(601.,321.),reveal)/usable
+	var lo:=Vector2(-376.,-238.).lerp(Vector2(-601.,-321.),reveal)/usable
+	var hi:=Vector2(lerpf(251.,562.,side_space),234.).lerp(Vector2(601.,321.),reveal)/usable
 	var min_pos:=Vector2(INF,INF)
 	var max_pos:=-min_pos
 	for p:Vector3 in _limits:
@@ -377,7 +377,7 @@ func _follow_test(view,dt:float) -> void:
 	view.pitch=lerpf(view.pitch,lerpf(_pitch,elevation,blend),rate)
 
 func field(view) -> float:
-	return lerpf(620.,lerpf(813.,974.,_bias),smoothstep(0.,1.,view.openness))
+	return lerpf(620.+204.*smoothstep(0.,1.,view.side_space),lerpf(813.,974.,_bias),smoothstep(0.,1.,view.openness))
 
 func aim(view, shake:float) -> void:
 	var lens:Camera3D=view.lens
@@ -396,10 +396,11 @@ func aim(view, shake:float) -> void:
 	var focal:float=view.size.y*.5/tan(deg_to_rad(lens.fov*.5))
 	var skew:float=-sin(view.yaw)*cos(view.yaw)*_bias*[.152,.106,.201][frame]
 	var reveal:=smoothstep(0.,1.,view.openness)
-	var offset:=Vector2(skew+.105*(1.-reveal),lerpf(.044,.012,reveal))
+	var room:=smoothstep(0.,1.,view.side_space)
+	var offset:=Vector2(skew+lerpf(.105,-.095,room)*(1.-reveal),lerpf(.044,.012,reveal))
 	var pose:=Vector3(width*offset.x,width*offset.y,width)
 	if _bias>0. and not _limits.is_empty():
-		pose=pose.lerp(_contain(vector,reveal,usable,focal,offset),smoothstep(.18,1.,_bias))
+		pose=pose.lerp(_contain(vector,reveal,usable,focal,offset,room),smoothstep(.18,1.,_bias))
 	var distance:float=pose.z*view.zoom*focal/usable
 	lens.position=center+vector*distance
 	lens.look_at(center)

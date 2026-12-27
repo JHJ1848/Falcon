@@ -44,6 +44,9 @@ func _type(x:float,y:float,w:float,line:String,sz:=15,col:=INK,font:Font=null,al
 	draw_string(font if font else regular,Vector2(x,y),line,align,w,sz,col)
 
 func _pill(text:String,y:float,col:Color,sz:=16):
+	if compact:
+		hud_note(text,y,col,sz)
+		return
 	var w:=ceilf(bold.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,sz).x)+38.
 	var x:float=(size.x-w)*.5
 	draw_style_box(glass,Rect2(x,y,w,37))
@@ -55,6 +58,7 @@ func _draw():
 	var p=game.pilot
 	var center:=size.x*.5
 	var pitch:float=size.y*.643 if game.viewmode==4 else size.y-100.
+	if compact and Profile.touch_ui:pitch=size.y-155.
 	if f.phase!=Field.Phase.FLIGHT:
 		_runway(p,f,center,pitch)
 	elif f.guidance:
@@ -62,19 +66,31 @@ func _draw():
 	elif not p.navigating and (f.gear>.02 or f.flaps>.02 or f.brake>.02 or p.systems.limited_fuel()):
 		_configuration(p,f,size.y-166.)
 	if f.time<f.hint_until:
-		_pill(f.hint,pitch-52.,AMBER)
+		_pill(f.hint,notice_top() if compact else pitch-52.,AMBER)
 	elif not p.navigating and f.enroute and p.systems.trick==2:
 		_pill(("倒飞    %.1f s    ·    轻触改平" if Profile.touch_ui else "倒飞    %.1f s    ·    3  改平")%p.systems._inverted,pitch-44.,MINT)
 	if game.radio.caption!="":
-		_pill(game.radio.caption,126.,SKY,15)
+		_pill(game.radio.caption,88. if compact else 126.,SKY,15)
 	if p.systems.thermal_lock or p.systems.heat>.72 or not p.systems.fault().is_empty():
 		var warn:String=p.systems.fault()
 		if p.systems.heat>.72:warn+="   温度 %d%%"%roundi(p.systems.heat*100.)
 		if p.systems.thermal_lock:warn+="   加力冷却"
-		_pill(warn.strip_edges(),169.,WARN,14)
+		_pill(warn.strip_edges(),notice_top()-32. if compact else 169.,WARN,15)
 
 func _configuration(p,f,y:float):
 	if Profile.touch_ui:return
+	if compact:
+		# No strip of three inactive switches in clean cruise.
+		var flags:=PackedStringArray()
+		if f.gear>.02 or f.gear_target>.5:flags.append("GEAR %d%%"%roundi(f.gear*100.))
+		if f.flaps>.02 or f.flap_target>.5:flags.append("FLAP %d%%"%roundi(f.flaps*100.))
+		if f.brake>.02:flags.append("BRK %d%%"%roundi(f.brake*100.))
+		var base:=size.y-99. if game.viewmode!=4 else size.y*.57
+		if not flags.is_empty():readout_text(Vector2(28.,base),336.,"    ".join(flags),15,MINT)
+		if p.systems.limited_fuel():
+			var fuel:float=p.engine.fuel_kg
+			readout_text(Vector2(28.,base-23.),145.,"FUEL  %.1f kg"%fuel,15,WARN if fuel<40. else SKY)
+		return
 	var lines:Array=[
 		["L",("放下" if f.gear>.96 else ("收起" if f.gear<.04 else "收放")),f.gear>.96],
 		["N","襟翼 %02d"%roundi(f.flaps*100.),f.flaps>.08],
@@ -101,22 +117,23 @@ func _runway(p,f,mid:float,y:float):
 	var title:String="正在爬升" if climb else ("着陆滑跑" if landing else ("弹射就绪" if deck else "起飞就绪"))
 	if f.phase==Field.Phase.ROLL:title="弹射" if deck else "高速滑跑"
 	if parked:title="整备中" if f.phase==Field.Phase.SERVICE else "已停稳"
-	var h:=128.
-	draw_style_box(plate,Rect2(24.,21.,298.,h))
-	draw_texture_rect(preload("res://menu/icons/launch.svg"),Rect2(41.,37.,24.,24.),false,SKY)
-	_type(75.,56.,233.,line,18,INK,bold)
-	var station:String=["CV–18   /   PRI","118.35   MHz","119.45   MHz"][f.region]
-	_type(43.,85.,146.,station,15,SKY,gauge)
-	_type(169.,85.,134.,title,16,MINT if parked else AMBER,bold,RIGHT)
-	draw_line(Vector2(42,99),Vector2(304,99),EDGE,1.)
 	var dist:float=maxf(0.,f.half+here.z) if not landing else maxf(0.,f.half-here.z)
-	_type(43.,129.,126.,"航线起点" if climb else ("RWY  18" if landing else "RWY  36"),16,MUTED,bold)
-	_type(174.,129.,128.,"%d  m"%roundi(maxf(0.,p.actual.z) if climb else dist),18,INK,gauge,RIGHT)
-	draw_style_box(plate,Rect2(size.x-310.,21.,232.,78.))
-	_type(size.x-292.,49.,90.,"N1",16,SKY,gauge)
-	_type(size.x-273.,50.,174.,"%03d%%"%roundi(p.engine.n1*100.),22,INK,gauge,RIGHT)
-	for i in 24:
-		draw_rect(Rect2(size.x-292.+i*8.2,65.,6.,13.),(SKY if i<20 else AMBER) if p.engine.n1*24.>i else EDGE)
+	if not compact:
+		var h:=128.
+		draw_style_box(plate,Rect2(24.,21.,298.,h))
+		draw_texture_rect(preload("res://menu/icons/launch.svg"),Rect2(41.,37.,24.,24.),false,SKY)
+		_type(75.,56.,233.,line,18,INK,bold)
+		var station:String=["CV–18   /   PRI","118.35   MHz","119.45   MHz"][f.region]
+		_type(43.,85.,146.,station,15,SKY,gauge)
+		_type(169.,85.,134.,title,16,MINT if parked else AMBER,bold,RIGHT)
+		draw_line(Vector2(42,99),Vector2(304,99),EDGE,1.)
+		_type(43.,129.,126.,"航线起点" if climb else ("RWY  18" if landing else "RWY  36"),16,MUTED,bold)
+		_type(174.,129.,128.,"%d  m"%roundi(maxf(0.,p.actual.z) if climb else dist),18,INK,gauge,RIGHT)
+		draw_style_box(plate,Rect2(size.x-310.,21.,232.,78.))
+		_type(size.x-292.,49.,90.,"N1",16,SKY,gauge)
+		_type(size.x-273.,50.,174.,"%03d%%"%roundi(p.engine.n1*100.),22,INK,gauge,RIGHT)
+		for i in 24:
+			draw_rect(Rect2(size.x-292.+i*8.2,65.,6.,13.),(SKY if i<20 else AMBER) if p.engine.n1*24.>i else EDGE)
 	var action:String
 	var sub:String
 	var pad:bool=game.controller.device>=0
@@ -150,6 +167,9 @@ func _runway(p,f,mid:float,y:float):
 		if f.brake>.2:action="制动中    /    松开 "+("制动" if Profile.touch_ui else ("LT" if pad else "Ctrl"))
 		elif not stand and u>.64 and p.acceleration>0.:
 			sub="准备拉起    ·    "+rotate_input
+	if compact:
+		_departure(p,f,mid,y,dist,u,action,sub,color,title)
+		return
 	var base:=y-15.
 	draw_style_box(readout,Rect2(mid-244.,base-19.,488.,107.))
 	_type(mid-228.,base+13.,456.,action,21,color,bold,MID)
@@ -164,6 +184,42 @@ func _runway(p,f,mid:float,y:float):
 		_type(160.,size.y-66.,62.,"km/h",17,MUTED,gauge)
 		_type(43.,size.y-39.,190.,"VR    %.0f  km/h"%(f.rotate_speed*3.6) if not landing else "BRK    %d%%"%roundi(f.brake*100.),15,AMBER,gauge)
 		_configuration(p,f,size.y-176.)
+
+func _departure(p,f,mid:float,y:float,dist:float,u:float,action:String,sub:String,color:Color,title:String):
+	var stand:bool=f.phase==Field.Phase.HOLD
+	var climb:bool=f.phase==Field.Phase.CLIMB
+	var landing:bool=f.phase==Field.Phase.LANDING
+	var parked:bool=f.phase>=Field.Phase.PARKED
+	if stand or parked or not immersive:
+		wash(Rect2(0.,20.,294.,60.),false,.56)
+		readout_text(Vector2(28.,43.),256.,Site.BASES[f.region] if stand or parked else title,17,INK,bold)
+		var rwy:="RWY  18" if landing else "RWY  36"
+		if f.region==0:rwy="CV–18"
+		var detail:=rwy+"    %d m"%roundi(dist)
+		if parked:detail=title
+		elif climb:detail="航线起点    %d m"%roundi(maxf(0.,p.actual.z))
+		readout_text(Vector2(28.,67.),255.,detail,15,MUTED,regular)
+	var top:=y-10.
+	var show_sub:bool=stand or parked or (not immersive and (climb or landing or not f.vr))
+	hud_note(action,top,color,19)
+	if not parked and not Profile.touch_ui:
+		# Keep the decision speed in the same sightline during the roll.
+		var left:=mid-153.
+		var speed:="%.0f km/h"%(p.speed*3.6)
+		var target:="VR  %.0f"%(f.rotate_speed*3.6)
+		if landing:target="BRK  %d%%"%roundi(f.brake*100.)
+		elif climb:target="GEAR  %d%%"%roundi(f.gear*100.)
+		readout_text(Vector2(left,top-6.),104.,speed,18,INK)
+		readout_text(Vector2(mid-54.,top-6.),108.,target,16,AMBER,gauge,MID)
+		readout_text(Vector2(mid+56.,top-6.),97.,"N1  %d%%"%roundi(p.engine.n1*100.),16,PHOSPHOR,gauge,RIGHT)
+	if not parked or f.phase==Field.Phase.SERVICE:
+		var start:=Vector2(mid-153.,top+40.)
+		var amount:=clampf(f.brake if landing else u,0.,1.)
+		hud_rule(start,start+Vector2(306.,0.),Color(INK,.4),2.)
+		if amount>.002:hud_rule(start,start+Vector2(306.*amount,0.),MINT if climb or parked else color,2.5)
+		if not (landing or climb or parked):
+			hud_rule(start+Vector2(306.,-4.),start+Vector2(306.,4.),AMBER,2.)
+	if show_sub and not (stand and Profile.touch_ui):hud_note(sub,top+46.,MUTED,15)
 
 func _approach(p,f,mid:float,y:float):
 	var a=f.recovery

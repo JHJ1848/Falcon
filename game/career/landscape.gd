@@ -27,7 +27,7 @@ var structures=[]
 var bridges:Array[float]=[]
 var landmarks:Array[Dictionary]=[]
 var approach:=APPROACH
-var ground=PackedVector3Array()
+var ground:=PackedVector3Array()
 var region:int
 var weather:int
 var economy:bool
@@ -148,53 +148,63 @@ func _materials():
 		water.set_shader_parameter("economy",economy)
 
 func _survey():
-	var field=FileAccess.get_file_as_bytes("res://career/scenery/"+RELIEF[region]+".bin").to_float32_array()
+	var field:=FileAccess.get_file_as_bytes("res://career/scenery/"+RELIEF[region]+".bin").to_float32_array()
 	rows=ceili((Course.END+approach+3900.)/STEP)
 	# Extra rows are prepended; keep all original course samples and seeds.
 	var prepend:=0 if Course.stage.get("free",false) else int(Site.EXTENSION/STEP)
 	var survey_rows:=floori(float(field.size())/STRIP)-1
 	var available:=survey_rows-rows+prepend
-	var start=1+posmod(Course.stage.seed,available)
-	var count=rows*STRIP
+	var start:=1+posmod(Course.stage.seed,available)
+	var count:=rows*STRIP
 	ground.resize(count)
-	var normals=PackedVector3Array()
+	var normals:=PackedVector3Array()
 	normals.resize(count)
-	var uv=PackedVector2Array()
+	var uv:=PackedVector2Array()
 	uv.resize(count)
-	for j in rows:
-		var d=j*STEP-approach
-		var x0=Course.axis(d)*(1.-smoothstep(0.,250.,-d))
-		var floor_y=Course.altitude(d)-26.
-		var closing=smoothstep(Course.END+320.,Course.END+2190.,d)
-		var source=(1+posmod(start-1+j-prepend,survey_rows))*STRIP
-		for k in STRIP:
-			var x=field[k]
-			var y=field[source+k]
+	for j:int in rows:
+		var d:=j*STEP-approach
+		var x0:=Course.axis(d)*(1.-smoothstep(0.,250.,-d))
+		var floor_y:=Course.altitude(d)-26.
+		var closing:=smoothstep(Course.END+320.,Course.END+2190.,d)
+		var source:=(1+posmod(start-1+j-prepend,survey_rows))*STRIP
+		var offset:=j*STRIP
+		for k:int in STRIP:
+			var x:=field[k]
+			var y:=field[source+k]
 			if closing>0. and region!=0 and absf(x)<650.:
 				# Continue the valley into a high saddle beyond the finish.
-				var shoulder=field[source+69]
+				var shoulder:=field[source+69]
 				y+=closing*(1.-smoothstep(110.,650.,absf(x)))*(shoulder+128.*region)
-			ground[j*STRIP+k]=Vector3(x0+x,floor_y+y,-d)
+			ground[offset+k]=Vector3(x0+x,floor_y+y,-d)
 	Site.grade(self)
 	if Course.stage.get("free",false) and Profile.operation<0:
 		preload("res://expedition/reserve.gd").grade(self)
-	for j in rows:
-		var a=j*STRIP
-		for k in STRIP:
-			var i=a+k
-			var left=ground[maxi(i-1,a)]
-			var right=ground[mini(i+1,a+STRIP-1)]
-			var near_v=ground[maxi(i-STRIP,k)]
-			var far_v=ground[mini(i+STRIP,count-STRIP+k)]
+	# Use one sliding window per row. Only the right-hand neighbour
+	# changes at each step, and row boundaries stay clamped as before.
+	var sea:=water!=null
+	for j:int in rows:
+		var a:=j*STRIP
+		var last:=a+STRIP-1
+		var near_row:=maxi(0,a-STRIP)
+		var far_row:=mini(count-STRIP,a+STRIP)
+		var left:=ground[a]
+		var point:=left
+		for k:int in STRIP:
+			var i:=a+k
+			var right:=ground[mini(i+1,last)]
+			var near_v:=ground[near_row+k]
+			var far_v:=ground[far_row+k]
 			normals[i]=(right-left).cross(far_v-near_v).normalized()
-			var hollow=(left.y+right.y+near_v.y+far_v.y)*.25-ground[i].y
-			uv[i]=Vector2(ground[i].y if water else field[k],clampf(.93-.094*hollow,.06,1.))
-	var idx=PackedInt32Array()
+			var hollow:=(left.y+right.y+near_v.y+far_v.y)*.25-point.y
+			uv[i]=Vector2(point.y if sea else field[k],clampf(.93-.094*hollow,.06,1.))
+			left=point
+			point=right
+	var idx:=PackedInt32Array()
 	idx.resize(TILE*(STRIP-1)*6)
-	var p=0
-	for j in TILE:
-		for k in STRIP-1:
-			var i=j*STRIP+k
+	var p:=0
+	for j:int in TILE:
+		for k:int in STRIP-1:
+			var i:=j*STRIP+k
 			idx[p]=i
 			idx[p+1]=i+STRIP
 			idx[p+2]=i+1
@@ -202,27 +212,27 @@ func _survey():
 			idx[p+4]=i+STRIP
 			idx[p+5]=i+STRIP+1
 			p+=6
-	for j in range(0,rows-1,TILE):
-		var a=j*STRIP
-		var end=mini(rows-1,j+TILE)
-		var b=(end+1)*STRIP
-		var arrays=[]
+	for j:int in range(0,rows-1,TILE):
+		var a:=j*STRIP
+		var end:=mini(rows-1,j+TILE)
+		var b:=(end+1)*STRIP
+		var arrays:=[]
 		arrays.resize(Mesh.ARRAY_MAX)
 		arrays[Mesh.ARRAY_VERTEX]=ground.slice(a,b)
 		arrays[Mesh.ARRAY_NORMAL]=normals.slice(a,b)
 		arrays[Mesh.ARRAY_TEX_UV]=uv.slice(a,b)
 		arrays[Mesh.ARRAY_INDEX]=idx if end-j==TILE else idx.slice(0,(end-j)*(STRIP-1)*6)
-		var mesh=ArrayMesh.new()
+		var mesh:=ArrayMesh.new()
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 		_tile(mesh,rock)
 		if water:_tile(mesh,water)
 	# The sea is the collision surface above submerged shelves.
 	if water:
-		for i in count:
+		for i:int in count:
 			if ground[i].y<0.:ground[i].y=0.
 
 func _tile(mesh:ArrayMesh,material:Material):
-	var tile=MeshInstance3D.new()
+	var tile:=MeshInstance3D.new()
 	tile.mesh=mesh
 	tile.material_override=material
 	tile.visibility_range_end=3300. if economy else 4700.
@@ -233,18 +243,18 @@ func _tile(mesh:ArrayMesh,material:Material):
 	add_child(tile)
 
 func ground_y(at:Vector3)->float:
-	var d=approach-at.z
-	var j=clampi(floori(d/STEP),0,rows-2)
-	var t=clampf(d/STEP-j,0.,1.)
-	var a=j*STRIP
-	var b=a+STRIP-1
+	var d:=approach-at.z
+	var j:=clampi(floori(d/STEP),0,rows-2)
+	var t:=clampf(d/STEP-j,0.,1.)
+	var a:=j*STRIP
+	var b:=a+STRIP-1
 	# Rows share one lateral grid, offset in X by the bend in the course.
-	var x=at.x-(ground[a+STRIP].x-ground[a].x)*t
+	var x:=at.x-(ground[a+STRIP].x-ground[a].x)*t
 	while b-a>1:
-		var m=(a+b)>>1
+		var m:=(a+b)>>1
 		if ground[m].x<x:a=m
 		else:b=m
-	var u=clampf(inverse_lerp(ground[a].x,ground[b].x,x),0.,1.)
+	var u:=clampf(inverse_lerp(ground[a].x,ground[b].x,x),0.,1.)
 	if t+u<=1.:
 		return ground[a].y*(1.-u-t)+ground[b].y*u+ground[a+STRIP].y*t
 	return ground[b+STRIP].y*(t+u-1.)+ground[b].y*(1.-t)+ground[a+STRIP].y*(1.-u)

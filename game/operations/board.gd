@@ -4,7 +4,6 @@ const Catalog = preload("res://operations/catalog.gd")
 const Stages = preload("res://career/stages.gd")
 const Run = preload("res://career/run.gd")
 const Explore = preload("res://menu/explore.gd")
-const Film = preload("res://menu/region.gdshader")
 
 var hub
 var initial: String
@@ -16,72 +15,53 @@ var times: Array[Button] = []
 var markers: Array[TextureRect] = []
 var records: Array[float] = []
 var launch: Button
-var art: TextureRect
 var goal: Label
 var hint: Label
 var limit: Label
 var bounty: Label
 var record: Label
 var launch_text: Label
-var sector: Label
 
 func setup(menu) -> void:
 	hub = menu
 	hub.title_bar("飞行任务", "O P E R A T I O N S")
-	hub.balance(1080, 38)
-	hub.icon(self, "jet", 804, 49, 24, 24, hub.SKY)
-	hub.label(self, 840, 38, 224, 46, Profile.catalog[Profile.active].name, 18, hub.INK, hub.bold)
+	hub.icon(self, "jet", 1000, 49, 24, 24, hub.SKY)
+	hub.label(self, 1036, 38, 198, 46, Profile.catalog[Profile.active].name, 18, hub.INK, hub.bold, HORIZONTAL_ALIGNMENT_RIGHT)
 	selected = clampi(Profile.operation, 0, Catalog.TITLES.size()-1)
 	variant = clampi(Profile.free_variant, 0, 8)
 	initial = "mission" + str(selected)
 	for i in Catalog.TITLES.size():
-		var b: Button = hub.key_button(self, "mission" + str(i), 46, 116 + i*80, 251, 69,
-			Catalog.TITLES[i], Catalog.GLYPHS[i], false, 20)
+		var b: Button = hub.key_button(self, "mission" + str(i), 46, 134 + i*78, 216, 56,
+			Catalog.TITLES[i], Catalog.GLYPHS[i], false, 18)
 		modes.append(b)
 		if Profile.logbook.operation(i).wins > 0:
-			hub.icon(b, "check", 203, 24, 22, 22, hub.SKY)
+			hub.icon(b, "check", 172, 18, 20, 20, hub.SKY)
 		b.focus_entered.connect(_select.bind(i))
-	# Each variant uses the matching existing flight photograph, with text
-	# over the lower gradient. Load one texture at a time on variant change.
-	art = TextureRect.new()
-	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	art.material = ShaderMaterial.new()
-	art.material.shader = Film
-	art.material.set_shader_parameter("span", Vector2(914, 284))
-	hub.box(self, art, 320, 116, 914, 284)
-	var badge = hub.glass(self, 344, 137, 194, 40, 18)
-	hub.icon(badge, "cycle", 15, 10, 20, 20, hub.SKY)
-	limit = hub.label(badge, 46, 0, 142, 40, "", 17, hub.INK, hub.bold)
-	sector = hub.label(self, 350, 285, 852, 34, "", 17, hub.SKY, hub.bold)
-	goal = hub.label(self, 349, 316, 862, 58, "", 29, hub.INK, hub.bold)
-	for caption in [sector, goal]:
-		caption.add_theme_color_override("font_shadow_color", Color(.01, .04, .08, .92))
-		caption.add_theme_constant_override("shadow_outline_size", 3)
+	# Keep the horizon clear. Only the chosen objective and its controls
+	# occupy the lower part of the photograph.
+	hub.icon(self, "cycle", 322, 404, 21, 21, hub.SKY)
+	limit = hub.label(self, 355, 396, 183, 36, "", 16, hub.SKY, hub.bold)
+	hub.icon(self, "cr", 553, 403, 21, 21, hub.AMBER)
+	bounty = hub.label(self, 586, 396, 237, 36, "", 16, hub.AMBER, hub.bold)
+	hub.icon(self, "medal", 838, 403, 21, 21, hub.SKY)
+	record = hub.label(self, 871, 396, 257, 36, "", 16, hub.INK)
+	goal = hub.label(self, 320, 433, 914, 50, "", 28, hub.INK, hub.bold)
+	hint = hub.label(self, 322, 486, 910, 36, "", 17, hub.MUTED)
+	hub.line(self, 320, 538, 914, 1, Color(hub.SKY, .32))
 	for i in 3:
-		var area: Button = hub.key_button(self, "sector" + str(i), 320 + 200*i, 416, 188, 52,
+		var area: Button = hub.key_button(self, "sector" + str(i), 320 + 200*i, 554, 184, 50,
 			Stages.AREAS[i], "", false, 18)
-		var period: Button = hub.key_button(self, "period" + str(i), 320 + 200*i, 479, 188, 52,
+		var period: Button = hub.key_button(self, "period" + str(i), 320 + 200*i, 615, 184, 50,
 			Explore.TIMES[i], "", false, 17)
 		places.append(area)
 		times.append(period)
-		markers.append(hub.icon(period, "check", 154, 16, 19, 19, hub.SKY))
+		markers.append(hub.icon(period, "check", 151, 15, 19, 19, hub.SKY))
 		area.focus_entered.connect(_area.bind(i))
 		period.focus_entered.connect(_period.bind(i))
-	var rewards = hub.instrument(self, 924, 416, 310, 115)
-	hub.icon(rewards, "cr", 23, 21, 24, 24, hub.AMBER)
-	hub.icon(rewards, "medal", 23, 69, 24, 24, hub.SKY)
-	bounty = hub.label(rewards, 58, 11, 234, 44, "", 18, hub.AMBER, hub.bold)
-	record = hub.label(rewards, 58, 58, 234, 44, "", 17, hub.INK, hub.regular)
-	hub.line(self, 320, 551, 914, 1, Color(1., 1., 1., .28))
-	var controls = hub.glass(self, 320, 571, 588, 94, 18)
-	hub.icon(controls, "control", 23, 35, 24, 24, hub.SKY)
-	hint = hub.label(controls, 64, 0, 508, 94, "", 17, hub.INK)
-	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	launch = hub.key_button(self, "deploy", 924, 571, 310, 94, "", "", true)
-	hub.icon(launch, "launch", 37, 32, 30, 30, hub.DARK)
-	launch_text = hub.label(launch, 79, 0, 176, 94, "", 22, hub.DARK, hub.bold)
-	hub.icon(launch, "arrow", 252, 34, 26, 26, hub.DARK)
+	launch = hub.key_button(self, "deploy", 1000, 607, 234, 58, "", "", true)
+	hub.icon(launch, "launch", 20, 17, 24, 24, hub.DARK)
+	launch_text = hub.label(launch, 55, 0, 132, 58, "", 19, hub.DARK, hub.bold, HORIZONTAL_ALIGNMENT_CENTER)
+	hub.icon(launch, "arrow", 193, 18, 22, 22, hub.DARK)
 	_set_focus_paths()
 	_select(selected)
 
@@ -119,6 +99,7 @@ func _load_records() -> void:
 		records.append(best if probe.record.size() >= 2 else 0.)
 
 func _select(index: int) -> void:
+	if selected != index:hub.menu_audio.mission(index)
 	selected = index
 	if index == Catalog.GHOST:
 		_load_records()
@@ -137,19 +118,23 @@ func _select(index: int) -> void:
 	_update()
 
 func _area(i: int) -> void:
+	var previous := variant
 	variant = i * 3 + variant % 3
 	if selected == Catalog.GHOST and records[variant] <= 0.:
 		for j in 3:
 			if records[i * 3 + j] > 0.:
 				variant = i * 3 + j
 				break
+	if previous != variant:hub.menu_audio.region()
 	_update()
 
 func _period(i: int) -> void:
+	if variant % 3 != i:hub.menu_audio.period()
 	variant = variant - variant % 3 + i
 	_update()
 
 func _mark(button: Button, on: bool) -> void:
+	button.get_child(0).material.set_shader_parameter("borderless", not on)
 	button.get_child(0).material.set_shader_parameter("tint", hub.CLEAR if on else hub.FROST)
 	for node in button.get_children():
 		if node is Label:
@@ -175,12 +160,11 @@ func _update() -> void:
 		first.focus_neighbor_left = first.get_path_to(modes[selected])
 	launch.focus_neighbor_top = launch.get_path_to(times[variant % 3])
 	launch.focus_neighbor_left = launch.get_path_to(modes[selected])
-	art.texture = load("res://menu/thumbs/route_%d.jpg" % variant)
-	sector.text = Stages.AREAS[region] + "   /   " + (Stages.SORTIES[variant][0] if ghost else Explore.TIMES[variant])
+	hub.landscape(variant)
 	limit.text = "限时    %d 秒" % Catalog.LIMITS[selected]
 	if ghost:
 		limit.text = "暂无航迹" if missing else "纪录  " + Stages.duration(records[variant])
-	hint.text = "先在生涯完成这条航线，留下个人最佳航迹。" if missing else Catalog.TIPS[selected]
+	hint.text = "先在生涯完成这条航线，留下个人最佳航迹。" if missing else Catalog.tip(selected, hub.using_pad, Profile.touch_ui)
 	launch_text.text = "前往生涯航线" if missing else "开始任务"
 	launch.accessibility_name = launch_text.text
 
@@ -193,6 +177,7 @@ func act(id: String) -> bool:
 		_period(int(id.trim_prefix("period")))
 	elif id == "deploy":
 		if selected == Catalog.GHOST and records[variant] <= 0.:
+			hub.menu_audio.replan()
 			hub.show_page("routes", "stage" + str(variant if Profile.unlocked(variant) else 0))
 		else:
 			hub.launch_operation(selected, variant)

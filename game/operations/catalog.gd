@@ -30,5 +30,20 @@ const JOIN_TIME := 12.
 const TURN_TIME := 2.
 const SITES := 2
 
+# The mission selector and the paused control reference share one set
+# of device-specific instructions.
+static func tip(id:int, pad:bool, touch:bool) -> String:
+	if pad:
+		match id:
+			AEROBATICS:return "十字键    ← 滚筒    ↑ 筋斗    ↓ 倒飞与改平    → 眼镜蛇"
+			EMERGENCY:return "十字键    ↑ 进近    ↓ 起落架    ← 襟翼     LT 制动"
+			RECON:return "距离 180–1 050 米，离地 55–400 米。对准后按 R3。"
+	elif touch:
+		match id:
+			AEROBATICS:return "点选特技，倒飞满 2 秒后轻触改平。"
+			EMERGENCY:return "轻触进近打开引导，放下起落架和襟翼，落地后按住制动。"
+			RECON:return "距离 180–1 050 米，离地 55–400 米。对准后轻触拍摄。"
+	return TIPS[id]
+
 static func build_slalom(terrain) -> void:
 	preload("res://operations/slalom.gd").build(terrain)

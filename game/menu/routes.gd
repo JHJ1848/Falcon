@@ -50,20 +50,11 @@ func register(id:int,b:Button,title:String):
 	b.accessibility_name=title+("，未解锁" if not Profile.unlocked(id) else "")
 	b.focus_entered.connect(preview.bind(id))
 
-func photo(stage:int)->Texture2D:
-	var path="res://menu/thumbs/route_%d.jpg"%stage
-	if ResourceLoader.exists(path):
-		return load(path)
-	if FileAccess.file_exists(path):
-		var raw=Image.load_from_file(path)
-		if raw and not raw.is_empty():return ImageTexture.create_from_image(raw)
-	return hub.poster
-
 func build_region(first:int):
 	var region:int=STAGES.get_stage(first).region
 	var x=46+402*region
 	var cover=TextureRect.new()
-	cover.texture=photo(first)
+	cover.texture=hub.flight_photo(first)
 	cover.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 	cover.stretch_mode=TextureRect.STRETCH_SCALE
 	cover.material=ShaderMaterial.new()
@@ -127,9 +118,10 @@ func preview(id:int):
 		var pane=cards[value].get_child(0).material
 		var tint=Color(.055,.245,.347,.9) if value==id else Color(.026,.069,.103,.79)
 		pane.set_shader_parameter("tint",tint)
+		pane.set_shader_parameter("borderless",value!=id)
 	for i in 3:
 		var here=id>=0 and id<9 and id/3==i
-		if here:images[i].texture=photo(id)
+		if here:images[i].texture=hub.flight_photo(id)
 		var mat=images[i].material
 		if zooms[i] and zooms[i].is_valid():zooms[i].kill()
 		if old==-2 or Profile.still:
@@ -140,7 +132,7 @@ func preview(id:int):
 	if is_instance_valid(detail):
 		detail.hide()
 		detail.queue_free()
-	detail=hub.glass(self,46,517,1188,151,24,Color(.02,.057,.086,.86))
+	detail=hub.glass(self,46,517,1188,151,16,Color(.02,.057,.086,.54))
 	move_child(detail,action.get_index())
 	var open=Profile.unlocked(id)
 	action.disabled=not open
@@ -160,7 +152,7 @@ func preview(id:int):
 	var record=Profile.record_for(id)
 	hub.label(detail,26,11,350,41,"%02d    %s"%[id+1,stage.name],23,hub.INK,hub.bold)
 	hub.label(detail,26,54,498,32,stage.brief,17,hub.MUTED)
-	hub.label(detail,26,98,475,32,"%.2f km     /     %d 道航门     /     %d 枚信标"%[stage.length*.001,stage.gate_count,3*stage.gate_count],16,hub.INK)
+	hub.label(detail,26,98,475,32,"%d 道航门      /      %d 枚信标"%[stage.gate_count,3*stage.gate_count],16,hub.INK)
 	hub.line(detail,528,21,1,108,Color(1,1,1,.2))
 	var best="%.2f 秒"%record.time if record.time>0 else "—"
 	var high="%d"%record.score if record.score>0 else "—"

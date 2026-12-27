@@ -20,7 +20,7 @@ var best=-INF
 func bind(game):
 	var hulls=HULLS.get_meta("aircraft")
 	for root in game.ship.get_children():
-		if root.is_in_group("undercarriage"):continue
+		if root.is_in_group("undercarriage") or root.is_in_group("propulsion_effects"):continue
 		if not (root is Node3D) or not root.visible or root is Light3D or root is MeshInstance3D:continue
 		var shapes=hulls[3 if root in game.outlets else game.airframe]
 		for mesh in root.find_children("*","MeshInstance3D",true,false):

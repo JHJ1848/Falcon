@@ -17,8 +17,6 @@ const KITS=[
 	["carrier/Tideway","carrier/FlightSystems"],
 	["ground/apron","land/Azimuth","land/MesaButtes","land/MesaTower","land/MesaVault","land/Spur04"],
 	["ground/apron","land/Azimuth","land/PolarBerms","land/PolarTower","land/PolarVault","land/IceStation"]]
-const Landscape=preload("res://career/landscape.gd")
-const Outcrops=preload("res://career/escarpment/cliffs.gd")
 
 func present(stage:Dictionary,explore:bool=false):
 	spec=stage
@@ -41,9 +39,13 @@ func present(stage:Dictionary,explore:bool=false):
 	queue_redraw()
 
 func warm():
-	# Stream data only. The inherited flight scripts compile synchronously
-	# on the main thread. Keep the actual assets alive across the scene swap.
-	if DisplayServer.get_name()=="headless":return
+	# The selected PackedScene now owns these scripts. The menu itself
+	# doesn't need to compile the terrain generator to show the cover.
+	if DisplayServer.get_name()=="headless":
+		moving=false
+		return
+	var Landscape=load("res://career/landscape.gd")
+	var Outcrops=load("res://career/escarpment/cliffs.gd")
 	var photo=Landscape.SKY_INDEX[spec.region][spec.weather]
 	var files=[Profile.AIRFRAMES[Profile.active],"res://surface/"+Landscape.SKIES[photo]+"_4k.hdr",
 		"res://propulsion/AX72_outlet.glb","res://impact/hulls.res","res://impact/fractures.res"]
@@ -118,7 +120,13 @@ func _draw():
 	draw_string(bold,Vector2(tail-208.,y+83),phase,HORIZONTAL_ALIGNMENT_RIGHT,207.,17,INK)
 	draw_rect(Rect2(x,size.y-42.,size.x-2.*x,2.5),Color(INK,.25))
 	var distance:=size.x-2.*x
-	if moving:
+	if moving and progress==0.:
+		# Scene compilation has no numeric progress. Hand over to the
+		# measured asset count as soon as the first resource arrives.
+		var span:=distance*.14
+		var offset:=(distance-span)*(.5-.5*cos(tick*4.8))
+		draw_rect(Rect2(x+offset,size.y-42.,span,2.5),SKY)
+	elif moving:
 		draw_rect(Rect2(x,size.y-42.,distance*progress,2.5),SKY)
 	else:
 		draw_rect(Rect2(x,size.y-42.,distance,2.5),SKY)

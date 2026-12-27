@@ -8,6 +8,7 @@ uniform vec4 tint : source_color = vec4(.066,.1,.14,.5);
 uniform float shine = .21;
 uniform float hover = 0.;
 uniform float edge_strength = 1.;
+uniform bool borderless = false;
 void fragment(){
 	vec2 d = abs((UV-.5)*span) - span*.5 + radius;
 	float sd = length(max(d,vec2(0.))) + min(max(d.x,d.y),0.) - radius;
@@ -26,5 +27,7 @@ void fragment(){
 	body += vec3(.80,.92,1.)*(shine*(.065*(1.-UV.y)+.014)+hover*.043);
 	body = mix(body,vec3(.94,.98,1.),clamp(rim*light*(.46+hover*.16)*edge_strength,0.,1.));
 	body += smoothstep(-3.,0.,sd)*vec3(.01,.012,.014);
-	COLOR=vec4(body,inner*COLOR.a);
+	// Use the same material for an unboxed item and its hover / focus state.
+	float response = borderless ? hover * .78 : 1.;
+	COLOR=vec4(body,inner*COLOR.a*response);
 }

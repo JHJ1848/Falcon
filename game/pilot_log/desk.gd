@@ -22,6 +22,12 @@ var tab:=0
 var page:=0
 var ledger:=0
 var body:Control
+var archive_body:Control
+var archive_buttons:Dictionary={}
+var archive:Control
+var archive_title:Label
+var sheets:Dictionary={}
+var sheet:Control
 var balance:Label
 var station:=0
 var choice:=0
@@ -49,7 +55,10 @@ func cycle(direction:int):
 
 func _select(index:int):
 	if index<0 or index>=TABS.size():return
-	if index!=tab:hub.hangar_audio.pilot_tab(index)
+	if index==tab:
+		hub.buttons["log"+str(tab)].grab_focus()
+		return
+	hub.hangar_audio.pilot_tab(index)
 	tab=index
 	choice=book.fleet[frame].maps[station]
 	_reset_outfit()
@@ -67,11 +76,17 @@ func act(id:String)->bool:
 	if id.begins_with("log"):
 		_select(index)
 	elif id.begins_with("ledger"):
-		ledger=index
-		_build(id)
+		if index!=ledger:
+			hub.menu_audio.archive(index)
+			ledger=index
+			_show_sheet()
+		hub.buttons[id].grab_focus()
 	elif id in ["older","newer"]:
+		hub.menu_audio.turn_page(id=="older")
 		page+=1 if id=="older" else -1
-		_build(id)
+		_show_sheet()
+		var opposite:="newer" if id=="older" else "older"
+		hub.buttons[opposite if hub.buttons[id].disabled else id].grab_focus()
 	elif id.begins_with("rack"):
 		if index!=station:hub.hangar_audio.rack(index)
 		station=index
@@ -117,16 +132,30 @@ func act(id:String)->bool:
 	return true
 
 func _build(focus:=""):
+	if fitting:hub.models.release_cards(frame)
 	if is_instance_valid(body):
 		for key in hub.buttons.keys():
-			if body.is_ancestor_of(hub.buttons[key]):hub.buttons.erase(key)
-		remove_child(body)
-		body.queue_free()
-	body=hub.box(self,Control.new(),0,0,1280,720)
+			if not body.is_ancestor_of(hub.buttons[key]):continue
+			if body==archive_body:archive_buttons[key]=hub.buttons[key]
+			hub.buttons.erase(key)
+		if body==archive_body:body.hide()
+		else:
+			remove_child(body)
+			body.queue_free()
 	options.clear()
 	digits.clear()
 	fitting=null
 	balance.text=Garage.credits(Profile.credits)
+	if tab==0 and archive_body:
+		body=archive_body
+		hub.buttons.merge(archive_buttons)
+		archive_buttons.clear()
+		body.show()
+		hub.buttons.back.focus_neighbor_right=hub.buttons.back.get_path_to(hub.buttons.log0)
+		hub.buttons.log0.grab_focus()
+		return
+	body=hub.box(self,Control.new(),0,0,1280,720)
+	if tab==0:archive_body=body
 	for i in TABS.size():
 		var button=hub.key_button(body,"log"+str(i),420+i*148,36,138,50,TABS[i],GLYPHS[i],tab==i,17,"Q / E  切换页面")
 		if i==0:button.focus_neighbor_left=button.get_path_to(hub.buttons.back)
@@ -196,13 +225,38 @@ func _duration(seconds:float)->String:
 	return "%02d:%02d:%02d"%[s/3600,s/60%60,s%60] if s>=3600 else "%02d:%02d"%[s/60,s%60]
 
 func _archive():
-	var panel=hub.instrument(body,423,112,811,564)
-	hub.label(panel,26,15,326,48,["最近 %d 架次"%Book.HISTORY_LIMIT,"任务战绩","限时事件"][ledger],24,hub.INK,hub.bold)
+	archive=hub.instrument(body,423,112,811,564)
+	archive_title=hub.label(archive,26,15,326,48,"",24,hub.INK,hub.bold)
 	for i in 3:
-		hub.key_button(panel,"ledger"+str(i),432+i*119,15,110,46,["航次","任务","限时"][i],"",i==ledger,17)
-	if ledger!=0:
-		_report(panel,ledger==2)
-		return
+		hub.key_button(archive,"ledger"+str(i),432+i*119,15,110,46,["航次","任务","限时"][i],"",i==ledger,17)
+	_show_sheet()
+
+func _show_sheet():
+	# The book cannot change during a visit. Keep at most three history
+	# pages and two reports, and release them with the current desk.
+	if sheet:sheet.hide()
+	archive_title.text=["最近 %d 架次"%Book.HISTORY_LIMIT,"任务战绩","限时事件"][ledger]
+	for i in 3:
+		var button:Button=hub.buttons["ledger"+str(i)]
+		var mat:ShaderMaterial=button.get_child(0).material
+		mat.set_shader_parameter("tint",hub.CLEAR if ledger==i else hub.FROST)
+		mat.set_shader_parameter("shine",.14 if ledger==i else .21)
+		button.get_child(1).add_theme_color_override("font_color",hub.DARK if ledger==i else hub.INK)
+	var key:=page if ledger==0 else -ledger
+	hub.buttons.erase("newer")
+	hub.buttons.erase("older")
+	if not sheets.has(key):
+		sheet=hub.box(archive,Control.new(),0,0,811,564)
+		sheets[key]=sheet
+		if ledger==0:_history(sheet)
+		else:_report(sheet,ledger==2)
+	else:
+		sheet=sheets[key]
+		sheet.show()
+		if ledger==0:
+			for id in ["newer","older"]:hub.buttons[id]=sheet.get_node("Key_"+id)
+
+func _history(panel:Control):
 	var rows:=book.history
 	var titles=["行动","战机","用时","航程","经验","报酬"]
 	var x:=[26,199,317,426,555,655]
@@ -295,7 +349,6 @@ func _mark(button:Button):
 func _command(panel:Control,x:int,y:int,width:int):
 	command=hub.key_button(panel,"fit" if tab==2 else "install",x,y,width,56,"","",true)
 	caption=hub.label(command,0,0,width,56,"",18,hub.DARK,hub.bold,CENTER)
-	command.gui_input.connect(hub.hangar_audio.disabled_press.bind(command))
 
 func _action(title:String,available:bool):
 	command.disabled=not available

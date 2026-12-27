@@ -50,6 +50,8 @@ var graphics := 1
 var resolution := 2
 var fps_cap := 1
 var fps_meter := false
+enum HudLayout { COMPACT, IMMERSIVE, FULL }
+var hud_layout := HudLayout.COMPACT
 var vsync := true
 var guides := 1
 var grade := 1
@@ -124,6 +126,7 @@ func _reset_defaults() -> void:
 	resolution = 0 if touch_ui else 2
 	fps_cap = 0 if touch_ui else 1
 	fps_meter = false
+	hud_layout = HudLayout.COMPACT
 	vsync = true
 	guides = 1
 	grade = 1
@@ -174,7 +177,7 @@ func restore(path: String) -> void:
 	dynamic_weather = _safe_bool(cfg.get_value("pilot","dynamic_weather",true),true)
 	fps_meter = _safe_bool(cfg.get_value("pilot","fps_meter",false),false)
 	vsync = _safe_bool(cfg.get_value("pilot","vsync",true),true)
-	for name_id in ["steering_mode","graphics","resolution","fps_cap","guides","grade","music_level","fx_level"]:
+	for name_id in ["steering_mode","graphics","resolution","fps_cap","guides","hud_layout","grade","music_level","fx_level"]:
 		var initial:int=get(name_id)
 		set(name_id,clampi(_safe_int(cfg.get_value("pilot",name_id,initial),initial),0,10 if name_id.ends_with("_level") else 2))
 	for i in 3:
@@ -327,7 +330,7 @@ func save_to(path: String) -> bool:
 	if path.is_empty() or (isolated and path == SAVE):
 		return false
 	var cfg := ConfigFile.new()
-	for key in ["credits", "active", "muted", "still", "selected", "shake", "ghost", "music", "paint", "graphics", "resolution", "fps_cap", "fps_meter", "vsync", "guides", "grade", "sway", "fullscreen", "invert_y", "steering_mode", "music_level", "fx_level", "free_variant", "survey"]:
+	for key in ["credits", "active", "muted", "still", "selected", "shake", "ghost", "music", "paint", "graphics", "resolution", "fps_cap", "fps_meter", "vsync", "guides", "hud_layout", "grade", "sway", "fullscreen", "invert_y", "steering_mode", "music_level", "fx_level", "free_variant", "survey"]:
 		cfg.set_value("pilot", key, get(key))
 	cfg.set_value("pilot", "assist", assist)
 	for key in ["quick_start","advanced","dynamic_weather"]:

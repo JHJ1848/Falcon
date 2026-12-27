@@ -1,6 +1,7 @@
 shader_type canvas_item;
 render_mode unshaded;
 uniform float openness=0.;
+uniform float side_space=0.;
 // In extreme close-ups the aircraft can span the entire canvas. Fade only
 // behind the fixed typography and the bottom controls, leaving the parts sharp.
 void fragment(){
@@ -13,10 +14,9 @@ void fragment(){
 	vec4 layer=mix(texture(TEXTURE,UV),filtered,.68);
 	vec2 p=UV*vec2(1280.,720.);
 	float top=1.-smoothstep(72.,161.,p.y);
-	float name=(1.-smoothstep(185.,251.,p.y))*(1.-smoothstep(459.,629.,p.x));
 	float controls=smoothstep(503.,599.,p.y);
-	float side=max(1.-smoothstep(82.,317.,p.x),smoothstep(868.,1100.,p.x));
-	float protect=max(max(.91*top,.86*name),max(.81*controls,.86*side));
+	float side=max(1.-smoothstep(92.,288.,p.x),smoothstep(868.,1100.,p.x)*(1.-side_space));
+	float protect=max(.91*top,max(.81*controls,.86*side));
 	protect*=1.-openness;
 	layer.rgb*=1.-protect*.78;
 	layer.a*=1.-.49*protect;

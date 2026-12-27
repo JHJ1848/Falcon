@@ -50,7 +50,7 @@ func _draw():
 	var ground:float = game.airfield.deck_height(p.actual)
 	var height:float = maxf(0., p.actual.y - ground)
 	_route(p, game.stage, game.run)
-	if game.flight_input.enabled and not Profile.touch_ui:
+	if not compact and game.flight_input.enabled and not Profile.touch_ui:
 		draw_style_box(chip,Rect2(size.x-70,21,46,46))
 		_text(size.x-70,50,46,"Esc",15,INK,gauge,HORIZONTAL_ALIGNMENT_CENTER)
 	if not p.navigating:_gate(p)
@@ -66,13 +66,42 @@ func _draw():
 			_measured_fps=roundi(_frame_count*1000000./(now-_measured_at))
 			_measured_at=now
 			_frame_count=0
-		draw_style_box(chip,Rect2(24,105,91,30))
 		var fps_label:="%d  FPS"%_measured_fps if _measured_fps else "–  FPS"
-		_text(29,126,81,fps_label,16,INK,gauge,HORIZONTAL_ALIGNMENT_CENTER)
-	if game.viewmode!=4 and not Profile.touch_ui:_dials(p, height)
+		if compact:
+			var edge:=size.x-(108. if Profile.touch_ui or pause_button.visible else 28.)
+			readout_text(Vector2(edge-86.,41.),86.,fps_label,15,MUTED,gauge,HORIZONTAL_ALIGNMENT_RIGHT)
+		else:
+			draw_style_box(chip,Rect2(24,105,91,30))
+			_text(29,126,81,fps_label,16,INK,gauge,HORIZONTAL_ALIGNMENT_CENTER)
+	if not compact and game.viewmode!=4 and not Profile.touch_ui:_dials(p, height)
 	if not game.airfield.guidance:_prompts(p, game.stage, game.run, height)
 
+func _chrono(p,stage:Dictionary,run):
+	if game.operation:return # Its deadline and objective replace the race counters.
+	var progress:float=p.progress() if p.navigating else clampf(p.d/stage.length,0.,1.)
+	if immersive and p.clock>3. and run.notice_age>1.5 and progress<.85:return
+	var tint:=SKY if stage.relay or p.clock<=stage.par else AMBER
+	var split:String="%.1f km"%((game.relay_distance+progress*stage.length)*.001) if stage.relay else "%d / %d"%[run.collected,stage.quota]
+	wash(Rect2(0,20,256,48),false,.55)
+	readout_text(Vector2(27,48),100,stopwatch(p.clock),22,INK)
+	var center:=Vector2(135.,41.)
+	draw_arc(center,5.5,0.,TAU,20,HUD_SHADE,3.8,true)
+	draw_arc(center,5.5,0.,TAU,20,AMBER,1.8,true)
+	draw_circle(center,1.7,AMBER)
+	readout_text(Vector2(149,47),100,split,17,AMBER)
+	hud_rule(Vector2(28,59),Vector2(216,59),Color(INK,.32),1.)
+	if progress>.002:hud_rule(Vector2(28,59),Vector2(28+188.*progress,59),tint,2.)
+	var info:=""
+	if run.recovered:info="复飞"
+	elif run.chain>=2:info="× %d   连击"%run.chain
+	elif is_finite(run.delta) and not stage.relay:info="%+.2f s"%run.delta
+	elif p.clock<3.:info=route_name(stage)
+	if info!="":readout_text(Vector2(28,81),232,info,15,AMBER if run.chain>=2 else tint,bold)
+
 func _route(p, stage:Dictionary, run):
+	if compact:
+		_chrono(p,stage,run)
+		return
 	var mid := size.x * .5
 	draw_style_box(panel, Rect2(24, 21, 284, 78))
 	_text(41, 49, 186, route_name(stage), 18, INK, bold)
@@ -199,6 +228,9 @@ func _dials(p, height:float):
 	draw_colored_polygon(PackedVector2Array([mark, mark + Vector2(-8, -5), mark + Vector2(-8, 5)]), WARN if height < 6 else SKY)
 
 func _message(value:String, y:float, color:Color = INK, font_size:int = 16, opacity:float = 1.):
+	if compact:
+		hud_note(value,y,color,font_size,opacity)
+		return
 	var width := ceilf(bold.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x) + 38.
 	var x := (size.x - width) * .5
 	fade_chip.bg_color = Color(BACK, BACK.a * opacity)
@@ -217,21 +249,23 @@ func _plan(p,stage:Dictionary,run,height:float)->String:
 	if height<5.5:return recover+"    近地警告"
 	if p.clock-run.last_dive<1.26:
 		return recover if height<15. else "低空挑战完成    ·    抵达终点另奖 180 CR"
-	if p.clock<3.1 and stage.id==0:
+	if immersive:return ""
+	if p.clock<(2.2 if compact else 3.1) and stage.id==0:
 		if pad:return "左摇杆微调    LB 手动接管" if p.computer.enabled else "左摇杆转向    RT 加力"
 		return game.flight_input.hint(p.computer.enabled)
 	if Profile.guides>0 and p.actual.distance_to(p.destination)<550.:
 		return "终点范围    %d m    ·    任意方向进入"%Course.FINISH_RADIUS
-	if p.throttle_trim>=0.:return "手动油门  %d%%    T   自动巡航"%roundi(p.throttle_trim*100.)
+	if not compact and p.throttle_trim>=0.:return "手动油门  %d%%    T   自动巡航"%roundi(p.throttle_trim*100.)
 	return ""
 
 func _prompts(p, stage:Dictionary, run, height:float):
 	var message:=_plan(p,stage,run,height)
 	if not message.is_empty():
-		var accent:=WARN if height<5.5 else AMBER if message.contains("双标") else INK
+		var accent:=WARN if height<5.5 or (not game.demo and p.stalling) else AMBER if message.contains("双标") else INK
 		_message(message,size.y-151. if Profile.touch_ui else (size.y*.644 if game.viewmode==4 else size.y-78.),accent)
-	if run.notice!="" and run.notice_age<1.5:
+	if run.notice!="" and run.notice_age<1.5 and not (compact and game.operation):
 		var offset:=119.
-		if game.radio and not game.radio.caption.is_empty():
+		if not game.demo and game.radio and not game.radio.caption.is_empty():
 			offset=212. if p.systems.thermal_lock or p.systems.heat>.72 or not p.systems.fault().is_empty() else 169.
+		if compact and not game.demo:offset=notice_top()+(32. if game.airfield.time<game.airfield.hint_until else 0.)
 		_message(run.notice,offset,AMBER if p.clock-run.last_dive<1.5 else SKY,17,1.-smoothstep(1.06,1.5,run.notice_age))

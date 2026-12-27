@@ -36,24 +36,27 @@ static func sample(menu,parent:Control,i:int,id:int,x:int,y:int,w:int,h:int):
 
 # Only stock jets match the packaged cards. Upgraded hardware, pilot
 # markings and custom finishes render once from the actual equipment.
+static func stock_card(i:int)->bool:
+	return Profile.paint[i]<Profile.PAINT_NEED.size() and Profile.logbook.serial(i)==-1 and Profile.levels[i].count(1)==8
+
 static func thumbnail(menu,card:Control,i:int):
 	var style:int=Profile.paint[i]
-	if style<Profile.PAINT_NEED.size() and Profile.logbook.serial(i)==-1 and Profile.levels[i].count(1)==8:
+	if stock_card(i):
 		var jet=TextureRect.new()
 		jet.texture=load("res://menu/thumbs/air_%d_%d.webp"%[i,style])
 		jet.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 		jet.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		menu.box(card,jet,0,78,385,209)
 	else:
-		var preview=menu.PREVIEW.new()
-		menu.box(card,preview,0,78,385,209)
-		preview.auto_turn=false
-		preview.setup(i,-1)
-		preview.yaw=-.92
-		preview.pitch=.38
-		preview.zoom=.84
-		preview.refresh()
-		preview.set_process(false)
+		menu.models.card(card,i,Rect2i(0,78,385,209),_pose)
+
+static func _pose(model):
+	model.auto_turn=false
+	model.yaw=-.92
+	model.pitch=.38
+	model.zoom=.84
+	model.refresh()
+	model.set_process(false)
 
 func _rank_style(index:int)->bool:
 	return index>=Profile.PAINT_NEED.size()
@@ -80,8 +83,7 @@ func setup(menu):
 	hub.label(medals,52,0,48,48,"勋章",16,hub.INK,hub.bold)
 	hub.label(medals,100,0,76,48,"%02d / 27"%Profile.stars(),17,hub.INK,hub.mono)
 
-	hub.view=hub.PREVIEW.new()
-	hub.box(self,hub.view,25,80,832,592)
+	hub.view=hub.models.take(self,frame,25,80,832,592)
 	hub.view.mouse_filter=Control.MOUSE_FILTER_STOP
 	hub.view.setup(frame,-1)
 	hub.label(self,69,131,509,32,aircraft.id+"    /    "+aircraft.name,19,hub.MUTED,hub.bold)

@@ -106,7 +106,8 @@ func update_bar() -> void:
 		status.text = earned
 	else:
 		status.text = display.status_text()
-	detail.text = "右摇杆旋转    /    选中演示后长按 A 持续运行" if hub.using_pad else "左键旋转   /   右键平移   /   滚轮缩放   /   双击隐藏界面   /   T 切换   /   长按 V"
+	detail.visible = showing and not (playing or fitting>=0. or not gesture.is_empty() or time_to_clear>0.)
+	detail.text = "右摇杆旋转    /    L3 侧栏" if hub.using_pad else ("滑动旋转    /    轻触部件查看性能" if Profile.touch_ui else "拖动旋转    /    滚轮缩放    /    双击隐藏界面")
 
 func bind_button(button:Button, action:String, price:int, available:bool) -> void:
 	var pane := ColorRect.new()
@@ -199,7 +200,7 @@ func handle(e:InputEvent) -> bool:
 		down = e.pressed
 		if down:
 			for target in ["upgrade","test"]:
-				if hub.buttons.has(target) and hub.buttons[target].get_global_rect().has_point(e.position):
+				if hub.buttons.has(target) and hub.buttons[target].is_visible_in_tree() and hub.buttons[target].get_global_rect().has_point(e.position):
 					id = target
 					break
 	elif e is InputEventKey and e.keycode in [KEY_V,KEY_T,KEY_ENTER,KEY_KP_ENTER,KEY_SPACE]:
@@ -223,7 +224,7 @@ func handle(e:InputEvent) -> bool:
 	if source!="mouse" and id.is_empty():
 		var focused = hub.get_viewport().gui_get_focus_owner()
 		for target in ["upgrade","test"]:
-			if hub.buttons.has(target) and hub.buttons[target]==focused:id=target
+			if hub.buttons.has(target) and hub.buttons[target].is_visible_in_tree() and hub.buttons[target]==focused:id=target
 	if id.is_empty():return false
 	if source=="mouse" and (hub.view.dragging or hub.view.panning):return true
 	# A request to test takes priority over any incomplete purchase. No
@@ -251,7 +252,7 @@ func toggle_instruments() -> void:
 
 func _commit() -> void:
 	# Re-check the exact displayed price and level at the commit boundary.
-	if quote!=_quote() or hub.page!="bay" or quote[4]<=0:
+	if quote!=_quote() or hub.page!="bay" or not hub.buttons.upgrade.is_visible_in_tree() or quote[4]<=0:
 		cancel()
 		if hub.page=="bay":hub.refresh_parts()
 		return
@@ -345,7 +346,7 @@ func advance(dt:float) -> void:
 			time_to_clear=2.4
 			hub.refresh_parts()
 			var focus:Button=hub.buttons.upgrade
-			if focus.disabled:focus=hub.buttons["slot"+str(hub.selected_slot())]
+			if focus.disabled or not hub.details_open:focus=hub.buttons["slot"+str(hub.selected_slot())]
 			if hub.screen.visible:focus.grab_focus()
 	if is_instance_valid(meter):
 		meter.set_shader_parameter("fill",fill)

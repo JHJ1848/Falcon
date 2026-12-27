@@ -21,6 +21,10 @@ var _neutral:=surface(INSET,Color(SKY,.54),17,2)
 var _lit:=surface(Color(.035,.26,.33,.9),BLUE,17,2)
 var _hot:=surface(Color(.45,.16,.025,.92),AMBER,17,2)
 var _dash:=surface(INSET,Color(SKY,.36),12)
+var _glass:=surface(Color(.015,.056,.088,.42),Color(SKY,.45),11)
+
+func drawer_visible()->bool:
+	return _mode=="flight" and _drawer
 
 func _ready():
 	mouse_filter=MOUSE_FILTER_IGNORE
@@ -86,9 +90,9 @@ func _layout():
 	if _mode!="flight":
 		_pad("reset",w-225.,h-115.,185.,80.,"开始驾驶" if _mode=="demo" else ("重飞" if game.classic else "查看结算"),KEY_R if game.classic or _mode=="demo" else KEY_ENTER)
 		return
-	_pad("cam",w-110.,114.,88.,62.,"镜头",KEY_C)
+	if not compact or _drawer:_pad("cam",w-110.,114.,88.,62.,"镜头",KEY_C)
 	var auto:bool=game.pilot.computer.enabled
-	_pad("assist",w-110.,187.,88.,62.,"自动" if auto else "手动",KEY_F1,auto)
+	_pad("assist",w-110.,187.,88.,62.,"自动" if auto else "手动",KEY_F1,auto and (not compact or _drawer))
 	_pad("tools",w-110.,260.,88.,62.,"收起" if _drawer else "更多",0,_drawer)
 	_pad("boost",w-203.,h-215.,162.,162.,"推力")
 	_pad("brake",w-324.,h-119.,102.,80.,"制动")
@@ -112,8 +116,10 @@ func _layout():
 			_pad("gear",x,h-108.,100.,72.,"起落架",KEY_L,f.gear_target>.5)
 			_pad("flaps",x+110.,h-108.,95.,72.,"襟翼",KEY_N,f.flap_target>.5)
 		elif game.expedition:
-			_pad("radio",x,h-108.,95.,72.,"J 呼叫",KEY_J)
-			_pad("mark",x+105.,h-108.,95.,72.,"地标",KEY_G)
+			var radio=game.expedition.encounters
+			if _drawer or not compact or radio.state!=radio.IDLE or radio.selected>=0:
+				_pad("radio",x,h-108.,95.,72.,"J 呼叫",KEY_J)
+			if _drawer or not compact:_pad("mark",x+105.,h-108.,95.,72.,"地标",KEY_G)
 		elif game.operation and Profile.operation==Catalog.RECON:
 			_pad("recon",x,h-108.,110.,72.,"K 拍摄",KEY_K)
 		if not game.pilot.navigating and not f.guidance and (Profile.operation==Catalog.AEROBATICS or _drawer):
@@ -214,16 +220,21 @@ func _sync():
 func _draw():
 	if not visible or not game:return
 	if _mode=="flight":
-		draw_circle(_base,110.,Color(INSET,.53),true,-1.,true)
+		# Leave the touch radius and stick throw unchanged. The thumb's
+		# resting area is transparent until a finger engages it.
+		var active:bool=not game.flight_input.touch_stick.is_zero_approx()
+		var faint:=compact and not active
+		draw_circle(_base,110.,Color(INSET,.15 if faint else .53),true,-1.,true)
 		for i in 4:
 			var a:=PI*.5*i
-			draw_arc(_base,108.,a+.06,a+1.51,22,Color(BLUE,.64),3.,true)
+			draw_arc(_base,108.,a+(.38 if faint else .06),a+(1.19 if faint else 1.51),22,Color(BLUE,.52 if faint else .64),2. if faint else 3.,true)
 			var dir:=Vector2.RIGHT.rotated(a)
 			draw_line(_base+dir*81.,_base+dir*99.,SKY,3.,true)
 		var last:Vector2=_base+Vector2(1.,-1.)*game.flight_input.touch_stick*STICK_THROW
-		draw_arc(_base,64.,0.,TAU,54,Color(SKY,.31),1.5,true)
-		draw_circle(last,34.,Color(.06,.29,.37,.8),true,-1.,true)
-		draw_arc(last,34.,0.,TAU,42,BLUE,2.6,true)
+		if not faint:draw_arc(_base,64.,0.,TAU,54,Color(SKY,.31),1.5,true)
+		var radius:=25. if faint else 34.
+		draw_circle(last,radius,Color(.06,.29,.37,.48 if faint else .8),true,-1.,true)
+		draw_arc(last,radius,0.,TAU,42,BLUE,2.3,true)
 		draw_circle(last,6.,BLUE,true,-1.,true)
 		_status()
 	for id in _zones:
@@ -235,16 +246,21 @@ func _draw():
 		var color:=INK
 		var pt:=19
 		if id=="boost":
-			draw_circle(center,80.,Color(.42,.14,.02,.83) if hot else INSET,true,-1.,true)
-			draw_arc(center,79.,0.,TAU,55,AMBER,3.5,true)
-			draw_arc(center,69.,-PI*.5,-PI*.5+TAU*clampf(game.pilot.engine.n1,0.,1.),43,AMBER,6.,true)
-			pt=26
+			var radius:=66. if compact else 80.
+			draw_circle(center,radius,Color(.42,.14,.02,.83) if hot else Color(INSET,.42 if compact else .72),true,-1.,true)
+			draw_arc(center,radius-1.,0.,TAU,55,AMBER,2. if compact else 3.5,true)
+			draw_arc(center,radius-10.,-PI*.5,-PI*.5+TAU*clampf(game.pilot.engine.n1,0.,1.),43,AMBER,4. if compact else 6.,true)
+			pt=22 if compact else 26
 			color=AMBER if not hot else INK
+		elif compact and _mode=="flight" and not hot:
+			draw_style_box(_glass,r.grow(-6.))
 		else:
 			draw_style_box((_hot if id=="brake" else _lit) if hot else _neutral,r)
-			if id=="sweep":
-				draw_rect(Rect2(r.position+Vector2(12.,r.size.y-16.),Vector2((r.size.x-24.)*game.pilot.fold,5.)),BLUE)
-		draw_string(bold,Vector2(r.position.x,center.y+pt*.36),_labels[id],CENTER,r.size.x,pt,color)
+		if id=="sweep":
+			draw_rect(Rect2(r.position+Vector2(12.,r.size.y-16.),Vector2((r.size.x-24.)*game.pilot.fold,5.)),BLUE)
+		var at:=Vector2(r.position.x,center.y+pt*.36)
+		if compact:readout_text(at,r.size.x,_labels[id],pt,color,bold,CENTER)
+		else:draw_string(bold,at,_labels[id],CENTER,r.size.x,pt,color)
 
 func _status():
 	var p=game.pilot
@@ -253,6 +269,24 @@ func _status():
 	var line:="%.0f km/h     %.0f m"%[p.speed*3.6,h]
 	if f.phase in [Field.Phase.HOLD,Field.Phase.ROLL]:line="%.0f  /  VR  %.0f km/h"%[p.speed*3.6,f.rotate_speed*3.6]
 	var y:=size.y-334.
+	if compact:
+		if _drawer:
+			var details:="M %.2f     %.1f G     N1 %d%%"%[p.speed/343.,p.gforce,p.engine.n1*100.]
+			readout_text(Vector2(27.,y-58.),290.,details,18,SKY)
+			if game.operation:
+				readout_text(Vector2(27.,y-83.),280.,"任务积分   %d"%game.operation.score,17,SKY,bold)
+			elif not game.classic and game.stage.get("free",false):
+				readout_text(Vector2(27.,y-83.),280.,"地标   %d / 3    + %d CR"%[game.run.count_marks(),game.run.paid],17,SKY,bold)
+			elif not game.classic:readout_text(Vector2(27.,y-83.),280.,"积分   %d"%game.run.score,17,SKY,bold)
+		if _drawer or not f.enroute or f.guidance or (game.viewmode!=4 and (not immersive or p.stalling or h<12. or game.operation)):
+			wash(Rect2(0.,y+4.,266.,42.))
+			readout_text(Vector2(27.,y+32.),250.,line,21,INK)
+		var detail:=PackedStringArray()
+		if f.enroute and f.gear>.02:detail.append("轮 %d%%"%roundi(f.gear*100.))
+		if f.enroute and f.flaps>.02:detail.append("翼 %d%%"%roundi(f.flaps*100.))
+		if p.systems.limited_fuel() or _drawer:detail.append("%.0f kg"%p.engine.fuel_kg)
+		if not detail.is_empty():readout_text(Vector2(27.,y-9.),275.,"   ".join(detail),17,SKY,bold)
+		return
 	draw_style_box(_dash,Rect2(28.,y,244.,52.))
 	draw_string(gauge,Vector2(28.,y+34.),line,CENTER,244.,22,INK)
 	if p.systems.limited_fuel() or f.phase==Field.Phase.FLIGHT and (f.flaps>.02 or f.gear>.02):
