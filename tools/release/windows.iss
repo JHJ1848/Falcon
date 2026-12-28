@@ -47,14 +47,6 @@ Source: "{#SourceDir}\Nightfalcon.pck"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\Nightfalcon.Update.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#DocDir}\*"; DestDir: "{app}"; Flags: ignoreversion
 
-[UninstallDelete]
-Type: files; Name: "{app}\.falcon-update\*.pkg"
-Type: files; Name: "{app}\.falcon-update\*.json"
-Type: files; Name: "{app}\.falcon-update\*.json.old"
-Type: files; Name: "{app}\.falcon-update\worker.exe"
-Type: files; Name: "{app}\.falcon-update\lock"
-Type: dirifempty; Name: "{app}\.falcon-update"
-
 [Icons]
 Name: "{userprograms}\夜隼 · Falcon"; Filename: "{app}\Nightfalcon.exe"; WorkingDir: "{app}"
 Name: "{userdesktop}\夜隼 · Falcon"; Filename: "{app}\Nightfalcon.exe"; WorkingDir: "{app}"; Tasks: desktopicon
@@ -107,20 +99,41 @@ end;
 { A successful full reinstall supersedes a transaction interrupted by
   power loss. Keep both its journal and any backup for manual recovery.
   Never follow a junction out of the installed app directory. }
+function PlainUpdateDir(const Folder: String): Boolean;
+var
+  Item: TFindRec;
+begin
+  Result := False;
+  if not FindFirst(Folder, Item) then Exit;
+  Result := (Item.Attributes and $410) = $10;
+  FindClose(Item);
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Folder: String;
+begin
+  if CurUninstallStep <> usPostUninstall then Exit;
+  Folder := ExpandConstant('{app}\.falcon-update');
+  if not PlainUpdateDir(Folder) then Exit;
+  { No recursion. Leave backups, pilot data and unrelated files intact. }
+  DelTree(Folder + '\*.pkg', False, True, False);
+  DelTree(Folder + '\*.json', False, True, False);
+  DelTree(Folder + '\*.json.old', False, True, False);
+  DeleteFile(Folder + '\worker.exe');
+  DeleteFile(Folder + '\lock');
+  if RemoveDir(Folder) then RemoveDir(ExpandConstant('{app}'));
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   Folder, Journal, Archive: String;
-  Item: TFindRec;
-  PlainDir: Boolean;
 begin
   if CurStep <> ssPostInstall then Exit;
   Folder := ExpandConstant('{app}\.falcon-update');
-  if not FindFirst(Folder, Item) then Exit;
-  PlainDir := (Item.Attributes and $410) = $10;
-  FindClose(Item);
-  if not PlainDir then Exit;
+  if not PlainUpdateDir(Folder) then Exit;
   Journal := Folder + '\pending.json';
   if not FileExists(Journal) then Exit;
-  Archive := Folder + '\repaired-' + GetDateTimeString('yyyymmddhhnnss', '', '') + '.json';
+  Archive := Folder + '\repaired-' + GetDateTimeString('yyyymmddhhnnss', '-', '-') + '.json';
   if not RenameFile(Journal, Archive) then Log('Could not retire the interrupted update journal.');
 end;

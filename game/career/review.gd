@@ -177,6 +177,15 @@ func _lap(g):
 		check(g.airfield.enroute and g.pilot.clock==0. and not g.pilot.failed,"relay launch before lap")
 		if fail:return
 	var top:float=g.pilot.actual.y+230.
+	if g.stage.relay:
+		# The direct (zero-gate) review line can cross the flanks of the
+		# procedural canyon. Survey that chord, then clear its highest ridge.
+		var start:Vector3=g.pilot.actual
+		var samples:=ceili(start.distance_to(g.pilot.destination)/40.)
+		for j in range(1,samples):
+			var at:=start.lerp(g.pilot.destination,float(j)/samples)
+			top=maxf(top,g.valley.ground_y(at)+100.)
+		print("RELAY REVIEW ",g.stage.seed," cruise=",top)
 	hold(KEY_SHIFT,true)
 	Input.flush_buffered_events()
 	while not g.pilot.failed and not g.pilot.victory and tick<1000:
@@ -301,6 +310,13 @@ func campaign():
 			await click_on(g.overlay.buttons.relay)
 			await wait_for_travel(g)
 			check(g.stage.id==9 and g.stage.relay,"relay launch")
+			# The first leg is fixed. Seed the upcoming procedural routes
+			# and the draft in this isolated review only, for repeatable QA.
+			var review_seed:=1003
+			for arg in args:
+				if arg.begins_with("--review-seed="):review_seed=arg.get_slice("=",1).to_int()
+			g.run.build.rng.seed=review_seed
+			g.run.build.route_seed=g.run.build.rng.randi_range(0,900001)
 	if fail:return
 	var pre=Profile.credits
 	for choice in 3:
