@@ -1,4 +1,4 @@
-# 夜隼 · Falcon　v0.1.0
+# 夜隼 · Falcon　v0.1.1
 
 ![夜隼，从甲板起飞，越过雪线。](launch.png)
 
@@ -6,9 +6,13 @@
 
 支持简体中文和 English，可离线游玩。主菜单的「设置 → 语言」可以分别选择界面、无线电语音和字幕。
 
+**手机安装**　[下载 Android ARM64 完整 APK](https://github.com/JHJ1848/Falcon/releases/download/v0.1.1/Nightfalcon-v0.1.1-Android-arm64-preview.apk)。横屏游玩，包含生涯、自由飞行、任务、无限接力与机库改装。各项内容随游戏进度解锁。预览渠道沿用测试签名，暂无商店版本。
+
+**从 v0.1.0 升级**　打开「更多 → 更新中心」或直接安装新版。异常关机后若旧客户端提示校验失败，可重新下载或手动覆盖安装。新版续传将补取受断电影响的文件尾部。桌面版安装更新前会先停止音频并等待资源加载完成。
+
 **已安装 RC.2 的玩家需要手动升级一次。** 关闭游戏后，Windows 安装版在原目录运行新版 Setup，便携版完整解压到独立目录，Android 预览版直接点击同包名、同签名的新 APK 更新。请保留旧应用和存档。旧版不会自动收到本次更新。
 
-## 这一次起飞有什么变化
+## 飞行与操作
 
 - **推力由你控制。** 从怠速、弹射或滑跑到爬升，用同一套动力计算。接入正式航线时保留速度、发动机状态、油量和起落架进度。计时仍从正式起点开始。F1 切换方向辅助，T 单独切换自动油门，X / Z 增油或减油。
 - **看清前方。** 中央姿态仪更轻，设置中可以单独控制尺寸、透明度和航线引导。灰白参考环只提示走向，飞出环外仍可自由到达终点。即时得分、合计和连击集中在机身下方。
@@ -45,11 +49,11 @@ Android 预览版使用完整 APK。首次在游戏内安装时，系统会询�
 
 | 平台 | 文件 | 启动方法 |
 |---|---|---|
-| Windows 10/11 x64 安装版 | `Nightfalcon-v0.1.0-Windows-x86_64-Setup.exe` | 仅安装到当前用户，开始菜单启动，桌面快捷方式可选。 |
-| Windows x64 便携版 | `Nightfalcon-v0.1.0-Windows-x86_64.zip` | 完整解压，打开 `Nightfalcon.exe`。 |
-| Linux x86-64 | `Nightfalcon-v0.1.0-Linux-x86_64.zip` | 完整解压，在目录内运行 `./Nightfalcon.x86_64`。若解压工具丢失执行权限，可运行 `chmod +x Nightfalcon.x86_64 Nightfalcon.Update`。 |
-| macOS 通用版 | `Nightfalcon-v0.1.0-macOS-universal.zip` | Intel 和 Apple 芯片共用。解压后打开「夜隼 · Falcon.app」。采用临时签名，尚未公证，系统可能阻止打开。 |
-| Android ARM64 预览版 | `Nightfalcon-v0.1.0-Android-arm64-preview.apk` | 使用支持 Vulkan 的 64 位 ARM 设备，横屏游玩。仅供测试，使用本地测试签名。尚未验证真机性能。 |
+| Windows 10/11 x64 安装版 | `Nightfalcon-v0.1.1-Windows-x86_64-Setup.exe` | 仅安装到当前用户，开始菜单启动，桌面快捷方式可选。 |
+| Windows x64 便携版 | `Nightfalcon-v0.1.1-Windows-x86_64.zip` | 完整解压，打开 `Nightfalcon.exe`。 |
+| Linux x86-64 | `Nightfalcon-v0.1.1-Linux-x86_64.zip` | 完整解压，在目录内运行 `./Nightfalcon.x86_64`。若解压工具丢失执行权限，可运行 `chmod +x Nightfalcon.x86_64 Nightfalcon.Update`。 |
+| macOS 通用版 | `Nightfalcon-v0.1.1-macOS-universal.zip` | Intel 和 Apple 芯片共用。解压后打开「夜隼 · Falcon.app」。采用临时签名，尚未公证，系统可能阻止打开。 |
+| Android ARM64 预览版 | `Nightfalcon-v0.1.1-Android-arm64-preview.apk` | 使用支持 Vulkan 的 64 位 ARM 设备，横屏游玩。仅供测试，使用本地测试签名。尚未验证真机性能。 |
 
 **Windows 安装与更新**　安装版和便携版二选一。两者共用存档。安装版默认放在 `%LOCALAPPDATA%\Programs\Nightfalcon`，退出游戏后可原位更新，通过「设置 → 应用」卸载，卸载保留存档。请勿将安装目录设为已有便携版目录。Windows 游戏和安装程序均未做发行商数字签名，系统可能提示未知发布者或阻止运行。请从项目发布页下载，并将 `Get-FileHash .\下载的文件名 -Algorithm SHA256` 的结果与 `SHA256SUMS.txt` 核对。校验和可用于确认文件完整性，无法证明发布者身份。
 

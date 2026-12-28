@@ -4,6 +4,13 @@
   "affected": [],
   "history": [
     {
+      "version": "0.1.1",
+      "build": 1004,
+      "date": "2026-12-29",
+      "zh": "异常关机后可恢复下载。Windows 和 Linux 安装更新前停止音频并等待资源加载结束。保留原有存档与战机配置。",
+      "en": "Interrupted downloads now recover from zero padding after a power loss. Desktop updates stop audio and finish loading resources before closing. Saves and aircraft loadouts are preserved."
+    },
+    {
       "version": "0.1.0",
       "build": 1003,
       "date": "2026-12-28",

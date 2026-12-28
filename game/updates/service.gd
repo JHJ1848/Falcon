@@ -371,7 +371,11 @@ func _desktop_poll():
 				return
 			_closing=true
 			_set_state("installing")
-			get_tree().quit()
+			# Drain menu audio and pending resource loads just as on a normal exit.
+			var menu:=get_tree().current_scene
+			if menu and menu.has_method("shutdown"):
+				menu.shutdown()
+			else:get_tree().quit()
 		"failed":
 			var code:String=result.get("code","write")
 			if kind=="delta" and code in ["digest","base","archive","delta"]:

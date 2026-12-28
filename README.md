@@ -4,11 +4,13 @@
 
 ![夜隼 Falcon，从甲板起飞，越过雪线。](reference/release/launch.png)
 
-**v0.1.0 正式版**　[下载游戏](https://github.com/JHJ1848/Falcon/releases/tag/v0.1.0) · [更新与安装](reference/release/RELEASE.md) · [装配与远航](reference/career/装配与远航.md) · [操作与存档](reference/career/试玩说明.txt) · [开发者名片](reference/release/developer.png)
+**v0.1.1 正式版**　[下载游戏](https://github.com/JHJ1848/Falcon/releases/tag/v0.1.1) · [更新与安装](reference/release/RELEASE.md) · [装配与远航](reference/career/装配与远航.md) · [操作与存档](reference/career/试玩说明.txt) · [开发者名片](reference/release/developer.png)
 
 想先试七槽玄鳐，打开战机列表，点击玄鳐模型，再按 **M** 模拟装配。试装不扣款，退出即清空。
 
-**从 RC.2 升级**　旧版没有在线更新入口。退出游戏，Windows 安装版用 [Setup](https://github.com/JHJ1848/Falcon/releases/download/v0.1.0/Nightfalcon-v0.1.0-Windows-x86_64-Setup.exe) 在原目录覆盖安装，Android 用 [ARM64 预览 APK](https://github.com/JHJ1848/Falcon/releases/download/v0.1.0/Nightfalcon-v0.1.0-Android-arm64-preview.apk) 直接更新，保留原有应用数据。便携版完整解压到新目录。从本版起，主菜单右上角 **更多 → 更新中心** 可以检查新版本、查看日志、下载和安装。
+**安卓手机**　[下载 ARM64 完整游戏 APK](https://github.com/JHJ1848/Falcon/releases/download/v0.1.1/Nightfalcon-v0.1.1-Android-arm64-preview.apk)。已装 v0.1.0 可在「更多 → 更新中心」升级，保留原应用和存档。v0.1.1 修复断电后续传的文件末尾补零问题，改进桌面更新前的音频释放。
+
+**从 RC.2 升级**　旧版没有在线更新入口。退出游戏，Windows 安装版用 [Setup](https://github.com/JHJ1848/Falcon/releases/download/v0.1.1/Nightfalcon-v0.1.1-Windows-x86_64-Setup.exe) 在原目录覆盖安装，Android 用 [ARM64 预览 APK](https://github.com/JHJ1848/Falcon/releases/download/v0.1.1/Nightfalcon-v0.1.1-Android-arm64-preview.apk) 直接更新，保留原有应用数据。便携版完整解压到新目录。从 v0.1.0 起，主菜单右上角 **更多 → 更新中心** 可以检查新版本、查看日志、下载和安装。
 
 ## 第一次起飞
 

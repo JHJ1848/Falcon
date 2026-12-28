@@ -29,6 +29,39 @@ func until(states:Array,seconds:int):
 	print("STATE ",ctl.state," ",ctl.problem," kind=",ctl.kind," bytes=",ctl.done)
 	expect(ctl.state in states,"wait for "+str(states))
 
+func check_resume_tail():
+	var path:=OS.get_cache_dir().path_join("falcon-part-"+Crypto.new().generate_random_bytes(12).hex_encode())
+	expect(Http.resume_offset(path,0)==0,"empty download")
+	expect(Http.resume_offset(path,5)<0,"disappeared partial")
+	# AVD power loss left a 522232-byte prefix padded to a 524288-byte page boundary.
+	var prefix:=PackedByteArray()
+	prefix.resize(522232)
+	prefix.fill(77)
+	var padded:=prefix.duplicate()
+	padded.resize(524288)
+	expect(Store.put(path,padded),"write torn page fixture")
+	var offset:=Http.resume_offset(path,padded.size())
+	expect(offset==prefix.size() and Store.length(path)==padded.size(),"retry zero tail without truncating the file")
+	expect(Http.range_ok("bytes 522232-2653606/2653607",offset,2653607),"range uses recovered offset")
+	expect(Http.resume_offset(path,padded.size()+1)<0,"short tail read")
+	var file:=FileAccess.open(path,FileAccess.READ_WRITE)
+	if file and offset==prefix.size():
+		file.seek(offset)
+		var data:=PackedByteArray()
+		data.resize(4096)
+		data.fill(64)
+		file.store_buffer(data)
+		file.close()
+		prefix.append_array(data)
+		expect(Store.read_bytes(path)==prefix,"resume overwrites only the torn suffix")
+		expect(Http.resume_offset(path,prefix.size())==prefix.size(),"clean resume")
+	else:expect(false,"open partial")
+	Store.erase(path)
+	var zeros:=PackedByteArray()
+	zeros.resize(81920)
+	expect(Store.put(path,zeros) and Http.resume_offset(path,zeros.size())==16384,"bounded retry for legitimate padding")
+	Store.erase(path)
+
 func check_mobile_receipt():
 	var path:=OS.get_cache_dir().path_join("falcon-test-"+Crypto.new().generate_random_bytes(12).hex_encode())
 	var phone=load("res://updates/service.gd").new()
@@ -54,6 +87,7 @@ func _run():
 		return
 	root.get_node("Profile").muted=true
 	root.get_node("Profile").still=true
+	check_resume_tail()
 	check_mobile_receipt()
 	ctl=root.get_node("Updates")
 	expect(not ctl._checked and ctl.state=="idle","no implicit request in QA")

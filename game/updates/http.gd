@@ -45,6 +45,22 @@ static func allowed(url:String)->bool:
 static func range_ok(header:String,offset:int,total:int)->bool:
 	return header=="bytes %d-%d/%d"%[offset,total-1,total]
 
+# After a hard power cut, the last persisted page of an unfinished file
+# can end in zero padding. Fetch that tail again without truncating the
+# original before a valid response. Legitimate zeros are safe to replay.
+static func resume_offset(path:String,saved:int)->int:
+	if saved<=0:return saved
+	var file:=FileAccess.open(path,FileAccess.READ)
+	if not file:return -1
+	var length:=mini(saved,65536)
+	file.seek(saved-length)
+	var tail:=file.get_buffer(length)
+	file.close()
+	if tail.size()!=length:return -1
+	var used:=length
+	while used>0 and tail[used-1]==0:used-=1
+	return saved-length+used
+
 static func _header(headers:PackedStringArray,key:String)->String:
 	for s in headers:
 		if s.get_slice(":",0).to_lower()==key:
@@ -63,6 +79,9 @@ func get_url(url:String,path:="",total:=0,limit:=524288)->Dictionary:
 	var offset:=Store.length(path) if binary else 0
 	if binary and (offset<0 or offset>total):return {"error":"range"}
 	if binary and offset==total:return {"error":""}
+	if offset>0:
+		offset=resume_offset(path,offset)
+		if offset<0:return {"error":"write"}
 	for hop in 6:
 		if cancelled():return {"error":"paused"}
 		if not allowed(url):return {"error":"redirect"}
