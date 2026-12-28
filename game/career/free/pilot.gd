@@ -75,22 +75,20 @@ func pitch_limit()->float:
 func bank_response()->float:
 	return 4.3*stability*(1.23 if tuned and kit.stages[1]>=6 else 1.)*(1.27 if skills.active==Abilities.ECONOMY else 1.)
 
-func _propulsion(dt:float,trigger:float):
-	var trim=.72 if throttle_trim<0. else throttle_trim
+# Both the wheel and airborne integrators advance this plant exactly once.
+# A zero detent means idle. A/T is explicit and independent of the director.
+func spool(dt:float,trigger:float,braked:=false):
+	var trim:=0. if braked else maxf(trigger,.72 if throttle_trim<0. else throttle_trim)
 	fuel_ratio=endurance.ratio(self,dt)
 	if systems.thermal_lock:trim=minf(trim,.67)
-	_drive(dt,trigger,trim,3.2,not systems.thermal_lock and engine.fuel_kg>0.)
+	# Energy is spent on lit, useful reheat. Holding the throttle with
+	# an empty boost reservoir still commands dry military power.
+	var draw:float=engine.burner*lerpf(.14,1.,smoothstep(85.,165.,speed))
+	var pressure:=smoothstep(.70,1.,trigger)
+	_drive(dt,pressure,trim,3.2,not braked and not systems.thermal_lock and engine.fuel_kg>0.,draw)
 	endurance.update(self,dt)
 	if skills.active==Abilities.ECONOMY and not burn_command and absf(bank)<.42 and absf(gamma)<.16:
 		add_energy(.115*dt)
-	if engine.fuel_kg<=0.:
-		# No thrust command, skill or flight director can maintain level
-		# flight with empty tanks. Preserve the kinetic energy of the dive.
-		burn_command=false
-		acceleration=-G*sin(gamma)-(.8+.000077*speed*speed+.57*absf(bank))
-		speed=maxf(29.,speed+acceleration*dt)
-		systems.adjust_speed(self,dt)
-		return
 	if burn_command:
 		_idle_time=0.
 	else:
@@ -100,7 +98,22 @@ func _propulsion(dt:float,trigger:float):
 		if _idle_time>1.15:
 			add_energy(dt*(.045+.04*cos(bank)*cos(gamma))*computer.recharge)
 	aircraft_kg=(Profile.Design.FRAMES[frame_id].mass+kit.mass if tuned else 7870.)+2.*(engine.data.mass_kg+engine.fuel_kg)
-	var lever=clampf((engine.n2-.55)/.45,0.,1.)
+
+func specific_thrust()->float:
+	# Pair of engines, kN to N. One failed engine halves thrust at low speed.
+	return (1000. if systems.left_out else 2000.)*engine.thrust/maxf(aircraft_kg,1.)
+
+func _propulsion(dt:float,trigger:float):
+	var initial:=speed
+	spool(dt,trigger)
+	if engine.fuel_kg<=0.:
+		burn_command=false
+		acceleration=-G*sin(gamma)-(.8+.000077*speed*speed+.57*absf(bank))
+		speed=maxf(29.,speed+acceleration*dt)
+		systems.adjust_speed(self,dt)
+		acceleration=(speed-initial)/dt
+		return
+	var lever:=clampf((engine.n1*engine.n1-.0625)/.9375,0.,1.)
 	var dry=lerpf(58.,_cruise,lever/.72) if lever<.72 else _cruise+92.*(lever-.72)
 	var target=lerpf(dry,_sprint+skills.extra_speed(),_burn*engine.burner)+8.*fold+relay_speed
 	# A dive trades height for speed. Induced drag increases under load;
@@ -125,7 +138,15 @@ func _propulsion(dt:float,trigger:float):
 		gain=1.9
 	elif skills.extra_speed()>0.:gain=1.95
 	elif skills.active==Abilities.VECTOR:gain=2.05
-	acceleration=clampf((target-speed)*gain-G*1.37*sin(gamma)-drag,-58. if braking else -27.,41.+2.*skills.extra_speed())
+	# At rotation speed the same net force as on the runway applies, less
+	# wheel drag. Blend into the airframe's calibrated high-speed polar.
+	var net:=specific_thrust()-(1.35+.00019*speed*speed)
+	var fast:float=(target-speed)*gain
+	if braking or skills.extra_speed()>0. or skills.active==Abilities.VECTOR:
+		net=fast
+	else:
+		net=lerpf(net,fast,smoothstep(92.,147.,speed))
+	acceleration=clampf(net-G*sin(gamma)-drag,-58. if braking else -27.,41.+2.*skills.extra_speed())
 	if tuned:acceleration/=1.+.00043*kit.mass
 	# Preserve momentum as a timed burst ends instead of clipping the
 	# aircraft to its unmodified ceiling on the very next tick.
@@ -134,6 +155,16 @@ func _propulsion(dt:float,trigger:float):
 	if relay_drive_installed or frame_id==2:ceiling=maxf(ceiling,speed-58.*dt)
 	speed=clampf(speed+acceleration*dt,42.,ceiling)
 	systems.adjust_speed(self,dt)
+	acceleration=(speed-initial)/dt
+
+func check_stall():
+	# Hysteresis prevents rapid cycling around the clean stall speed.
+	stall_speed=_clean_stall+fold*11.+15.*sin(bank)**2
+	if systems.field:stall_speed-=systems.field.flaps*15.
+	if stalling:
+		if speed>stall_speed+12. and gamma<.06:stalling=false
+	elif speed<stall_speed:
+		stalling=true
 
 func _attitude(dt:float,stick:Vector2):
 	var rescue:bool=computer.pullup>0.
@@ -151,14 +182,7 @@ func _attitude(dt:float,stick:Vector2):
 	bank=clampf(bank+roll_rate*dt,-max_bank,max_bank)
 	roll=bank
 
-	# Separate entry and exit speeds prevent a low-speed oscillation. In
-	# a stall the nose falls, the wings unload and steering authority decays.
-	stall_speed=_clean_stall+fold*11.+15.*sin(bank)**2
-	if systems.field:stall_speed-=systems.field.flaps*15.
-	if stalling:
-		if speed>stall_speed+12. and gamma<.06:stalling=false
-	elif speed<stall_speed:
-		stalling=true
+	check_stall()
 	var authority=smoothstep(stall_speed-18.,stall_speed+30.,speed)
 	var pitch_angle=deg_to_rad(54. if stick.y>0. else 50.)
 	var target_gamma=stick.y*pitch_angle
@@ -246,4 +270,7 @@ func _score_gates(previous:Vector3):
 		if precise:
 			perfect+=1
 			skills.precision()
-		events.append({"gate":i+1,"time":clock,"clearance":margin,"fold":fold,"ok":true,"perfect":precise})
+		# A close pass re-labels the existing award, without changing
+		# clearance, physical hit tests or the economy.
+		var edge:float=Course.gate_width(i,frame_id)-absf(local.x)-Course.SPANS[frame_id]*(1.-.27*fold)*absf(cos(bank))
+		events.append({"gate":i+1,"time":clock,"clearance":margin,"fold":fold,"ok":true,"perfect":precise,"near_edge":minf(margin,edge)<=2.25})

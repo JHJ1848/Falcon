@@ -794,5 +794,145 @@
     "role": "Go around, go around!",
     "game_asset": "airfields/radio/waveoff.wav",
     "sample_rate": 24000
+  },
+  {
+    "source": "ChatGPT Sound",
+    "title": "Mandarin / launch",
+    "role": "塔台 · 隼一，允许起飞。",
+    "game_asset": "airfields/radio/zh/launch.wav",
+    "sample_rate": 24000
+  },
+  {
+    "source": "Kokoro 1.0 local",
+    "title": "Mandarin / deck",
+    "role": "舰桥 · 隼一，甲板已清空，允许弹射。",
+    "game_asset": "airfields/radio/zh/deck.wav",
+    "sample_rate": 24000
+  },
+  {
+    "source": "ChatGPT Sound",
+    "title": "Mandarin / climb",
+    "role": "塔台 · 正爬升，收起起落架。",
+    "game_asset": "airfields/radio/zh/climb.wav",
+    "sample_rate": 24000
+  },
+  {
+    "source": "ChatGPT Sound",
+    "title": "Mandarin / inbound",
+    "role": "塔台 · 隼一，允许着陆。",
+    "game_asset": "airfields/radio/zh/inbound.wav",
+    "sample_rate": 24000
+  },
+  {
+    "source": "ChatGPT Sound",
+    "title": "Mandarin / landed",
+    "role": "塔台 · 欢迎返航，夜隼。",
+    "game_asset": "airfields/radio/zh/landed.wav",
+    "sample_rate": 24000
+  },
+  {
+    "source": "ChatGPT Sound",
+    "title": "Mandarin / divert",
+    "role": "塔台 · 允许优先降落。",
+    "game_asset": "airfields/radio/zh/divert.wav",
+    "sample_rate": 24000
+  },
+  {
+    "source": "ChatGPT Sound",
+    "title": "Mandarin / complete",
+    "role": "指挥 · 任务完成，干得漂亮。",
+    "game_asset": "airfields/radio/zh/complete.wav",
+    "sample_rate": 24000
+  },
+  {
+    "source": "ChatGPT Sound",
+    "title": "Mandarin / missed",
+    "role": "指挥 · 任务结束，返回基地。",
+    "game_asset": "airfields/radio/zh/missed.wav",
+    "sample_rate": 24000
+  },
+  {
+    "source": "Kokoro 1.0 local",
+    "title": "Mandarin / supply",
+    "role": "地勤 · 燃油、液压检查完毕。",
+    "game_asset": "airfields/radio/zh/supply.wav",
+    "sample_rate": 24000
+  },
+  {
+    "source": "Kokoro 1.0 local",
+    "title": "Mandarin / waveoff",
+    "role": "塔台 · 复飞！立即复飞！",
+    "game_asset": "airfields/radio/zh/waveoff.wav",
+    "sample_rate": 24000
+  },
+  {
+    "source": "ChatGPT Sound",
+    "title": "Mandarin / join",
+    "role": "僚机 · 隼二，正在加入编队。",
+    "game_asset": "airfields/radio/zh/join.wav",
+    "sample_rate": 24000
+  },
+  {
+    "source": "ChatGPT Sound",
+    "title": "Mandarin / ready",
+    "role": "僚机 · 二号机就位。",
+    "game_asset": "airfields/radio/zh/ready.wav",
+    "sample_rate": 24000
+  },
+  {
+    "source": "ChatGPT Sound",
+    "title": "Mandarin / sync",
+    "role": "僚机 · 稳住，保持航向。",
+    "game_asset": "airfields/radio/zh/sync.wav",
+    "sample_rate": 24000
+  },
+  {
+    "source": "ChatGPT Sound",
+    "title": "Mandarin / break",
+    "role": "僚机 · 失去目视，我会绕回来。",
+    "game_asset": "airfields/radio/zh/break.wav",
+    "sample_rate": 24000
+  },
+  {
+    "source": "ChatGPT Sound",
+    "title": "Mandarin / rotate",
+    "role": "机载 · 抬轮。",
+    "game_asset": "airfields/radio/zh/rotate.wav",
+    "sample_rate": 24000
+  },
+  {
+    "source": "ChatGPT Sound",
+    "title": "Mandarin / gear",
+    "role": "机载 · 检查起落架。",
+    "game_asset": "airfields/radio/zh/gear.wav",
+    "sample_rate": 24000
+  },
+  {
+    "source": "Kokoro 1.0 local",
+    "title": "Mandarin / stall",
+    "role": "机载 · 失速，压低机头。",
+    "game_asset": "airfields/radio/zh/stall.wav",
+    "sample_rate": 24000
+  },
+  {
+    "source": "Kokoro 1.0 local",
+    "title": "Mandarin / heat",
+    "role": "机载 · 发动机温度高。",
+    "game_asset": "airfields/radio/zh/heat.wav",
+    "sample_rate": 24000
+  },
+  {
+    "source": "Kokoro 1.0 local",
+    "title": "Mandarin / engine",
+    "role": "机载 · 左发故障。",
+    "game_asset": "airfields/radio/zh/engine.wav",
+    "sample_rate": 24000
+  },
+  {
+    "source": "ChatGPT Sound",
+    "title": "Mandarin / pull",
+    "role": "机载 · 拉起！拉起！",
+    "game_asset": "airfields/radio/zh/pull.wav",
+    "sample_rate": 24000
   }
 ]

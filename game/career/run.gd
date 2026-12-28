@@ -10,6 +10,11 @@ var high_water := 0.
 var build
 var relay_hits:=0
 var taken := {}
+const Tally=preload("res://career/tally.gd")
+var tally:=Tally.new()
+var gate_chain:=0
+var last_portal:=-1
+var race_points:=true
 var score := 0
 var chain := 0
 var max_chain := 0
@@ -55,6 +60,9 @@ func _init():
 
 func begin(spec:Dictionary, game, _perk:String):
 	stage = spec
+	race_points=Profile.operation<0
+	gate_chain=0
+	last_portal=-1
 	total = Course.beacons.size()
 	previous = game.pilot.actual
 	taken.clear()
@@ -153,9 +161,13 @@ func announce(message:String):
 	notice = message
 	notice_age = 0.
 
-func add_points(amount:int) -> int:
-	var gain = roundi(amount*multiplier)
+func add_points(amount:int,label:="穿越航门",links:=0,tone:=Tally.Cue.NORMAL) -> int:
+	var gain := roundi(amount*multiplier)
 	score += gain
+	# Ghost mode has its own score. Do not mix the two accounts.
+	if race_points:
+		tally.award(label,mini(gain,amount),links,tone)
+		if gain>amount:tally.award("接力加成",gain-amount,links,tone)
 	return gain
 
 func advance(p, terrain):
@@ -169,7 +181,7 @@ func advance(p, terrain):
 		var prev := floori(skim/25.)
 		skim += dist
 		p.add_energy(.11*dt)
-		if floori(skim/25.) > prev: add_points(20)
+		if floori(skim/25.) > prev: add_points(20,"低空飞行",0,Tally.Cue.STREAM)
 	# The cursor follows the aircraft in both directions. Missing a beacon
 	# does not consume it. The high and low alternatives share one award.
 	while index<total and p.d>=-Course.beacons[index].z:
@@ -182,8 +194,14 @@ func advance(p, terrain):
 		gates = p.passed
 		last_gate = p.clock
 		last_perfect = p.events[-1].perfect
-		var pts := add_points(500 if last_perfect else 250)
-		announce(("精准穿越" if last_perfect else "穿越航门")+"    +%d"%pts)
+		var event:Dictionary=p.events[-1]
+		var gate_id:int=event.get("gate",gates)
+		gate_chain=gate_chain+1 if last_portal+1==gate_id else 1
+		last_portal=gate_id
+		var label:="连续穿门" if gate_chain>1 else "穿越航门"
+		if last_perfect:label="精准穿越"
+		elif event.get("near_edge",false):label="极限擦障"
+		add_points(500 if last_perfect else 250,label,maxi(gate_chain,chain),Tally.Cue.PRECISE if last_perfect else (Tally.Cue.LINK if gate_chain>1 else Tally.Cue.NORMAL))
 		if not stage.relay and not recovered and p.navigating:
 			checkpoint={"gate":p.events[-1].gate,"seen":p.gates_seen,"taken":taken.duplicate(),"high_water":high_water,
 				"heading":p.heading,"passed":gates,"energy":p.energy,"time":p.clock,"d":p.d,"perfect":p.perfect,"index":index,
@@ -203,7 +221,7 @@ func _beacon(p,i:int):
 	if crossing.distance_to(at)>radius:
 		if chain>=3:
 			last_loss=p.clock
-			announce("连击结束    × %d"%chain)
+		if race_points:tally.close_chain(chain)
 		chain=0
 		return
 	taken[i]=true
@@ -214,14 +232,12 @@ func _beacon(p,i:int):
 	segment_collected+=1
 	max_chain=maxi(max_chain,chain)
 	p.add_energy(.077)
-	var points:=add_points(100+mini(chain-1,10)*25)
+	add_points(100+mini(chain-1,10)*25,"获得信标",chain,Tally.Cue.LINK if chain>=2 else Tally.Cue.NORMAL)
 	if alternative:
 		dives+=1
 		p.add_energy(.25)
-		points+=add_points(550)
+		add_points(550,"低空穿越",chain,Tally.Cue.PRECISE)
 		last_dive=p.clock
-		announce("低空穿越    +%d    加力 +25%%"%points)
-	elif chain in [3,5,10,15,20,25,30] or chain%10==0:announce("%d 连击    +%d"%[chain,points])
 	elif not stage.relay and collected==stage.quota:announce("信标目标达成")
 
 func _track(p):
@@ -272,6 +288,8 @@ func resume_at_gate(p):
 	previous_t=p.clock
 	segment_time=p.clock
 	score=cp.score
+	gate_chain=0
+	last_portal=-1
 	dives=cp.dives
 	chain=cp.chain
 	max_chain=cp.max_chain

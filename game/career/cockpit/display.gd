@@ -55,14 +55,15 @@ func _init():
 	captions.font_weight = 600
 	mouse_filter = MOUSE_FILTER_IGNORE
 
-func sample(p, clearance:float,run=null):
+func sample(p, clearance:float,run,body:Basis):
 	speed = p.speed * 3.6
 	energy = p.energy
 	cooling = p.cooling
 	agl = maxf(0., clearance)
-	vertical = p.speed * sin(p.gamma)
-	pitch = p.gamma
-	roll = p.bank
+	# The panel is physically mounted: use the body datum without chase-camera compensation.
+	vertical=p.track_velocity().y
+	pitch=asin(clampf(-body.z.y,-1.,1.))
+	roll=-preload("res://systems/director.gd").roll_of(body,-roll)
 	heading = fposmod(rad_to_deg(p.yaw), 360.)
 	n1 = p.engine.n1
 	load_g = p.gforce
@@ -166,7 +167,7 @@ func _ink(x:float, y:float, w:float, text:String, pt:int, col:Color = INK, cjk:b
 	# Rasterize the actual 2x glyph. Scaling a 1x cached font up to the
 	# render target and then down in the cockpit softens the smaller labels.
 	draw_set_transform(_origin, 0., Vector2(.5, .5))
-	draw_string(captions if cjk else digits, Vector2(x, y) * 2., text, align, w * 2., pt * 2, col)
+	L10n.draw(self,captions if cjk else digits, Vector2(x, y) * 2., text, align, w * 2., pt * 2, col)
 	draw_set_transform(_origin)
 
 func _draw():

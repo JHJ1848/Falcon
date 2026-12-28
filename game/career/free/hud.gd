@@ -31,8 +31,13 @@ func _compass(p,run):
 	if not immersive or Profile.guides>0:hud_note(label,y,tint,15)
 
 func _route(p,stage:Dictionary,run):
-	if compact:
+	if flight_compact:
 		_compass(p,run)
+		if Profile.touch_ui and not game.operation and not game.expedition and not immersive:
+			begin_readouts()
+			readout_text(Vector2(28.,42.),240.,stage.area,17,INK,bold)
+			readout_text(Vector2(28.,67.),256.,"地标   %d / 3    + %d CR"%[run.count_marks(),run.paid],15,SKY)
+			end_readouts()
 		return
 	draw_style_box(panel,Rect2(24,21,248,77))
 	_text(41,50,200,stage.area,20,INK,bold)
@@ -100,20 +105,22 @@ func _gate(p):
 	var diff:float=at.y-p.actual.y
 	if absf(diff)>150.:
 		var hint:String=("↑ " if diff>0. else "↓ ")+"%d m"%roundi(absf(diff))
-		draw_string_outline(regular,point+Vector2(radius+5.,6.),hint,HORIZONTAL_ALIGNMENT_LEFT,112,15,4,SHADOW)
-		draw_string(regular,point+Vector2(radius+5.,6.),hint,HORIZONTAL_ALIGNMENT_LEFT,112,15,tint)
+		var label:=guidance_label(point+Vector2(radius+61.,6.),56.)-Vector2(56.,0.)
+		if not label.is_finite():return
+		L10n.outline(self,regular,label,hint,HORIZONTAL_ALIGNMENT_LEFT,112,15,4,SHADOW)
+		L10n.draw(self,regular,label,hint,HORIZONTAL_ALIGNMENT_LEFT,112,15,tint)
 
 func _prompts(p,_stage:Dictionary,run,height:float):
-	var y:float=size.y-151. if Profile.touch_ui else (size.y*.644 if game.viewmode==4 else size.y-78.)
-	var pad:bool=game.controller.device>=0
-	var up:String=("左摇杆" if pad else game.flight_input.rotate_hint())
+	var y:float=prompt_y()
+	var pad:bool=Profile.pad_hint
+	var up:String=game.flight_input.rotate_hint()
 	if game.airfield.guidance or game.airfield.waiting_exit:return
 	if p.computer.pullup>0.:
 		_message("地形保护   ↑   自动拉起",y,AMBER,18)
 	elif p.stalling:
 		_message("失速    ·    放低机头，恢复油门",y,WARN,18)
 	elif run.warning_ground or height<8.:
-		_message("地形接近    "+up+"  拉起",y,WARN,18)
+		_message("地形接近    "+up+"  紧急拉起",y,WARN,18)
 	elif game.operation:return
 	elif run.notice_age<2.35:
 		_message(run.notice,y,SKY)
@@ -124,6 +131,6 @@ func _prompts(p,_stage:Dictionary,run,height:float):
 	elif not compact and p.throttle_trim>=0.:
 		_message("手动油门  %d%%    T   自动巡航"%roundi(p.throttle_trim*100.),y,INK)
 	elif not compact and p.clock<14. and game.viewmode==0:
-		_message("进近返航    ·    J 侦听呼叫    ·    更多操作" if Profile.touch_ui else ("X    座舱视角" if pad else "I   进近返航    ·    J   侦听呼叫    ·    Esc   查看操作"),y,MUTED)
+		_message("进近返航    ·    更多 · 呼叫" if Profile.touch_hint else ("X    座舱视角" if pad else "I   进近返航    ·    J   侦听呼叫    ·    Esc   查看操作"),y,MUTED)
 	elif run.count_marks()==3 and run.target<0 and p.clock-run.last_ping<6.:
 		_message("已集齐 3 个航线地标",y,AMBER)

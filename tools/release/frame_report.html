@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>夜隼 · 飞行帧时间</title>
+<style>
+:root{color-scheme:dark;--ink:#eff7ff;--mute:#a2b8c7;--grid:#243b4a;--bg:#07111b;--panel:#0c1b29;--cyan:#6be8d3;--warm:#ffb974;--alert:#ff8e86}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1300px;margin:auto;padding:24px clamp(14px,3vw,48px) 48px}
+header,.row,form{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+header{border-bottom:1px solid var(--grid);padding:0 0 17px}
+.brand{display:flex;gap:14px;align-items:center}
+small,.label{font-size:12px;color:var(--mute);letter-spacing:.04em}
+h1,h2,p{margin:0}h1{font-size:24px;letter-spacing:.07em}h2{font-size:17px}
+#scope{color:var(--warm);font-size:13px;margin:14px 0}
+button,select{font:inherit;color:inherit;border:1px solid #36556a;background:#102334;border-radius:5px;padding:6px 11px;cursor:pointer;max-width:100%}
+button:hover,select:hover,button:focus-visible,select:focus-visible{border-color:var(--cyan);color:var(--cyan)}
+button:focus-visible,select:focus-visible,canvas:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
+button:disabled{opacity:.45;cursor:default}
+label{display:flex;align-items:center;gap:6px;max-width:100%}
+label select{min-width:0;flex:1}
+form{justify-content:flex-start;margin:8px 0 16px}
+#message{color:var(--alert)}#status{color:var(--mute);font-size:13px;overflow-wrap:anywhere}
+.a{color:var(--cyan)}.b{color:var(--warm)}
+#stats{display:grid;grid-template-columns:repeat(6,1fr);background:var(--panel);border:1px solid var(--grid);border-radius:8px;margin:14px 0}
+.metric{padding:14px 18px}.metric+.metric{border-left:1px solid var(--grid)}
+.metric strong{display:block;font-size:clamp(20px,2.3vw,30px);font-weight:570;line-height:1.35;letter-spacing:-.02em}
+.metric .b{font-size:13px;display:block;margin-top:4px}
+.bad{color:var(--alert)}.scope{font-weight:600;color:var(--ink)}
+figure{border:1px solid var(--grid);background:var(--panel);padding:14px 16px;margin:0 0 18px;border-radius:8px}
+#plot{display:block;width:100%;height:clamp(230px,30vh,360px);margin-top:12px;cursor:crosshair;touch-action:pan-y}
+#sample{padding:9px 0 0;font:13px/1.8 ui-monospace,Consolas,monospace;min-height:34px}
+#detail{font-size:13px;margin:5px 0;color:var(--mute)}
+#readings{margin-left:auto;font-size:13px;color:var(--mute)}
+.scroll{overflow-x:auto}table{width:100%;white-space:nowrap;border-collapse:collapse;text-align:right;font-size:13px}
+th,td{padding:8px 11px;border-bottom:1px solid var(--grid)}
+th{color:var(--mute);font-weight:500;padding-top:13px}
+th:first-child,td:first-child{text-align:left}
+tbody tr:hover{background:#112536}
+tr.primary{background:#0b302f}tr.comparison{background:#31291f}
+td button{color:var(--ink);font-family:Consolas,monospace;background:transparent;border:none;border-bottom:1px dotted #567e8b;border-radius:0;padding:0 2px}
+td .b{margin-left:8px}
+tr.primary button:first-child{color:var(--cyan)}
+footer{margin-top:16px;color:var(--mute);font-size:12px;line-height:1.9}
+input{accent-color:var(--cyan)}
+[hidden]{display:none!important}
+@media(max-width:870px){#stats{grid-template-columns:repeat(3,1fr)}.metric{padding:10px 14px}.metric:nth-child(4){border-left:0}.metric:nth-child(n+4){border-top:1px solid var(--grid)}#readings{margin:0}form label{width:100%}}
+@media(max-width:440px){.metric{padding:9px}.metric strong{font-size:18px}.label{font-size:11px}figure{padding:12px 8px}.brand svg{width:36px}h1{font-size:20px}}
+</style>
+<main>
+<header>
+ <div class="brand"><svg width="56" height="44" viewBox="0 0 56 44" aria-hidden="true"><g fill="none" stroke="#6be8d3" stroke-width="2"><path d="M2 20h15l11 9 11-9h15M12 12l16 8 16-8"/><path d="M28 2v9m0 23v8"/></g><circle cx="28" cy="20" r="3" fill="#6be8d3"/></svg>
+ <div><small class="a">NIGHTFALCON  /  FLIGHT DATA</small><h1>夜隼 · 飞行帧时间</h1></div></div>
+ <div><button type="button" id="open">打开其他采样 JSON</button><input id="imports" hidden multiple type="file" accept=".json"></div>
+</header>
+<p id="scope">桌面 Godot 实际渲染 · 机型名仅表示屏幕模板。手机的帧率、温度、能耗与触控延迟仍需上机测量。</p>
+<p id="message" role="alert"></p>
+<section id="review" hidden>
+<form>
+ <label><b class="a">A</b> 观察<select id="current"></select></label>
+ <label><b class="b">B</b> 对照<select id="compare"></select></label>
+ <button id="swap" type="button" aria-label="交换两组采样">交换 A / B</button>
+ <span id="readings"></span>
+</form>
+<p id="status"></p>
+<div id="stats"></div>
+<figure>
+ <div class="row"><h2>逐帧耗时 <small>ms</small></h2>
+ <div class="row"><label class="label"><input id="detailScale" type="checkbox">放大帧预算附近</label>
+ <button type="button" id="jump">定位 A 最慢帧</button></div></div>
+ <canvas id="plot" tabindex="0" aria-label="以推力按下为零秒，横轴为秒，纵轴为帧间隔毫秒。方向键可逐帧查看 A，Home 或 End 跳到首尾。"></canvas>
+ <div id="sample"></div>
+ <p id="detail"></p>
+ <figcaption><small>灰色虚线为 A 的帧预算。▼ 代表飞行中 Draw 编译计数上升，红点为超过 50 ms 的帧。竖线对齐实际秒数。移动指针查看细节，方向键逐帧查看 A。</small></figcaption>
+</figure>
+<div class="row"><h2>全部采样</h2><small>点名称设为 A，点右侧的 B 添加对照</small></div>
+<div class="scroll"><table>
+<thead><tr><th>记录</th><th>空域</th><th>模板</th><th>上限</th><th>平均 FPS</th><th>最低 FPS</th><th>1% Low</th><th>P99 ms</th><th>最慢 ms</th><th>&gt; 50 ms</th><th>峰值 MiB</th></tr></thead>
+<tbody id="list"></tbody></table></div>
+</section>
+<footer>平均帧率取总帧数除以实测时长。1% Low 取最慢 1% 帧的平均时长的倒数。最低帧率取最慢单帧的倒数。峰值为本机进程工作集。<br>各轮的画质、限帧和缓存条件可能不同。当前页面只读取本地采样文件，关闭后不保存新增记录。</footer>
+</main>
+<script type="application/json" id="dataset">{}</script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const db = new Map(), main = $("current"), ref = $("compare"), plot = $("plot");
+const phases = {HOLD:"待机",ROLL:"滑跑",CLIMB:"爬升",FLIGHT:"航线"};
+const maps = ["潮汐海岸","赤岩盆地","白夜雪岭"];
+const colorA = "#6be8d3", colorB = "#ffb974", red = "#ff8e86";
+const fixed = (n,k=2) => Number.isFinite(n) ? n.toFixed(k) : "—";
+const region = d => maps[Math.floor(d.variant / 3)] || "其他";
+const records = (key,d) => key+" · "+d.profile+" / "+d.cap;
+const names = {
+ "cold-trace1":"优化前 · 冷启动","coast-cold":"优化后 · 冷启动","canyon-cold":"冷启动",
+ "ipad60b":"优化前 · 冷启动","snow-cold":"优化后 · 冷启动","stands60":"换场前飞行",
+ "mini30-fixed":"平台预热后 · 冷启动","mini30-pack":"交付副本 · 复测","mini30":"平台预热前","mini30-repeat":"预热前复测",
+ "max60-retry":"唤醒后首轮有效样本","max60-repeat":"同配置复测"
+};
+let A,B,focus=0,view;
+function element(type, text, cls="") {
+ const el = document.createElement(type);
+ el.className=cls; el.textContent=text; return el;
+}
+function accept(input,label) {
+ const entries = input.frame_us ? [[label,input]] : Object.entries(input);
+ if(!entries.length || entries.length>256) throw Error("没有可用的飞行采样。");
+ const valid=[];
+ for(const [key,d] of entries){
+  if(!d || !d.summary || !Array.isArray(d.frame_us) || !d.frame_us.length ||
+    !d.frame_us.every(v=>Number.isFinite(v)&&v>0) || !(d.cap>0) || !Number.isFinite(d.cap) ||
+    !Array.isArray(d.samples) || !Array.isArray(d.pipelines) ||
+    ![...d.samples,...d.pipelines].every(r=>Array.isArray(r)&&Number.isFinite(r[0])&&r.length>5) ||
+    !d.contacts_ok || d.failed || d.phases?.FLIGHT == null || !d.profile)
+    throw Error("请使用 mobile.py 完整飞行的 benchmark.json 或汇总文件。");
+  let s=0, worst=0;
+  d.t=d.frame_us.map((v,i)=>{s+=v;if(v>d.frame_us[worst])worst=i;return s/1e6});
+  d.worst=worst;
+  d.compiles=d.pipelines.filter((r,i,all)=>i && r[5]>all[i-1][5]);
+  valid.push([key,d]);
+ }
+ let first;
+ for(const [key,d] of valid){
+  let k=key||label, i=1;
+  while(db.has(k))k=key+" · "+(++i);
+  db.set(k,d);
+  if(first===undefined)first=k;
+ }
+ return first;
+}
+function renderOptions(key,other=""){
+ main.replaceChildren();ref.replaceChildren(new Option("无对照",""));
+ const rows=$("list");rows.replaceChildren();
+ let count=0;
+ for(const [name,d] of db){
+  count+=d.t.length;
+  for(const box of [main,ref])box.add(new Option(records(name,d),name));
+  const row=rows.insertRow(), cell=row.insertCell(), s=d.summary;
+  const pick=element("button",name), pair=element("button","B","b");
+  row.dataset.label=name;
+  pair.setAttribute("aria-label","将 "+name+" 设为对照");
+  pick.onclick=()=>{main.value=name;update()};
+  pair.onclick=()=>{ref.value=name;update()};
+  cell.append(pick,pair);
+  [region(d),d.profile,d.cap,fixed(s.avg_fps),fixed(s.min_fps),fixed(s.one_percent_low),
+   fixed(s.p99_ms),fixed(s.max_ms),s.over_50ms,fixed(s.peak_rss_MiB,1)]
+   .forEach((v,i)=>{const td=row.insertCell();td.textContent=v;if(i===8&&v>0)td.className="bad"});
+ }
+ $("readings").textContent=db.size+" 轮 / "+count.toLocaleString("en-US")+" 帧";
+ $("review").hidden=false;
+ main.value=key;ref.value=other;update();
+}
+function update(){
+ if(main.value===ref.value)ref.value="";
+ A=db.get(main.value);B=db.get(ref.value);
+ for(const opt of ref.options)opt.disabled=opt.value===main.value;
+ $("swap").disabled=!B;
+ const desc = (d,key) => [region(d),names[key],d.pixel_width+" × "+d.pixel_height,d.driver,
+     ["节能","均衡","高画质"][d.tier],fixed(d.t.at(-1),1)+" 秒","首帧 "+fixed(d.load_seconds)+" s"].filter(Boolean).join(" · ");
+ $("status").replaceChildren(element("div","A   "+desc(A,main.value),"a"));
+ if(B)$("status").append(element("div","B   "+desc(B,ref.value),"b"));
+ const metrics=[["平均 FPS","avg_fps"],["最低 FPS","min_fps"],["1% Low","one_percent_low"],
+                ["P99 ms","p99_ms"],["最慢帧 ms","max_ms"],["> 50 ms 帧数","over_50ms",0]];
+ $("stats").replaceChildren(...metrics.map(([name,key,k=2])=>{
+    const cell=element("div","","metric");
+    cell.append(element("span",name,"label"),element("strong",fixed(A.summary[key],k),"a"));
+    if(B)cell.append(element("span","B   "+fixed(B.summary[key],k),"b"));
+    return cell;
+ }));
+ for(const row of $("list").rows)row.className=row.dataset.label===main.value?"primary":row.dataset.label===ref.value?"comparison":"";
+ focus=A.worst;draw();
+}
+function nearest(d,t){
+ let lo=0,hi=d.t.length-1;
+ while(lo<hi){const mid=(lo+hi)>>1;if(d.t[mid]<t)lo=mid+1;else hi=mid}
+ return lo>0 && t-d.t[lo-1]<d.t[lo]-t ? lo-1 : lo;
+}
+function draw(){
+ if(!A||!plot.clientWidth)return;
+ const w=plot.clientWidth,h=plot.clientHeight,dpr=window.devicePixelRatio||1;
+ if(plot.width!==Math.round(w*dpr)||plot.height!==Math.round(h*dpr)){
+  plot.width=Math.round(w*dpr);plot.height=Math.round(h*dpr);
+ }
+ const ctx=plot.getContext("2d");
+ ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
+ ctx.font='12px system-ui,"Microsoft YaHei",sans-serif';
+ const duration=Math.max(A.t.at(-1), B?.t.at(-1)||0);
+ const target=1000/A.cap;
+ const top=$("detailScale").checked ? target*1.8 : Math.max(target*1.22, A.frame_us[A.worst]/1000, B?B.frame_us[B.worst]/1000:0)*1.09;
+ const x=t=>48+t/duration*(w-64), y=ms=>27+(1-Math.min(ms/top,1))*(h-55);
+ view={x,t:px=>(px-48)*duration/(w-64)};
+ function line(x1,y1,x2,y2,c,dashed=[]){
+  ctx.beginPath();ctx.strokeStyle=c;ctx.setLineDash(dashed);ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();ctx.setLineDash([]);
+ }
+ ctx.textAlign="right";ctx.fillStyle="#a4bed0";
+ for(let i=0;i<=4;i++){
+    const v=top*i/4,yy=y(v);
+    line(48,yy,w-16,yy,"#25394a");ctx.fillText(fixed(v,top>100?0:1),41,yy+4);
+ }
+ ctx.textAlign="center";
+ const ticks=w<480?4:8;
+ for(let i=0;i<=ticks;i++){
+    const t=duration*i/ticks,xx=x(t);
+    line(xx,y(top),xx,y(0),"#1c3242");ctx.fillText(fixed(t,1)+"s",xx,h-6);
+ }
+ ctx.textAlign="left";
+ let right=0;
+ for(const [phase,time] of Object.entries(A.phases).sort((a,b)=>a[1]-b[1])){
+    const xx=x(time);
+    line(xx,y(top),xx,y(0),"#4a6175",[2,4]);
+    if(xx>right&&xx<w-40){ctx.fillText(phases[phase]||phase,xx+3,13);right=xx+35}
+ }
+ line(48,y(target),w-16,y(target),"#a5b7cb",[6,5]);
+ function trace(d,c){
+    ctx.strokeStyle=c;ctx.lineWidth=1.5;ctx.beginPath();
+    d.t.forEach((t,i)=>ctx.lineTo(x(t),y(d.frame_us[i]/1000)));ctx.stroke();ctx.lineWidth=1;
+    for(const row of d.compiles){
+      const xx=x(row[0]);ctx.beginPath();ctx.fillStyle=c;
+      ctx.moveTo(xx-4,19);ctx.lineTo(xx+4,19);ctx.lineTo(xx,26);ctx.closePath();ctx.fill();
+    }
+    d.frame_us.forEach((v,i)=>{
+      if(v<=50000&&v/1000<=top)return;
+      ctx.fillStyle=v>50000?red:c;ctx.beginPath();ctx.arc(x(d.t[i]),y(v/1000),2.6,0,Math.PI*2);ctx.fill();
+    });
+ }
+ if(B)trace(B,colorB);trace(A,colorA);
+ const t=A.t[focus],xx=x(t);
+ line(xx,21,xx,y(0),"#ddeaf5");
+ ctx.fillStyle="#fff";ctx.beginPath();ctx.arc(xx,y(A.frame_us[focus]/1000),3.4,0,Math.PI*2);ctx.fill();
+ const label=element("span","A   #"+(focus+1)+"   "+fixed(t,3)+" s   "+fixed(A.frame_us[focus]/1000,3)+" ms","a");
+ $("sample").replaceChildren(label);
+ if(B){
+   const j=nearest(B,t);
+   $("sample").append(element("span",t>B.t.at(-1)?"   |   B 已结束":"   |   B   #"+(j+1)+"   "+fixed(B.t[j],3)+" s   "+fixed(B.frame_us[j]/1000,3)+" ms","b"));
+ }
+ const recent=arr=>arr.findLast(r=>r[0]<=t+.000001);
+ const state=recent(A.samples), pipe=recent(A.pipelines);
+ const notes=["预算 "+fixed(target)+" ms", "Draw "+(pipe?.[5]??"—")];
+ if(state)notes.push("近邻 "+fixed(state[0],1)+" s",phases[state[1]]||state[1],fixed(state[2],0)+" km/h",fixed(state[3],0)+" m","显存 "+fixed(state[5]/1048576,1)+" MiB");
+ if($("detailScale").checked)notes.push("超出范围的帧标在图顶");
+ $("detail").textContent=notes.join("   ·   ");
+}
+main.onchange=ref.onchange=update;
+$("detailScale").onchange=draw;
+$("swap").onclick=()=>{
+ const a=main.value,b=ref.value;
+ if(b){main.value=b;ref.value=a;update()}
+};
+$("jump").onclick=()=>{focus=A.worst;draw();plot.focus({preventScroll:true})};
+plot.onpointermove=e=>{
+ if(!view||e.pointerType==="touch"&&!e.buttons)return;
+ focus=nearest(A,view.t(e.clientX-plot.getBoundingClientRect().left));draw();
+};
+plot.onpointerdown=plot.onpointermove;
+plot.onkeydown=e=>{
+ if(e.key==="ArrowLeft")focus=Math.max(0,focus-1);
+ else if(e.key==="ArrowRight")focus=Math.min(A.t.length-1,focus+1);
+ else if(e.key==="Home")focus=0;
+ else if(e.key==="End")focus=A.t.length-1;
+ else return;
+ e.preventDefault();draw();
+};
+new ResizeObserver(draw).observe(plot);
+$("open").onclick=()=>$("imports").click();
+$("imports").onchange=async e=>{
+ const files=[...e.target.files], old=main.value;
+ e.target.value="";
+ if(!files.length)return;
+ let first;
+ $("message").textContent="";
+ try{
+   for(const f of files){
+    if(f.size>16*1024*1024)throw Error("单份采样超过 16 MiB，请分批导入。");
+    const name=accept(JSON.parse(await f.text()),f.name.replace(/\.json$/i,""));
+    if(!first)first=name;
+   }
+ }catch(err){$("message").textContent=err instanceof SyntaxError?"无法解析采样文件，请检查 JSON。":err.message}
+ if(first)renderOptions(first,old);
+};
+const input=JSON.parse($("dataset").textContent);
+if(Object.keys(input).length){
+ const first=accept(input,"benchmark");
+ if(db.has("mini30-pack")&&db.has("mini30"))renderOptions("mini30","mini30-pack");
+ else renderOptions(first);
+}
+</script>
+</html>

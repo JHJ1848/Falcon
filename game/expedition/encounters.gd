@@ -421,10 +421,11 @@ func _update_instruction(pos:Vector3):
 			elif r>=240 and r<=960:hint="环绕 %d / 120°    R %d m"%[roundi(absf(rad_to_deg(_arc))),r]
 		2:hint="沿中线连续飞越   3–70 m"
 		3:
+			var drop:="轻触投放" if Profile.touch_hint else ("R3   投放" if Profile.pad_hint else "J   投放")
 			if _airborne:hint="货箱下降    %.1f s"%maxf(0.,_flight-_elapsed)
-			elif wide<=DROP_RADIUS:hint="J   投放    预计偏差 %d m"%roundi(wide)
+			elif wide<=DROP_RADIUS:hint=drop+"    预计偏差 %d m"%roundi(wide)
 			elif is_finite(wide):hint="对准投放圈    偏差 %d m"%roundi(wide)
-			else:hint="J   投放    离平台 65–355 m"
+			else:hint=drop+"    离平台 65–355 m"
 		4:hint="保持水平    穿出洞口" if stage==1 else "从任一端穿越    中线高 17 m"
 		5:hint="掠过探空仪   R 162 m   ≤700 km/h"
 

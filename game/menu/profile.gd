@@ -31,6 +31,10 @@ var quick_start := false
 var advanced := false
 var dynamic_weather := true
 var operation := -1
+signal activity_changed(active:bool)
+var interrupted := false
+var _suspended := false
+var _unfocused := false
 var muted := false
 var still := false
 var manual := true
@@ -52,10 +56,30 @@ var graphics := 1
 var resolution := 2
 var fps_cap := 1
 var fps_meter := false
-enum HudLayout { COMPACT, IMMERSIVE, FULL }
+# Preserve all three legacy numeric IDs. OFF hides overlay instruments only.
+enum HudLayout { COMPACT, IMMERSIVE, FULL, OFF }
+const Layout=preload("res://systems/hud_layout.gd")
+const InputSource=preload("res://systems/input_source.gd")
+var input_source:=InputSource.new()
+var hud_size:=1
+var hud_opacity:=2
+var sweep_toggle:=true
+var touch_layout:Dictionary=Layout.DEFAULTS.duplicate(true)
+var interface_language:=0
+var voice_language:=0
+var subtitle_language:=0
+var touch_hint:bool:
+	get:return input_source.source==InputSource.Kind.TOUCH
+var pad_hint:bool:
+	get:return input_source.source==InputSource.Kind.PAD
+var hud_off:bool:
+	get:return hud_layout==HudLayout.OFF
+var hud_alpha:float:
+	get:return [.6,.8,1.][hud_opacity]
 var hud_layout := HudLayout.COMPACT
 var vsync := true
 var guides := 1
+var course_aids := 3
 var grade := 1
 var sway := true
 var fullscreen := false
@@ -63,7 +87,8 @@ var invert_y := false
 # Stable numeric IDs keep the original mouse feel on existing saves.
 enum Steering { DIRECT, KEYBOARD, DRAG }
 var steering_mode := Steering.DIRECT
-var touch_ui := OS.has_feature("android") or OS.get_cmdline_user_args().has("--touch-ui")
+var simulate_focus:=false
+var touch_ui := OS.has_feature("mobile") or OS.get_cmdline_user_args().has("--touch-ui")
 var music_level := 7
 var fx_level := 8
 var paint := [0, 0, 0]
@@ -72,12 +97,43 @@ var recent_settlements: Array = []
 
 
 func _ready() -> void:
-	if touch_ui:get_tree().quit_on_go_back=false
 	var args := OS.get_cmdline_user_args()
-	isolated = args.has("--impact") or args.has("--showcase") or args.has("--hangar-test") or args.has("--verify-flight") or args.has("--test-stand") or args.has("--career-test") or args.has("--career-film") or args.has("--career-sim") or args.has("--career-review") or args.has("take") or args.has("--film") or args.has("--guide") or args.has("--still")
+	Layout.configure(args)
+	if not Layout.preview.is_empty():
+		touch_ui=true
+		simulate_focus=DisplayServer.get_name()!="headless" and not args.has("--mobile-bench")
+		Input.emulate_touch_from_mouse=true
+	if touch_ui:get_tree().quit_on_go_back=false
+	input_source.init(touch_ui)
+	Input.joy_connection_changed.connect(input_source.disconnect_pad.bind(touch_ui))
+	isolated = not Layout.preview.is_empty() or args.has("--impact") or args.has("--showcase") or args.has("--hangar-test") or args.has("--verify-flight") or args.has("--test-stand") or args.has("--career-test") or args.has("--career-film") or args.has("--career-sim") or args.has("--career-review") or args.has("take") or args.has("--film") or args.has("--guide") or args.has("--still")
 	restore("" if isolated else SAVE)
 	apply_audio()
 
+
+func _notification(what):
+	if not is_node_ready() or (isolated and not simulate_focus):return
+	_activity(what)
+
+
+func _activity(what:int):
+	# Focus and suspend notifications can be interleaved in either order.
+	# Never resume the mixer or controls while the other interruption remains.
+	match what:
+		NOTIFICATION_APPLICATION_PAUSED:_suspended=true
+		NOTIFICATION_APPLICATION_RESUMED:_suspended=false
+		NOTIFICATION_APPLICATION_FOCUS_OUT:_unfocused=true
+		NOTIFICATION_APPLICATION_FOCUS_IN:_unfocused=false
+		_:return
+	var stop:=_suspended or _unfocused
+	if stop==interrupted:return
+	interrupted=stop
+	if touch_ui:AudioServer.set_bus_mute(0,muted or stop)
+	activity_changed.emit(not stop)
+
+
+func _input(event:InputEvent):
+	if not interrupted:input_source.observe(event)
 
 func _empty_record() -> Dictionary:
 	return {"mask": 0, "time": 0.0, "score": 0, "runs": 0, "distance": 0.0}
@@ -130,8 +186,16 @@ func _reset_defaults() -> void:
 	fps_cap = 0 if touch_ui else 1
 	fps_meter = false
 	hud_layout = HudLayout.COMPACT
+	hud_size=1
+	hud_opacity=2
+	sweep_toggle=true
+	touch_layout=Layout.DEFAULTS.duplicate(true)
+	interface_language=0
+	voice_language=0
+	subtitle_language=0
 	vsync = true
 	guides = 1
+	course_aids = 3
 	grade = 1
 	sway = true
 	fullscreen = false
@@ -155,6 +219,23 @@ func _read_pilot(cfg:ConfigFile,path:String)->bool:
 
 
 func restore(path: String) -> void:
+	_load_pilot(path)
+	apply_language()
+
+
+# Keep controller decoration out of the translation cache and off plain
+# labels such as the X/Y control axes or a grade of A.
+func binding_hint(value:String)->String:
+	if not pad_hint:return value
+	return input_source.legend(L10n.ui(value))
+
+func apply_language() -> void:
+	L10n.configure(interface_language, voice_language, subtitle_language)
+	if is_inside_tree() and DisplayServer.get_name()!="headless":
+		get_window().title=ProjectSettings.get_setting("application/config/name_localized",{}).get(L10n.interface_locale,ProjectSettings.get_setting("application/config/name"))
+
+
+func _load_pilot(path: String) -> void:
 	_reset_defaults()
 	if path.is_empty():
 		return
@@ -180,9 +261,12 @@ func restore(path: String) -> void:
 	dynamic_weather = _safe_bool(cfg.get_value("pilot","dynamic_weather",true),true)
 	fps_meter = _safe_bool(cfg.get_value("pilot","fps_meter",false),false)
 	vsync = _safe_bool(cfg.get_value("pilot","vsync",true),true)
-	for name_id in ["steering_mode","graphics","resolution","fps_cap","guides","hud_layout","grade","music_level","fx_level"]:
+	for name_id in ["steering_mode","graphics","resolution","fps_cap","guides","course_aids","hud_layout","hud_size","hud_opacity","interface_language","voice_language","subtitle_language","grade","music_level","fx_level"]:
 		var initial:int=get(name_id)
-		set(name_id,clampi(_safe_int(cfg.get_value("pilot",name_id,initial),initial),0,10 if name_id.ends_with("_level") else 2))
+		var limit:=10 if name_id.ends_with("_level") else (3 if name_id in ["course_aids","hud_layout","subtitle_language"] else 2)
+		set(name_id,clampi(_safe_int(cfg.get_value("pilot",name_id,initial),initial),0,limit))
+	sweep_toggle=_safe_bool(cfg.get_value("touch","sweep_toggle",true),true)
+	touch_layout=Layout.clean(cfg.get_value("touch","layout",{}))
 	for i in 3:
 		var key: String = catalog[i].id
 		owned[i] = i == 0 or _safe_bool(cfg.get_value(key, "owned", false), false)
@@ -326,7 +410,7 @@ func _volume(group:String,level:int,reference:int):
 func apply_audio() -> void:
 	_volume("Effects",fx_level,8)
 	_volume("Music",music_level if music else 0,7)
-	AudioServer.set_bus_mute(0, muted)
+	AudioServer.set_bus_mute(0, muted or (touch_ui and interrupted))
 
 
 func persist() -> void:
@@ -338,9 +422,13 @@ func save_to(path: String) -> bool:
 	if path.is_empty() or (isolated and path == SAVE):
 		return false
 	var cfg := ConfigFile.new()
-	for key in ["credits", "active", "muted", "still", "selected", "shake", "ghost", "music", "paint", "graphics", "resolution", "fps_cap", "fps_meter", "vsync", "guides", "hud_layout", "grade", "sway", "fullscreen", "invert_y", "steering_mode", "music_level", "fx_level", "free_variant", "survey"]:
+	for key in ["credits", "active", "muted", "still", "selected", "shake", "ghost", "music", "paint", "graphics", "resolution", "fps_cap", "fps_meter", "vsync", "guides", "course_aids", "hud_layout", "grade", "sway", "fullscreen", "invert_y", "steering_mode", "music_level", "fx_level", "free_variant", "survey"]:
 		cfg.set_value("pilot", key, get(key))
 	cfg.set_value("pilot", "assist", assist)
+	for key in ["hud_size","hud_opacity","interface_language","voice_language","subtitle_language"]:
+		cfg.set_value("pilot",key,get(key))
+	cfg.set_value("touch","sweep_toggle",sweep_toggle)
+	cfg.set_value("touch","layout",Layout.clean(touch_layout))
 	for key in ["quick_start","advanced","dynamic_weather"]:
 		cfg.set_value("pilot",key,get(key))
 	cfg.set_value("pilot", "career_version", 2)

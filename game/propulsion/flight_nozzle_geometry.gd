@@ -79,7 +79,11 @@ func _socket() -> void:
 	var n := _sides
 	var z := _form.hinge_z
 	var r := _form.hinge_r
-	t.band(4.62, .852, 4.768, .921, Tool.CASE, .07, n)
+	if _form.frame == 2:
+		Pattern.Chamber.fairing(t,_lod)
+		t.band(4.735,.914,4.768,.921,Tool.STEEL,.07,n)
+	else:
+		t.band(4.62, .852, 4.768, .921, Tool.CASE, .07, n)
 	if _lod == 2:
 		t.band(4.768, .921, 5.025, .892, Tool.BLUED, .2, n, Vector2.ONE, e)
 		t.band(5.025, .892, 5.054, .787, Tool.STEEL, .22, n, e, e)
@@ -215,6 +219,10 @@ func _leaves() -> void:
 		if _form.level >= 5:
 			for side in [-1., 1.]:
 				_rib(t, .706, .961, side*.455, .18, .039, Tool.TILE)
+		if _form.frame == 2 and _form.level >= 6:
+			_rib(t,.16,.52,0.,.152,.071,Tool.TI)
+			if _form.level >= 7:
+				_rib(t,.58,.874,0.,.091,.063,Tool.BRASS)
 	if _form.level >= 4:
 		# Recessed, split-film ceramic liner behind the aft cooling slot.
 		var rows := []
@@ -255,6 +263,13 @@ func _silhouette() -> void:
 	_array(t, LEAF)
 
 func _flameholder() -> void:
+	if _form.frame == 2:
+		var liner := Tool.new()
+		liner.band(4.871,.912,4.87,.001,Tool.SOOT,.46,_sides)
+		Pattern.Chamber.liner(liner,_form.aspect,_form.level,_lod)
+		_array(liner,BASE)
+		if _lod<2: _turbine(4.94,.674)
+		return
 	var z := 5.368+.009*(_form.level-1)
 	var r := .467+.007*(_form.level-1)
 	var n := _sides
@@ -311,15 +326,17 @@ func _flameholder() -> void:
 			t.band(z+.043, .204, z+.074, .188, Tool.FLAME, .97, n)
 			t.band(z+.074, .188, z+.051, .173, Tool.CERAMIC, .86, n)
 	_array(t, CRADLE)
-	# Radial struts are fixed; the wheel behind them is a circular rotating
-	# stage even where the exhaust duct itself is flattened.
+	_turbine(z,r)
+
+func _turbine(z:float, r:float) -> void:
+	var t: Tool
 	if _lod == 0:
 		t = Tool.new()
 		t.face(Vector3(.146, -.009, z+.087), Vector3(r-.062, -.024, z+.069),
 				Vector3(r-.062, .001, z+.069), Vector3(.146, .013, z+.087), Tool.NICKEL, .81)
 		t.face(Vector3(.146, .013, z+.087), Vector3(r-.062, .001, z+.069),
 				Vector3(r-.062, .019, z+.051), Vector3(.146, .017, z+.068), Tool.BLUED, .66)
-		_array(t, CRADLE, [6, 8, 4][_form.frame])
+		_array(t, BASE if _form.frame==2 else CRADLE, [6, 8, 8][_form.frame])
 	t = Tool.new()
 	var blades := _form.rear_count if _lod == 0 else _form.count
 	var rows := []

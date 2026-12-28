@@ -1,0 +1,82 @@
+{
+  "launch": {
+    "zh": "塔台   隼一，允许起飞。",
+    "en": "TOWER   Falcon One, cleared for takeoff."
+  },
+  "deck": {
+    "zh": "舰桥   隼一，甲板已清空，允许弹射。",
+    "en": "DECK   Falcon One, the deck is yours."
+  },
+  "climb": {
+    "zh": "塔台   正爬升，收起起落架。",
+    "en": "TOWER   Positive climb. Gear up."
+  },
+  "inbound": {
+    "zh": "塔台   隼一，允许着陆。",
+    "en": "TOWER   Falcon One, cleared to land."
+  },
+  "landed": {
+    "zh": "塔台   欢迎返航，夜隼。",
+    "en": "TOWER   Welcome back, Falcon."
+  },
+  "divert": {
+    "zh": "塔台   允许优先降落。",
+    "en": "TOWER   Priority landing approved."
+  },
+  "complete": {
+    "zh": "指挥   任务完成，干得漂亮。",
+    "en": "OPS   Objective complete. Good work."
+  },
+  "missed": {
+    "zh": "指挥   任务结束，返回基地。",
+    "en": "OPS   Mission ended. Return to base."
+  },
+  "supply": {
+    "zh": "地勤   燃油、液压检查完毕。",
+    "en": "GROUND   Fuel and hydraulics checked."
+  },
+  "waveoff": {
+    "zh": "塔台   复飞！立即复飞！",
+    "en": "TOWER   Go around, go around!"
+  },
+  "join": {
+    "zh": "僚机   隼二，正在加入编队。",
+    "en": "WING   Falcon Two, joining formation."
+  },
+  "ready": {
+    "zh": "僚机   二号机就位。",
+    "en": "WING   Two's in position."
+  },
+  "sync": {
+    "zh": "僚机   稳住，保持航向。",
+    "en": "WING   Steady. Hold that line."
+  },
+  "break": {
+    "zh": "僚机   失去目视，我会绕回来。",
+    "en": "WING   Lost visual. I'll circle back."
+  },
+  "rotate": {
+    "zh": "机载   抬轮。",
+    "en": "SYS   Rotate."
+  },
+  "gear": {
+    "zh": "机载   检查起落架。",
+    "en": "SYS   Check landing gear."
+  },
+  "stall": {
+    "zh": "机载   失速，压低机头。",
+    "en": "SYS   Stall. Lower your nose."
+  },
+  "heat": {
+    "zh": "机载   发动机温度高。",
+    "en": "SYS   Engine temperature high."
+  },
+  "engine": {
+    "zh": "机载   左发故障。",
+    "en": "SYS   Left engine failure."
+  },
+  "pull": {
+    "zh": "机载   拉起！拉起！",
+    "en": "SYS   Pull up. Pull up!"
+  }
+}

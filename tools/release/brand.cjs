@@ -16,6 +16,14 @@ const app=(name,b)=>fs.writeFileSync(path.join(out,name),b);
 const add=(name,b)=>fs.writeFileSync(path.join(press,name),b);
 const tile=(rad)=>'<defs><linearGradient id="sky" x1="0.18" y1="0" x2="0.82" y2="1"><stop stop-color="#163955"/><stop offset=".52" stop-color="#0B2035"/><stop offset="1" stop-color="#04111F"/></linearGradient></defs><rect width="1024" height="1024" fill="url(#sky)" rx="'+rad+'"/>';
 const icon=(s,rad=210)=>render(svg(s,s,1024,1024,tile(rad)+mark(72,265,886)));
+// iOS applies its own corner mask. Render the full-bleed artwork once.
+const ios=require('node:child_process').spawnSync('ffmpeg',[
+  '-v','error','-f','image2pipe','-i','pipe:0','-pix_fmt','rgb24','-c:v','png',
+  '-frames:v','1','-f','image2pipe','pipe:1'
+],{input:icon(1024,0),windowsHide:true});
+if(ios.status!==0) throw Error('FFmpeg is required to encode the opaque iOS icon');
+app('ios.png',ios.stdout);
+if (process.argv.includes('--ios-only')) process.exit(0);
 const sizes=[16,24,32,48,64,128,256],icons=sizes.map(s=>icon(s));
 const hdr=Buffer.alloc(6+16*sizes.length);
 hdr.writeUInt16LE(1,2);hdr.writeUInt16LE(sizes.length,4);

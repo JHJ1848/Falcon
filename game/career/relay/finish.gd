@@ -29,7 +29,7 @@ static func glow(c:CanvasItem,texture:Texture2D,at:Vector2,diameter:Vector2,tint
 	c.draw_texture_rect(texture,Rect2(at-diameter*.5,diameter),false,tint)
 
 static func text(c:CanvasItem,face:Font,x:float,y:float,w:float,value:String,pt:int,ink:Color=INK,alignment:=HORIZONTAL_ALIGNMENT_LEFT):
-	c.draw_string(face,Vector2(x,y),value,alignment,w,pt,ink)
+	L10n.draw(c,face,Vector2(x,y),value,alignment,w,pt,ink)
 
 static func part(c:CanvasItem,id:String,at:Vector2,width:float,ink:=Color.WHITE):
 	var index:int=Data.CARDS[id][Data.ART]

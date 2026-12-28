@@ -24,6 +24,40 @@ var reflected_lens:Camera3D
 var low:bool
 var fine:bool
 static var _vault:Sky
+var receivers:Node3D
+
+# Each unique shader can create a new rendering pipeline. Keep the receiver
+# nodes in the sleeping viewport and prepare one per assembly budget.
+func prepare(viewport:SubViewport,frame:int,jobs):
+	receivers=Node3D.new()
+	receivers.hide()
+	viewport.add_child(receivers)
+	jobs.add(_clerestory)
+	jobs.add(_apron.bind(frame))
+	jobs.add(_matte)
+	jobs.add(_contact.bind(frame))
+
+func _clerestory():
+	clerestory=_ground(receivers,ROOF,8.91,-14)
+	clerestory.set_shader_parameter("metal",Finish.pack_surfaces())
+
+func _apron(frame:int):
+	apron=_ground(receivers,DECK,Gear.DECK-.012,-13)
+	apron.set_shader_parameter("slab",preload("res://surface/hangar_concrete_floor_diff_2k.jpg"))
+	apron.set_shader_parameter("patina",Finish.pack_surfaces())
+	apron.set_shader_parameter("side",[9.65,8.58,12.7][frame])
+	apron.set_shader_parameter("steer",Gear.NOSE[frame])
+	apron.set_shader_parameter("axle",Gear.MAIN[frame])
+
+func _matte():
+	shadow=_ground(receivers,MATTE,Gear.DECK,-12)
+
+func _contact(frame:int):
+	bounce=_ground(receivers,CONTACT,Gear.DECK+.004,-11)
+	bounce.set_shader_parameter("bogie",Gear.MAIN[frame])
+	bounce.set_shader_parameter("nose_leg",Gear.NOSE[frame])
+	bounce.set_shader_parameter("twin",frame==2)
+	bounce.set_shader_parameter("span",[7.9,6.8,10.7][frame])
 
 func backdrop(field:TextureRect) -> void:
 	background=ShaderMaterial.new()
@@ -37,10 +71,11 @@ func open(display:TextureRect, viewport:SubViewport, frame:int, portrait:bool) -
 	viewport.transparent_bg=true
 	viewport.audio_listener_enable_3d=true
 	viewport.msaa_3d=Viewport.MSAA_2X if low else (Viewport.MSAA_8X if fine else Viewport.MSAA_4X)
+	if Profile.touch_ui:viewport.msaa_3d=Viewport.MSAA_DISABLED if low else Viewport.MSAA_2X
 	viewport.screen_space_aa=Viewport.SCREEN_SPACE_AA_DISABLED
 	viewport.mesh_lod_threshold=.56 if low else .16
-	viewport.anisotropic_filtering_level=Viewport.ANISOTROPY_16X
-	viewport.use_debanding=not low
+	viewport.anisotropic_filtering_level=Viewport.ANISOTROPY_8X if Profile.touch_ui else Viewport.ANISOTROPY_16X
+	viewport.use_debanding=not low and not Profile.touch_ui
 	viewport.render_target_update_mode=SubViewport.UPDATE_ALWAYS
 	display.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 	display.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
@@ -55,7 +90,7 @@ func open(display:TextureRect, viewport:SubViewport, frame:int, portrait:bool) -
 	if not _vault:
 		_vault=Sky.new()
 		_vault.radiance_size=Sky.RADIANCE_SIZE_512
-		_vault.process_mode=Sky.PROCESS_MODE_QUALITY
+		_vault.process_mode=Sky.PROCESS_MODE_INCREMENTAL
 		var material:=ShaderMaterial.new()
 		material.shader=OVERHEAD
 		material.set_shader_parameter("panorama",STUDIO)
@@ -66,7 +101,7 @@ func open(display:TextureRect, viewport:SubViewport, frame:int, portrait:bool) -
 	env.tonemap_mode=Environment.TONE_MAPPER_ACES
 	env.tonemap_exposure=.61
 	env.tonemap_white=6.45
-	env.ssao_enabled=not low
+	env.ssao_enabled=not low and not Profile.touch_ui and RenderingServer.get_current_rendering_method()!="mobile"
 	env.ssao_radius=.68
 	env.ssao_intensity=2.15
 	env.ssao_power=1.56
@@ -97,25 +132,19 @@ func open(display:TextureRect, viewport:SubViewport, frame:int, portrait:bool) -
 	task_light.light_energy=0.
 	task_light.light_cull_mask=1
 	viewport.add_child(task_light)
+	if portrait and receivers:
+		receivers.queue_free()
+		receivers=null
+		shadow=null
+		bounce=null
 	if not portrait:
 		var mount:=Node3D.new()
 		viewport.add_child(mount)
 		Gear.build(mount,frame)
-		clerestory=_ground(viewport,ROOF,8.91,-14)
-		clerestory.set_shader_parameter("metal",Finish.pack_surfaces())
-		apron=_ground(viewport,DECK,Gear.DECK-.012,-13)
-		apron.set_shader_parameter("slab",preload("res://surface/hangar_concrete_floor_diff_2k.jpg"))
-		apron.set_shader_parameter("patina",Finish.pack_surfaces())
-		apron.set_shader_parameter("side",[9.65,8.58,12.7][frame])
-		apron.set_shader_parameter("steer",Gear.NOSE[frame])
-		apron.set_shader_parameter("axle",Gear.MAIN[frame])
-		shadow=_ground(viewport,MATTE,Gear.DECK,-12)
-		bounce=_ground(viewport,CONTACT,Gear.DECK+.004,-11)
-		bounce.set_shader_parameter("bogie",Gear.MAIN[frame])
-		bounce.set_shader_parameter("nose_leg",Gear.NOSE[frame])
-		bounce.set_shader_parameter("twin",frame==2)
-		bounce.set_shader_parameter("span",[7.9,6.8,10.7][frame])
-		if fine:_reflection(viewport,env)
+		if not receivers:
+			prepare(viewport,frame,preload("res://menu/hangar/assembly.gd").new())
+		receivers.show()
+		if fine and not Profile.touch_ui:_reflection(viewport,env)
 
 # Mirror the real moving geometry around the horizontal deck. A smaller
 # camera shares the World3D and excludes the receiver to avoid feedback.
@@ -157,6 +186,7 @@ func resize(display:Control, viewport:SubViewport) -> void:
 	native=maxf(native,minf(tile.x,tile.y))
 	var scale:float=clampf(native*(1.32 if fine else 1.15),1.75 if fine else 1.36,3. if fine else 2.25)
 	if low:scale=clampf(native,.9,1.18)
+	elif Profile.touch_ui:scale=clampf(native,1.,1.66 if fine else 1.35)
 	var wanted:=Vector2i((display.size*scale/2.).ceil())*2
 	if viewport.size!=wanted:viewport.size=wanted
 
@@ -175,10 +205,9 @@ func _ground(parent:Node, shader:Shader, height:float, priority:int) -> ShaderMa
 	material.shader=shader
 	material.render_priority=priority
 	var surface:=PlaneMesh.new()
-	surface.size=Vector2(164,164) if shader==DECK else Vector2(52,52)
+	surface.size=Vector2.ONE*(294. if shader==ROOF else (164. if shader==DECK else 52.))
 	var floor_plane:=MeshInstance3D.new()
 	if shader==ROOF:
-		surface.size=Vector2(294.,294.)
 		roof=floor_plane
 		roof.visible=false
 	if shader==DECK:

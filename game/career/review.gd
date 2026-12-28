@@ -160,6 +160,12 @@ func click_on(button:Button):
 		get_viewport().push_input(e,true)
 	await frames(10)
 
+func wait_for_travel(g):
+	var until:=Time.get_ticks_msec()+30000
+	while g.transition and Time.get_ticks_msec()<until:
+		await frames(1)
+	check(not g.transition,"course loading timed out")
+
 func _lap(g):
 	g.set_process(false)
 	var before = Profile.credits
@@ -174,6 +180,8 @@ func _lap(g):
 	hold(KEY_SHIFT,true)
 	Input.flush_buffered_events()
 	while not g.pilot.failed and not g.pilot.victory and tick<1000:
+		if g.stage.relay and tick%50==0 and args.has("--trace-course"):
+			print("COURSE ",g.pilot.actual," -> ",g.pilot.destination," v=",g.pilot.track_velocity()," hdg=",g.pilot.yaw)
 		fly_over_ridge(g,top)
 		g._process(.1)
 		tick+=1
@@ -183,7 +191,9 @@ func _lap(g):
 	print("FLY ",g.stage.id,"/",g.stage.leg," ",g.pilot.frame_id," ",g.pilot.passed," time=",g.pilot.clock," chain=",g.run.max_chain," skim=",g.run.skim)
 	check(g.pilot.victory and not g.pilot.failed and g.pilot.passed==0 and g.run.collected==0,"free-route clear "+str(g.stage.id))
 	if fail:return
-	for n in 18:g._process(.1)
+	for n in ceili(g.finish_length()/.1)+2:
+		if g.result_shown or g.supply:break
+		g._process(.1)
 	await frames(10)
 	if g.stage.relay:
 		check(g.supply and Profile.credits==before,"bank until return")
@@ -284,10 +294,13 @@ func campaign():
 			g=get_tree().current_scene
 		elif i<8:
 			await click_on(g.overlay.buttons.next)
+			await wait_for_travel(g)
 		else:
 			await snap("complete")
 			check(Profile.unlocked(9) and not Profile.livery_open(4),"all routes without collection medals")
 			await click_on(g.overlay.buttons.relay)
+			await wait_for_travel(g)
+			check(g.stage.id==9 and g.stage.relay,"relay launch")
 	if fail:return
 	var pre=Profile.credits
 	for choice in 3:
@@ -310,9 +323,7 @@ func campaign():
 			draft.skip()
 		check(draft.phase==draft.SERVICE and build.bay.ready,"service follows last card")
 		draft.service.action("deploy")
-		for n in 900:
-			if not g.transition:break
-			await frames(1)
+		await wait_for_travel(g)
 		check(g.stage.leg==g.run.legs and g.stage.region==g.run.legs%3 and not g.airfield.enroute and g.pilot.speed==0.,"relay transition")
 		var energy=1. if build.charges("charge") else (build.stat("cell")*.01 if build.has("cell") else .45)
 		check(is_equal_approx(g.pilot.energy,energy),"supplied energy")
@@ -330,6 +341,8 @@ func campaign():
 	var c=get_tree().current_scene
 	check(c.classic and Course.stage.is_empty() and Course.GATES.size()==5,"classic restored")
 	await pulse(KEY_ESCAPE)
+	check(c.classic_paused and c.classic_menu.visible,"classic pause")
+	await click_on(c.classic_menu.buttons.home)
 	await press("bay")
 	await press("liveries")
 	var tier:=3 if Profile.livery_open(3) else 2
@@ -344,7 +357,7 @@ func campaign():
 	var expected=Profile.credits
 	check(Profile.save_to(path),"temporary save")
 	Profile.restore(path)
-	check(Profile.stars()==earned and Profile.credits==expected and Profile.paint[2]==tier and Profile.record_for(9).distance==16860.,"reload")
+	check(Profile.stars()==earned and Profile.credits==expected and Profile.paint[2]==tier and Profile.record_for(9).distance==29000.,"reload")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	print("GARAGE ",Profile.stars()," / 27 money=",Profile.credits," cleared=",Profile.runs," finishes=",Profile.paint)
 
@@ -424,9 +437,13 @@ func practice():
 	check(g.run.low_routes.has(4),"coastal dive")
 	g.action("pause")
 	await pulse(KEY_F1)
-	check(g.pilot.computer.enabled and "自动档" in g.overlay.buttons.assist.text,"paused assist key")
-	await click_on(g.overlay.buttons.assist)
+	check(not g.pilot.computer.enabled and not g.overlay.buttons.has("assist"),"paused flight controls locked")
+	check(g.overlay.buttons.has("settings") and g.overlay.buttons.has("guide"),"pause tools")
 	g.action("resume")
+	await pulse(KEY_F1)
+	check(g.pilot.computer.enabled,"flight assist on")
+	await pulse(KEY_F1)
+	check(not g.pilot.computer.enabled,"flight assist off")
 	_checkpoint_loss(g)
 	check(g.pilot.computer.spent,"terrain pull-up")
 	check(Profile.credits==6200,"unpaid continuation")

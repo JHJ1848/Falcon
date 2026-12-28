@@ -43,7 +43,8 @@ func bind(owner):
 	_base={"sky":_env.sky.sky_material,"radiance":_env.sky.radiance_size,"mode":_env.sky.process_mode,
 		"ambient":_env.ambient_light_energy,"fog":_env.fog_density,"light":_env.fog_light_color,
 		"energy":_env.fog_light_energy,"cover":_env.fog_sky_affect,"sun":_sun.rotation,
-		"strength":_sun.light_energy,"tint":_sun.light_color}
+		"strength":_sun.light_energy,"tint":_sun.light_color,"fill":_env.ambient_light_color,
+		"compat":RenderingServer.get_current_rendering_method()=="gl_compatibility"}
 	_seed=fposmod(float(game.stage.seed)*1.7,TAU)
 	var angle:=asin(clampf(_preset[0]/55.,0.,1.))
 	_phase=angle if game.stage.weather==0 else PI-angle
@@ -62,6 +63,7 @@ func _switch(active:bool):
 		_env.sky.radiance_size=_base.radiance
 		_env.sky.process_mode=_base.mode
 		_env.ambient_light_energy=_base.ambient
+		_env.ambient_light_color=_base.fill
 		_env.fog_density=_base.fog
 		_env.fog_light_color=_base.light
 		_env.fog_light_energy=_base.energy
@@ -84,7 +86,9 @@ func _create():
 	_sky.set_shader_parameter("mist",Vector3(mist.r,mist.g,mist.b))
 	_air.shader=CLOUD
 	_air.set_shader_parameter("flow",preload("res://impact/fuel.tres"))
-	_air.set_shader_parameter("count",4 if _low else (10 if Profile.graphics==2 else 7))
+	var march_steps:=4 if _low else (10 if Profile.graphics==2 else 7)
+	if Profile.touch_ui:march_steps=[4,5,6][Profile.graphics]
+	_air.set_shader_parameter("count",march_steps)
 	var hull:=BoxMesh.new()
 	hull.size=Vector3.ONE*2.
 	hull.material=_air
@@ -124,6 +128,7 @@ static func make_particles(spray:ShaderMaterial,region:int,weather_seed:int,low:
 	swarm.mesh=mesh
 	swarm.use_custom_data=true
 	swarm.instance_count=410 if low else 1040
+	if Profile.touch_ui:swarm.instance_count=[320,540,760][Profile.graphics]
 	var rng:=RandomNumberGenerator.new()
 	rng.seed=weather_seed
 	for i in swarm.instance_count:
@@ -181,6 +186,9 @@ func advance(dt:float):
 	_sun.rotation_degrees=Vector3(-absf(elevation),azimuth+(180. if elevation<0. else 0.),0.)
 	_sun.light_energy=lerpf(.21,.49,moonlight) if elevation<0. else lerpf(.21,_preset[2],smoothstep(0.,15.,elevation))
 	_sun.light_energy*=1.-.62*mist
+	if _base.compat:
+		_sun.light_energy*=_base.strength/_preset[2]
+		_env.ambient_light_color=Color("263a58").lerp(_base.fill,daylight)
 	_sun.light_color=moon.lerp(clear,daylight)
 	_env.ambient_light_energy=lerpf(.95,_base.ambient,daylight)
 	_env.fog_light_color=Color("4c6a8d").lerp(_base.light.lerp(fog,mist),daylight)

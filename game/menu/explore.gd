@@ -35,7 +35,7 @@ func setup(menu):
 			make_card(region*3+moment,x+131*moment)
 	hub.icon(self,"target",1068,50,22,22,hub.AMBER)
 	hub.label(self,1103,38,131,46,"已打卡   %d / 9"%found,17,hub.INK,hub.bold,HORIZONTAL_ALIGNMENT_RIGHT)
-	var radio="更多 · 呼叫" if Profile.touch_ui else ("按下右摇杆   侦听呼叫" if hub.using_pad else "J  侦听呼叫     /     I  返航着陆")
+	var radio="更多 · 呼叫" if Profile.touch_hint else ("按下右摇杆   侦听呼叫" if hub.using_pad else "J  侦听呼叫     /     I  返航着陆")
 	var reward="首次打卡  +%d CR     ·     "%Profile.EXPLORE_PAY if found<9 else ""
 	hub.label(self,47,516,772,32,reward+radio,16,hub.MUTED)
 	for i in cards.size():
@@ -55,7 +55,7 @@ func survey_count(region:int)->int:
 
 func make_card(id:int,x:int):
 	var b=hub.key_button(self,key_for(id),x,615,122,50,"","",false,17,"",12)
-	b.accessibility_name=STAGES.AREAS[id/3]+"，"+TIMES[id]
+	b.accessibility_name=L10n.ui(STAGES.AREAS[id/3]+"，"+TIMES[id])
 	cards.append(b)
 	captions.append(hub.label(b,0,0,122,50,TIMES[id],17,hub.INK,hub.bold,HORIZONTAL_ALIGNMENT_CENTER))
 	b.focus_entered.connect(preview.bind(id))
@@ -67,8 +67,8 @@ func preview(id:int):
 		else:hub.menu_audio.period()
 	selected=id
 	hub.landscape(id)
-	base_name.text=BASES[id/3]
-	heading.text=STAGES.AREAS[id/3]+"  ·  "+TIMES[id]
+	L10n.assign(base_name,BASES[id/3])
+	L10n.assign(heading,STAGES.AREAS[id/3]+"  ·  "+TIMES[id])
 	for i in cards.size():
 		var chosen=i==selected
 		var mat=cards[i].get_child(0).material

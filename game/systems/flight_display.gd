@@ -19,11 +19,16 @@ var thrust:=false
 var time:=0.
 var plate:=surface(Color(.013,.047,.076,.74),Color(EDGE,.32),12)
 var bezel:=backplate()
-var keycap:=surface(DARK,CYAN,5)
 var drawer_open := false
 var slide := 0.
 var _mode_until := 0.
 var _auto := false
+var _measured_at:=0
+var _frame_count:=0
+var _measured_fps:=0
+var _first_pass:=true
+const Badge=preload("res://systems/skill_badge.gd")
+var badges:Array[Badge]=[]
 
 func _ready():
 	mouse_filter=MOUSE_FILTER_IGNORE
@@ -37,9 +42,16 @@ func _ready():
 	_halo.gradient.colors=PackedColorArray([Color.WHITE,Color(1,1,1,.70),Color(1,1,1,.24),Color.TRANSPARENT])
 	drawer_open=not compact
 	slide=float(drawer_open)
-	if not Profile.touch_ui:
+	if not Profile.touch_ui and not Profile.hud_off:
 		model=Stick.new()
 		add_child(model)
+	if not Profile.touch_ui:
+		for i in 2:
+			var badge:=Badge.new()
+			add_child(badge)
+			badge.hide()
+			badge.watch(true)
+			badges.append(badge)
 	add_child(mask)
 	mask.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mask.mouse_filter=MOUSE_FILTER_IGNORE
@@ -61,7 +73,9 @@ func _unhandled_input(event:InputEvent):
 
 func sample():
 	visible=game.flight_input.enabled and not (game.pilot.failed or game.pilot.victory)
-	if not is_visible_in_tree():return
+	if not is_visible_in_tree():
+		_measured_at=0
+		return
 	axes=game.flight_input.stick
 	var raw:=Vector4(axes.y,-axes.y,-axes.x,axes.x)
 	var fade:=6.8*get_process_delta_time()
@@ -71,15 +85,49 @@ func sample():
 	thrust=game.flight_input.boost or game.pilot.burn_command
 	if game.airfield and game.airfield.time<time:_mode_until=0.
 	time=game.airfield.time if game.airfield else game.pilot.clock
-	if not Profile.touch_ui:
+	if not Profile.touch_ui and not Profile.hud_off:
 		if _auto!=game.pilot.computer.enabled:
 			_auto=game.pilot.computer.enabled
 			_mode_until=time+1.9
 		var dest:=float(drawer_open)
 		slide=dest if Profile.still or not Profile.shake else move_toward(slide,dest,6.*get_process_delta_time())
-		if slide>0.:model.drive(axes,thrust)
-	_mask(game.pilot.skills,game.pilot.engine.burner)
+		if slide>0.:
+			if not model:
+				model=Stick.new()
+				add_child(model)
+			model.drive(axes,thrust)
+	_skills()
+	if Profile.hud_off:mask.hide()
+	else:_mask(game.pilot.skills,game.pilot.engine.burner)
 	queue_redraw()
+
+func _skills():
+	if badges.is_empty():return
+	var offset:=smoothstep(0.,1.,slide)
+	var live:bool=game.skills_available() and not Profile.hud_off
+	for slot in 2:
+		var badge:=badges[slot]
+		badge.visible=live
+		if not live:continue
+		badge.live(game.pilot,game.airframe,slot,"QE"[slot])
+		var small:=Vector2(size.x-147.+slot*60.,size.y-163.)
+		var console:=Vector2(size.x-198.,size.y*.5+86.+slot*43.)
+		var d:=lerpf(54.,42.,offset)
+		var opacity:=Profile.hud_alpha
+		if immersive and not drawer_open and game.pilot.skills.cooldown[slot]<=0. and time>5.:opacity*=.48
+		badge.place(Rect2(small.lerp(console,offset),Vector2.ONE*d),opacity)
+
+# Mouse capture belongs to the direct steering mode. Only a visible
+# pointer pressing an actual skill target in a legacy layout is claimed.
+func _input(e:InputEvent):
+	if not e is InputEventMouseButton or e.button_index!=MOUSE_BUTTON_LEFT or not e.pressed:return
+	if not is_visible_in_tree() or Profile.touch_ui or Profile.steering_mode==Profile.Steering.DIRECT:return
+	if not game.skills_available():return
+	for slot in badges.size():
+		if badges[slot].contains(e.position):
+			game.use_system(KEY_Q if slot==0 else KEY_E)
+			get_viewport().set_input_as_handled()
+			return
 
 func _mask(skills,burn:float):
 	var id:int=skills.active
@@ -92,7 +140,9 @@ func _mask(skills,burn:float):
 		amount=smoothstep(0.,.13,age)*smoothstep(0.,.42,skills.remaining)
 		start=1.-smoothstep(0.,.6,age)
 		color=info.color
-	mask.visible=amount>.002
+	# Build the transparent mask pipeline while starting, not during first afterburner.
+	mask.visible=_first_pass or amount>.002
+	_first_pass=false
 	if not mask.visible:return
 	shader.set_shader_parameter("system_id",id)
 	shader.set_shader_parameter("tint",color)
@@ -100,16 +150,38 @@ func _mask(skills,burn:float):
 	shader.set_shader_parameter("phase",time if Profile.shake else 0.)
 	shader.set_shader_parameter("ignition",start if Profile.shake else 0.)
 
+func _fps():
+	# Separate from mission, fuel and notification stacks, including on runway.
+	var now:=Time.get_ticks_usec()
+	if _measured_at==0 or now-_measured_at>1500000:
+		_measured_at=now
+		_frame_count=0
+	else:_frame_count+=1
+	if now-_measured_at>460000:
+		_measured_fps=roundi(_frame_count*1000000./(now-_measured_at))
+		_measured_at=now
+		_frame_count=0
+	var box:=Layout.fps(Layout.safe(size))
+	var label:="%d FPS"%_measured_fps if _measured_fps else "– FPS"
+	wash(box,false,.53)
+	readout_text(box.position+Vector2(2.,21.),box.size.x-4.,label,15,MUTED,gauge,HORIZONTAL_ALIGNMENT_CENTER)
+
 func _draw():
 	if not game:return
+	if Profile.fps_meter:_fps()
+	if Profile.hud_off:return
 	_edge(Vector2(size.x*.5,0.),0.,size.x,_forces[0])
 	_edge(Vector2(size.x*.5,size.y),PI,size.x,_forces[1])
 	_edge(Vector2(0.,size.y*.5),-PI*.5,size.y,_forces[2])
 	_edge(Vector2(size.x,size.y*.5),PI*.5,size.y,_forces[3])
 	draw_set_transform(Vector2.ZERO)
-	if game.pilot.navigating and (not game.airfield or game.airfield.enroute):_finish(game.pilot)
+	var goal:=Vector2.INF
+	if game.pilot.navigating and (not game.airfield or game.airfield.enroute):goal=_finish(game.pilot)
+	elif not game.classic and not game.operation and game.stage.get("free",false) and game.run.target>=0:
+		var pos:Vector3=game.run.marks[game.run.target].pos
+		if not game.cam.is_position_behind(pos):goal=game.cam.unproject_position(pos)
 	if game.airfield and game.airfield.phase==game.airfield.Phase.FLIGHT:
-		director.paint(self,game.pilot)
+		director.paint(self,game.pilot,goal)
 		_endurance(game.pilot)
 	if Profile.touch_ui:return
 	_pointer()
@@ -122,7 +194,7 @@ func _draw():
 		var dir:=1. if drawer_open else -1.
 		for side in [-1.,1.]:
 			hud_rule(tab+Vector2(dir*3.,-8.),tab+Vector2(-dir*2.,-8.+side*4.),SKY)
-		readout_text(tab+Vector2(-16,13),32,"L3" if game.controller.device>=0 else "F4",14,INK,gauge,HORIZONTAL_ALIGNMENT_CENTER)
+		readout_text(tab+Vector2(-16,13),32,"L3" if Profile.pad_hint else "F4",14,INK,gauge,HORIZONTAL_ALIGNMENT_CENTER)
 	if slide<=0.:return
 	draw_set_transform(Vector2(size.x+102.-offset*224.,size.y*.5))
 	if compact:_summary(game.pilot)
@@ -158,13 +230,12 @@ func _flight_data(p):
 	var sink:=WARN if slow and velocity.y < -6. else PHOSPHOR
 	readout_text(Vector2(right-114.,base+17.),114,"%+.1f m/s"%velocity.y,14,sink,gauge,HORIZONTAL_ALIGNMENT_RIGHT)
 
-# When folded away there are no empty Q/E slots, no idle actuator bar and
-# no status popups for an unchanged control. Warnings have their own lane.
+# The two radial skill timers remain legible with the drawer closed.
 func _transients(p):
 	var y:=size.y*.30 if game.viewmode==4 else size.y*.5+52.
 	var x:=size.x-180.
 	if time<_mode_until and _mode_until-time<=1.9:
-		readout_text(Vector2(x,y),148,("LB" if game.controller.device>=0 else "F1")+("   自动" if _auto else "   手动"),15,PHOSPHOR if _auto else AMBER,bold,HORIZONTAL_ALIGNMENT_RIGHT)
+		readout_text(Vector2(x,y),148,(Profile.input_source.cap("LB") if Profile.pad_hint else "F1")+("   自动" if _auto else "   手动"),15,PHOSPHOR if _auto else AMBER,bold,HORIZONTAL_ALIGNMENT_RIGHT)
 		y+=28.
 	if game.airframe==0 and (p.fold>.001 or p.request.z>.001):
 		draw_set_transform(Vector2(size.x-110.,y-62.))
@@ -172,18 +243,6 @@ func _transients(p):
 		_sweep()
 		draw_set_transform(Vector2.ZERO)
 		y+=42.
-	for slot in 2:
-		var id:int=game.airframe*2+slot
-		var active:bool=p.skills.active==id
-		var left:float=p.skills.remaining if active else p.skills.cooldown[slot]
-		if left<=0.:continue
-		var tint:Color=Abilities.KIT[id].color if active else MUTED
-		var fraction:float=minf(1.,left/p.skills.duration(id)) if active else 1.-left/p.skills.reset_time(id)
-		var name_:String=Abilities.KIT[id].title if active else "冷却"
-		readout_text(Vector2(x,y),148,"%s   %s   %.1f"%["QE"[slot],name_,left],15,tint,bold,HORIZONTAL_ALIGNMENT_RIGHT)
-		hud_rule(Vector2(x+22.,y+7.),Vector2(x+148.,y+7.),Color(INK,.3))
-		hud_rule(Vector2(x+22.,y+7.),Vector2(x+22.+126.*fraction,y+7.),tint)
-		y+=30.
 
 func _summary(p):
 	var f=game.airfield
@@ -221,13 +280,13 @@ func _summary(p):
 # requirement. Leave the centre unobstructed at neutral.
 func _pointer():
 	if axes.length_squared()<.001:return
-	var origin:=size*Vector2(.5,.425)
+	var origin:=Layout.director_center(size,game.viewmode==4)
 	var point:=origin+Vector2(axes.x,-axes.y)*minf(128.,size.y*.17)
-	if compact:
+	if origin.distance_to(point)<23.:return
+	if game.viewmode in [0,4] or compact:
 		var dir:=(point-origin).normalized()
 		for sign_ in [-1.,1.]:
 			hud_rule(point,point-5.*dir+sign_*dir.orthogonal()*5.,PHOSPHOR,1.6)
-		if not immersive:draw_circle(origin,1.8,Color(INK,.88),true,-1.,true)
 		return
 	draw_dashed_line(origin,point,Color(DARK,.6),3.,5.,true,true)
 	draw_dashed_line(origin,point,Color(CYAN,.74),1.2,5.,true,true)
@@ -252,7 +311,9 @@ func _finish_mark(at:Vector2,aim:Vector2,offscreen:bool,offset:Vector3,distance:
 	var label:="%.2f km"%(distance*.001) if distance>=1000. else "%d m"%ceili(distance)
 	if absf(offset.y)>Course.FINISH_RADIUS:
 		label+=("  ↑" if offset.y>0. else "  ↓")+"%d"%roundi(absf(offset.y))
-	readout_text(at+Vector2(-98.,-18.),196,label,15,tint,gauge,HORIZONTAL_ALIGNMENT_CENTER)
+	var text_pos:=guidance_label(at+Vector2(0.,-18.),78.)
+	if not text_pos.is_finite():return
+	readout_text(text_pos-Vector2(98.,0.),196,label,15,tint,gauge,HORIZONTAL_ALIGNMENT_CENTER)
 
 func _finish(p)->Vector2:
 	var goal:Vector3=p.destination
@@ -277,14 +338,14 @@ func _finish(p)->Vector2:
 	var offset:Vector3=goal-p.actual
 	var distance:=offset.length()
 	var ink:=AMBER if offscreen else CYAN
-	if compact:
+	if flight_compact:
 		_finish_mark(at,aim,offscreen,offset,distance)
 		return at
 	var label:="终点  "+("%.2f km"%(distance*.001) if distance>=1000. else "%d m"%ceili(distance))
 	if absf(offset.y)>Course.FINISH_RADIUS:
 		label+=("  ↑" if offset.y>0. else "  ↓")+"%d m"%roundi(absf(offset.y))
-	var width:=bold.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x+22.
-	var anchor:=at+Vector2(-width*.5,-52.)
+	var width:=bold.get_string_size(L10n.ui(label),HORIZONTAL_ALIGNMENT_LEFT,-1,15).x+22.
+	var anchor:=Layout.label_point(size,at-Vector2(0.,39.),game.viewmode==4,width*.5)-Vector2(width*.5,13.)
 	draw_style_box(plate,Rect2(anchor,Vector2(width,27.)))
 	_type(anchor.x,anchor.y+19.,width,label,15,ink,bold,HORIZONTAL_ALIGNMENT_CENTER)
 	draw_circle(at,16.,Color(DARK,.72),true,-1.,true)
@@ -365,7 +426,9 @@ func _endurance(p):
 	var distance:=clampf(e.metres*.001,0.,999.)
 	var base:=size.y-(175. if not compact else 106.)
 	if game.viewmode==4:base=size.y*.63
-	if Profile.touch_ui:base=147. if game.classic or not game.stage.relay else 173.
+	if Profile.touch_ui:
+		begin_readouts()
+		base=196. if not game.classic and game.stage.relay else (182. if game.operation or game.expedition else 132.)
 	var x:=28.
 	var line:="%d kg    %.1f km    %02d:%02d"%[roundi(kg),distance,time_left/60,time_left%60]
 	var width:=212.
@@ -379,12 +442,13 @@ func _endurance(p):
 		var message:="%.2f kg/s    经济 %.0f km/h"%[e.flow,e.eco_speed*3.6]
 		if warning:message=e.warning()+"    经济 %.0f km/h"%(e.eco_speed*3.6)
 		elif eco:message="零损巡航    %.2f kg/s    +%.1f s"%[e.flow,p.skills.extended]
-		readout_text(Vector2(x,base-26.),282.,message,14,ink if warning or eco else MUTED,regular)
-	if game.airframe==2 and (eco or p.skills.active==5 or drawer_open):
+		readout_text(Vector2(x,base-26.),264.,message,14,ink if warning or eco else MUTED,regular)
+	if game.airframe==2 and not Profile.touch_ui and (eco or p.skills.active==5 or drawer_open):
 		readout_text(Vector2(x+220,base+11),112,"能源 %d%%"%roundi(100.*p.skills.bus),14,CYAN,bold)
+	if Profile.touch_ui:end_readouts()
 
 func _type(x:float,y:float,w:float,value:String,pt:int,tint:Color,font:Font,align:=HORIZONTAL_ALIGNMENT_LEFT):
-	draw_string(font,Vector2(x,y),value,align,w,pt,tint)
+	L10n.draw(self,font,Vector2(x,y),value,align,w,pt,tint)
 
 func _console():
 	if not compact:draw_style_box(bezel,Rect2(-94,-186,188,370))
@@ -393,7 +457,7 @@ func _console():
 	var mode:=preload("res://menu/icons/director.svg") if computer.enabled else preload("res://menu/icons/manual.svg")
 	draw_texture_rect(mode,Rect2(-75,-166,21,21),false,hue)
 	_type(-49,-150,42,"自动" if computer.enabled else "手动",16,hue,bold)
-	_type(-7,-150,32,"LB" if game.controller.device>=0 else "F1",15,INK,gauge)
+	_type(-7,-150,32,Profile.input_source.cap("LB") if Profile.pad_hint else "F1",15,INK,gauge)
 	if computer.guard:
 		var tint:=AMBER if computer.pullup>0. else (Color(MUTED,.46) if computer.spent else CYAN)
 		draw_texture_rect(preload("res://menu/icons/shield.svg"),Rect2(42,-166,20,20),false,tint)
@@ -422,7 +486,8 @@ func _console():
 	else:
 		_type(-76,69,76,"X  %+d"%roundi(axes.x*100.),15,SKY,gauge)
 		_type(0,69,76,"Y  %+d"%roundi(axes.y*100.),15,SKY,gauge,HORIZONTAL_ALIGNMENT_RIGHT)
-	for slot in 2:_ability(slot,96.+slot*40.)
+	if game.skills_available():
+		for slot in 2:_ability(slot,86.+slot*43.)
 
 func _sweep():
 	# Drive both directions from the actuator, including a mid-stroke release.
@@ -430,7 +495,7 @@ func _sweep():
 	var moving:bool=absf(game.pilot.request.z-amount)>.001
 	var color:=AMBER if moving else (CYAN if amount>.99 else MUTED)
 	draw_texture_rect(preload("res://menu/icons/sweep.svg"),Rect2(-76,46,21,21),false,color)
-	readout_text(Vector2(-48,62),78,"A" if game.controller.device>=0 else "SPACE",14,INK)
+	readout_text(Vector2(-48,62),78,Profile.input_source.cap("A") if Profile.pad_hint else "SPACE",14,INK)
 	readout_text(Vector2(25,62),51,"%d%%"%roundi(100.*amount),15,color,gauge,HORIZONTAL_ALIGNMENT_RIGHT)
 	for i in 12:
 		var x:float=-76.+13.*i
@@ -446,14 +511,7 @@ func _ability(slot:int,y:float):
 	var ready:bool=left<=0. and game.skills_available()
 	var hue:Color=spec.color if active or ready else MUTED
 	var fill:float=left/skills.duration(id) if active else 1.-left/skills.reset_time(id)
-	keycap.bg_color=hue if active else DARK
-	keycap.border_color=Color(hue,.96 if ready or active else .34)
-	draw_style_box(keycap,Rect2(-76,y,26,26))
-	_type(-76,y+19.,26,"QE"[slot],17,DARK if active else hue,gauge,HORIZONTAL_ALIGNMENT_CENTER)
-	_type(-42,y+16.,72,spec.title,15,hue if active else INK,bold)
-	if left>0.:
-		_type(26,y+16.,50,"%.1fs"%left,13,hue,gauge,HORIZONTAL_ALIGNMENT_RIGHT)
-	else:
-		draw_texture_rect(preload("res://menu/icons/check.svg") if ready else preload("res://menu/icons/lock.svg"),Rect2(59,y+1,17,17),false,hue)
-	draw_rect(Rect2(-42,y+23,118,2.5),EDGE)
-	draw_rect(Rect2(-42,y+23,118*fill,2.5),hue)
+	_type(-27,y+15.,112,spec.title,14,hue if active else INK,bold)
+	_type(-27,y+32.,112,"%.1f s"%left if left>0. else "%.1f s"%skills.duration(id),13,hue,gauge)
+	hud_rule(Vector2(18.,y+27.),Vector2(76.,y+27.),EDGE)
+	hud_rule(Vector2(18.,y+27.),Vector2(18.+58.*clampf(fill,0.,1.),y+27.),hue,2.)

@@ -55,6 +55,7 @@ var _frozen:=false
 var _turn:=false
 var _pan:=false
 var _refresh_parked:=false
+var load_bar:ColorRect
 var _phase:=-1
 var _last:=""
 var _target_level:=0
@@ -86,6 +87,7 @@ func setup(menu,preview:=-1):
 	caption.add_theme_color_override("font_shadow_color",Color("001223"))
 	caption.add_theme_constant_override("shadow_outline_size",3)
 	caption.add_theme_constant_override("shadow_offset_x",0)
+	load_bar=hub.line(self,318,602,1,2,ICE)
 	_select(0,0)
 
 func _label(parent,x,y,w,h,txt,pt:=15,col:=WHITE,align:=HORIZONTAL_ALIGNMENT_LEFT,numeric:=false)->Label:
@@ -107,7 +109,7 @@ func _tools_state():
 		_tools[id].visible=(id!="reset" and bool(jig.get(id)))
 		hub.buttons[id].get_child(1).add_theme_color_override("font_color",ICE if _tools[id].visible else WHITE)
 	var compare_name:Label=hub.buttons.compare.get_child(1)
-	compare_name.text="改后" if jig.compare else "对比"
+	L10n.assign(compare_name,"改后" if jig.compare else "对比")
 
 func _key(id:String,x,y,w,h,title:String,selected:=false,pt:=16,tip:="")->Button:
 	var b:Button=hub.key_button(panel,id,x,y,w,h,title,"",selected,pt,tip,9)
@@ -145,8 +147,8 @@ func _draw_order():
 		panel.hide()
 		panel.queue_free()
 	panel=hub.box(self,Control.new(),0,0,1280,720)
-	if mockup:bank.text="自由试装    /    不计费 · 不保存"
-	else:bank.text="%.1f km    /    合金 %d    /    %s CR"%[Profile.depot.distance*.001,Profile.depot.alloy,Profile.format_cr(Profile.credits)]
+	if mockup:L10n.assign(bank,"自由试装    /    不计费 · 不保存")
+	else:L10n.assign(bank,"%.1f km    /    合金 %d    /    %s CR"%[Profile.depot.distance*.001,Profile.depot.alloy,Profile.format_cr(Profile.credits)])
 	_left()
 	_right()
 	_refresh_lock(true)
@@ -180,7 +182,7 @@ func _left():
 			desc="LV.%d"%levels[station]
 		var y:=166+n*54
 		var b:=_key("node"+str(n),x+7,y,202,48,"",selected,14,title+"   /   "+desc)
-		b.accessibility_name=title+"  "+desc
+		b.accessibility_name=L10n.ui(title+"  "+desc)
 		hub.icon(b,glyph,10,14,20,20,ink)
 		_label(b,39,0,107,48,title,15,ink)
 		_label(b,94,0,97,48,desc,13,ink if selected else (FAINT if desc=="空闲" else ICE),HORIZONTAL_ALIGNMENT_RIGHT)
@@ -214,7 +216,7 @@ func _copy(y:int,text:String,tint:=WHITE,pt:=14,height:=30)->Label:
 func _hint(l:Label,text:String):
 	l.mouse_filter=Control.MOUSE_FILTER_PASS
 	l.mouse_default_cursor_shape=Control.CURSOR_HELP
-	l.tooltip_text=text
+	l.tooltip_text=L10n.ui(text)
 
 func _right():
 	hub.glass(panel,949,108,292,515,14,DARK)
@@ -363,9 +365,9 @@ func _advance(dt:float):
 	var step:=jig.which_step(progress)
 	if _phase!=step:
 		_phase=step
-		status.text="%02d   /   %s"%[step+1,jig.phase(progress)]
+		L10n.assign(status,"%02d   /   %s"%[step+1,jig.phase(progress)])
 		var type:="插件" if category==0 else "系统"
-		message.text="%s   ·   %s    /    %s   LV.%d"%[type,Profile.catalog[frame].id,order.title,_target_level]
+		L10n.assign(message,"%s   ·   %s    /    %s   LV.%d"%[type,Profile.catalog[frame].id,order.title,_target_level])
 		hub.hangar_audio.jig_tick(step,order.slot,_target_level,jig.action,order.unit)
 	buffer.size.x=553.*progress
 	if progress>=1.:_complete(false)
@@ -479,21 +481,23 @@ func _manipulate(e:InputEvent):
 func _process(dt:float):
 	if not hub:return
 	if hub.using_pad and progress<0.:
-		var pads:=Input.get_connected_joypads()
-		if not pads.is_empty():
-			var axis:=Vector2(Input.get_joy_axis(pads[0],JOY_AXIS_RIGHT_X),Input.get_joy_axis(pads[0],JOY_AXIS_RIGHT_Y))
-			if axis.length()>.2:jig.orbit(axis*dt*2.7)
+		var axis:Vector2=Profile.input_source.right_stick()
+		if axis.length()>.2:jig.orbit(axis*dt*2.7)
 	if _refresh_parked and hub.prefetch.ready_to_fit(frame):
 		hub.models.service(frame,1450)
 		_refresh_parked=not hub.models.ready_for(frame) and hub.models.parked!=null and hub.models.parked.airframe==frame
 	if progress>=0.:_advance(dt)
 	jig.tick(dt,progress)
+	load_bar.visible=not jig.ready and not jig.failed
+	if load_bar.visible:
+		load_bar.size.x=579.*jig.readout()
+		load_bar.position.x=(1280.-load_bar.size.x)*.5
 	_refresh_lock()
 	if progress>=0.:return
 	cooled=maxf(0.,cooled-dt)
 	var info:=""
 	if jig.failed:info="模型读取失败，请重新选择"
-	elif not jig.ready:info="正在装载精密组件"
+	elif not jig.ready:info=L10n.ui("正在装载精密组件")+"   %d%%"%floori(100.*jig.readout())
 	elif cooled>0. and not notice.is_empty():info=notice
 	elif jig.compare:
 		if order.equipped or order.former=="":info="原装机体"
@@ -507,4 +511,4 @@ func _process(dt:float):
 		info="%s    /    %s   LV.%d"%[descriptor,order.title,order.goal]
 	if _last!=info:
 		_last=info
-		caption.text=info
+		L10n.assign(caption,info)

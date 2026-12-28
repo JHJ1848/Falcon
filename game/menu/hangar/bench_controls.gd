@@ -94,20 +94,20 @@ func update_bar() -> void:
 	var colour:Color=hub.AMBER if _rejection>0. else hub.SKY
 	if status.get_theme_color("font_color")!=colour:status.add_theme_color_override("font_color",colour)
 	var playing: bool = display.testing()
-	mode_label.text = display.mode_name()
-	demo_label.text = "持续运行" if gesture=="test" and elapsed>=PREVIEW_HOLD else ("重新演示" if playing else "功能演示")
+	L10n.assign(mode_label,display.mode_name())
+	L10n.assign(demo_label,"持续运行" if gesture=="test" and elapsed>=PREVIEW_HOLD else ("重新演示" if playing else "功能演示"))
 	if fitting>=0.:
-		status.text = "正在写入飞控程序" if hub.software else display.fitting_status()
+		L10n.assign(status,"正在写入飞控程序" if hub.software else display.fitting_status())
 	elif gesture=="upgrade":
-		status.text = "长按升级    %d%%     /     松开取消"%int(fill*100.)
+		L10n.assign(status,"长按升级    %d%%     /     松开取消"%int(fill*100.))
 	elif _rejection>0.:
-		status.text = "已满级" if quote.size()==5 and quote[4]<=0 else "余额不足，未扣款"
+		L10n.assign(status,"已满级" if quote.size()==5 and quote[4]<=0 else "余额不足，未扣款")
 	elif time_to_clear>0.:
-		status.text = earned
+		L10n.assign(status,earned)
 	else:
-		status.text = display.status_text()
+		L10n.assign(status,display.status_text())
 	detail.visible = showing and not (playing or fitting>=0. or not gesture.is_empty() or time_to_clear>0.)
-	detail.text = "右摇杆旋转    /    L3 侧栏" if hub.using_pad else ("滑动旋转    /    轻触部件查看性能" if Profile.touch_ui else "拖动旋转    /    滚轮缩放    /    双击隐藏界面")
+	L10n.assign(detail,"右摇杆旋转    /    L3 侧栏" if hub.using_pad else ("滑动旋转    /    轻触部件查看性能" if Profile.touch_ui else "拖动旋转    /    滚轮缩放    /    双击隐藏界面"))
 
 func bind_button(button:Button, action:String, price:int, available:bool) -> void:
 	var pane := ColorRect.new()
@@ -120,9 +120,9 @@ func bind_button(button:Button, action:String, price:int, available:bool) -> voi
 	caption = hub.label(button,54,0,96 if available else 193,66,preflight_text,18,hub.DARK,hub.bold)
 	if available:
 		price_label = hub.label(button,142,0,121,66,Tuning.credits(price),18,hub.DARK,hub.mono,HORIZONTAL_ALIGNMENT_RIGHT)
-	button.accessibility_name = preflight_text + ("  "+Tuning.credits(price) if available else "")
+	button.accessibility_name = L10n.ui(preflight_text + ("  "+Tuning.credits(price) if available else ""))
 	if available and price<=Profile.credits:
-		button.tooltip_text = "按住 0.9 秒，松开或移出取消"
+		button.tooltip_text = L10n.ui("按住 0.9 秒，松开或移出取消")
 
 func _quote() -> Array:
 	var frame: int = Profile.active
@@ -157,7 +157,7 @@ func _release() -> void:
 func cancel() -> void:
 	if gesture=="upgrade":
 		hub.hangar_audio.cancel_hold()
-		if is_instance_valid(caption):caption.text=preflight_text
+		if is_instance_valid(caption):L10n.assign(caption,preflight_text)
 	elif gesture=="test" and is_instance_valid(hub.view):
 		hub.view.release_demo(true)
 	gesture = ""
@@ -273,11 +273,11 @@ func _commit() -> void:
 	fitting=0.
 	hub.hangar_audio.installed(soft,index,next_level)
 	hub.view.install(soft,index,next_level)
-	caption.text = "安装中" if soft else "改装中"
-	price_label.text = "LV.%d"%next_level
+	L10n.assign(caption,"安装中" if soft else "改装中")
+	L10n.assign(price_label,"LV.%d"%next_level)
 	hub.buttons.upgrade.disabled = true
-	if is_instance_valid(balance_label):balance_label.text=Tuning.credits(Profile.credits)
-	if is_instance_valid(estimate):estimate.text="已扣除    "+Tuning.credits(quote[4])
+	if is_instance_valid(balance_label):L10n.assign(balance_label,Tuning.credits(Profile.credits))
+	if is_instance_valid(estimate):L10n.assign(estimate,"已扣除    "+Tuning.credits(quote[4]))
 	var title:String = Modules.MODULES[index].title if soft else ("吸波涂层" if index==7 else Profile.catalog[frame].parts[index].name)
 	earned = "%s  LV.%d    /    %s  %s"%[title,next_level,previous[0][0],previous[0][1]]
 
@@ -285,7 +285,7 @@ func _roll(k:float) -> void:
 	for row in rows:
 		var stat:Dictionary=row[2]
 		var value := lerpf(float(stat.current),float(stat.next),k)
-		row[0].text = "%d"%roundi(value)+(" "+stat.unit if stat.unit!="" else "")
+		L10n.assign(row[0],"%d"%roundi(value)+(" "+stat.unit if stat.unit!="" else ""))
 		row[1].size.x = 274.*value/stat.max
 	for n in mini(metrics.size(),previous.size()):
 		var text:String=previous[n][1]
@@ -295,12 +295,12 @@ func _roll(k:float) -> void:
 		if unit_index<0:continue
 		var decimals:=pair[0].get_slice(".",1).length() if "." in pair[0] else 0
 		var format:="%%.%df"%decimals
-		metrics[n].text = format%lerpf(pair[0].to_float(),pair[1].to_float(),k)+pair[1].substr(unit_index)
+		L10n.assign(metrics[n],format%lerpf(pair[0].to_float(),pair[1].to_float(),k)+pair[1].substr(unit_index))
 	if steps.size()>quote[3]:
 		steps[quote[3]].color=Color(1,1,1,.18).lerp(hub.SKY,k)
 	if is_instance_valid(slot_step):slot_step.color=Color(hub.DARK,.24).lerp(hub.DARK,k)
 	if is_instance_valid(level_text):
-		level_text.text="LV.%d"%(int(quote[3])+int(k>.36))
+		L10n.assign(level_text,"LV.%d"%(int(quote[3])+int(k>.36)))
 		level_text.modulate=Color.WHITE.lerp(hub.SKY,sin(PI*k))
 		level_text.scale=Vector2.ONE*(1.+.09*sin(PI*k))
 

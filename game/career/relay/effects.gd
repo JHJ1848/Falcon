@@ -233,7 +233,7 @@ func hud(h):
 	if time<drive.title_until:
 		var top:float=h.notice_top()+38.
 		if game.run.notice_age<1.5 or game.airfield.time<game.airfield.hint_until:top+=35.
-		if not h.compact:top=maxf(215.,top)
+		if not h.flight_compact:top=maxf(215.,top)
 		h.hud_note(drive.title,top,drive._tint,16,minf(1.,(drive.title_until-time)*4.))
 	if h.immersive and time>4. and drive.flash<=0.:return
 	var count:=Build.metric(stage,p,game.run)
@@ -243,7 +243,8 @@ func hud(h):
 	if done:color=h.WARN if timed else h.PHOSPHOR
 	var goal:="%.1fs"%maxf(0.,stage.goal-count) if timed else "%d / %d"%[int(count),stage.goal]
 	var text:String=("合约  " if b.contract else "")+Build.TARGETS[stage.event]+"   "+goal
-	var y:=107. if h.compact else (156. if Profile.fps_meter else 130.)
+	h.begin_readouts()
+	var y:=107. if h.flight_compact else (156. if Profile.fps_meter else 130.)
 	h.readout_text(Vector2(28,y),265,text,16,color,h.bold)
 	if drive.wind>0. and not b.has("weather"):
 		var left:=Vector2(223.,y-6.)
@@ -265,6 +266,7 @@ func hud(h):
 	if p.relay_free:active+="免耗 %.1fs"%maxf(0.,drive.free_until-time)
 	if time<3. and active=="" and b.last_title!="":active="已装配   "+b.last_title if b.last_title!="拆解补给" else "零件已回收"
 	if active!="":h.readout_text(Vector2(28,y+45.),286,active,15,h.AMBER,h.bold)
+	h.end_readouts()
 
 func _burst(h):
 	var u:float=1.-drive.flash/.6

@@ -1,4 +1,4 @@
-"""Package a local Falcon release candidate. No publishing or production keys."""
+"""Build Falcon releases. Signing the feed and publishing are separate steps."""
 import argparse
 import hashlib
 import json
@@ -12,6 +12,11 @@ import struct
 import subprocess
 import tempfile
 import zipfile
+
+if __package__:
+    from . import channel
+else:
+    import channel
 
 ROOT = Path(__file__).resolve().parents[2]
 GAME = ROOT / "game"
@@ -75,7 +80,7 @@ def import_game(cmd, work):
         run(args, log)
 
 
-def documents():
+def documents(with_updater=False):
     release = (PRESS / "RELEASE.md").read_text("utf-8").replace("](../career/", "](")
     guide = (CAREER / "试玩说明.txt").read_bytes()
     check("v" + VERSION in release and VERSION.encode() in guide, "Update the release notes and guide first")
@@ -83,13 +88,18 @@ def documents():
         check(META[field] in release, f"Outdated developer {field}")
     credits = (CAREER / "夜隼素材来源.md").read_text("utf-8").replace(
         "](../../tools/", f"]({META['homepage']}/blob/v{VERSION}/tools/")
-    return {
+    docs = {
         "RELEASE.md": release.encode(), "试玩说明.txt": guide, "夜隼素材来源.md": credits.encode(),
         "装配与远航.md": (CAREER / "装配与远航.md").read_bytes(),
         "GODOT_LICENSES.txt": (CAREER / "GODOT_LICENSES.txt").read_bytes(),
         "audio.json": (CAREER / "audio.json").read_bytes(),
         **{p: (PRESS / p).read_bytes() for p in ["OFL-NotoSansSC.txt", "launch.png", "developer.png"]},
     }
+    if with_updater:
+        go_root = subprocess.check_output([os.environ.get("GOEXE", "go"), "env", "GOROOT"],
+                                          text=True, creationflags=HIDE).strip()
+        docs["Go-LICENSE.txt"] = (Path(go_root) / "LICENSE").read_bytes()
+    return docs
 
 
 def verify_archive(file):
@@ -115,11 +125,13 @@ def desktop(platform, exe, dest, docs):
         else:
             source.seek(struct.unpack_from("<I", head, 60)[0])
             check(head[:2] == b"MZ" and source.read(6) == b"PE\0\0d\x86", "Expected Windows x86-64")
+    target = platform + "-x86_64"
+    helper = channel.compile_helper(target, exe.parent / channel.HELPER[target])
     with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED, compresslevel=3) as bundle:
-        for file in [exe, pck]:
+        for file in [exe, pck, helper]:
             info = zipfile.ZipInfo.from_file(file, "Nightfalcon/" + file.name)
             info.create_system = 3
-            info.external_attr = (stat.S_IFREG | (0o755 if file == exe else 0o644)) << 16
+            info.external_attr = (stat.S_IFREG | (0o755 if file != pck else 0o644)) << 16
             info.compress_type = zipfile.ZIP_DEFLATED
             with file.open("rb") as src, bundle.open(info, "w") as dst:
                 shutil.copyfileobj(src, dst, 1024 * 1024)
@@ -129,7 +141,7 @@ def desktop(platform, exe, dest, docs):
 
 
 def windows_setup(iscc, source, output, docs):
-    """Only package the two checked game files and the published notices."""
+    """Only package the checked game files and updater and the published notices."""
     name = STEM + "-Windows-x86_64-Setup"
     dest = output / (name + ".exe")
     with tempfile.TemporaryDirectory(dir=output) as temp:
@@ -169,12 +181,28 @@ def macos(src, dest, docs):
         zip_doc(bundle, "", docs)
 
 
-def android(src, dest, docs, sdk_build, preview_key):
-    # The preview identifier and key must be independent of any future store release.
-    check(preview_key and preview_key.is_file(), "Supply --preview-key (Android debug.keystore)")
-    check(preview_key.resolve().is_relative_to(ROOT) is False, "Keep signing keys outside the project")
-    java = Path(os.environ["JAVA_HOME"]) / "bin" / ("java.exe" if os.name == "nt" else "java")
-    sign = [java, "-jar", sdk_build / "lib" / "apksigner.jar"]
+def installer_dex(work, sdk_build):
+    """An additional standard DEX, called through Godot 4.7 JavaClassWrapper."""
+    platform = sdk_build.parents[1] / "platforms/android-36/android.jar"
+    jdk = Path(os.environ["JAVA_HOME"]) / "bin"
+    source = ROOT / "tools/release/android/FalconInstaller.java"
+    with tempfile.TemporaryDirectory(dir=work) as tmp:
+        classes = Path(tmp)
+        run([jdk / "javac", "-encoding", "UTF-8", "--release", "8", "-cp", platform, "-d",
+             classes, source], work / "javac.log")
+        run([jdk / "java", "-cp", sdk_build / "lib/d8.jar", "com.android.tools.r8.D8", "--release",
+             "--lib", platform, "--min-api", "24", "--output", classes,
+             *sorted(classes.rglob("*.class"))], work / "d8.log")
+        dex = (classes / "classes.dex").read_bytes()
+        check(b"Lio/github/jhj1848/falcon/FalconInstaller;" in dex and b"PackageInstaller" in dex,
+              "Missing Android update bridge")
+        return dex
+
+
+def assemble_android(src, docs, sdk_build):
+    """Prepare and validate an unsigned APK without opening signing keys."""
+    from mobile_pack import check_apk
+    check_apk(src)
     work = src.parent
     unsigned = work / "assembled.apk"
     aligned = work / "aligned.apk"
@@ -182,6 +210,8 @@ def android(src, dest, docs, sdk_build, preview_key):
     with zipfile.ZipFile(unsigned, "a") as apk:
         data = json.loads(apk.read("assets/brand/release.json"))
         check(data == META, "Expected developer card in APK")
+        check("classes2.dex" not in apk.namelist(), "Review template DEX layout")
+        apk.writestr("classes2.dex", installer_dex(work, sdk_build), compress_type=zipfile.ZIP_STORED)
         root = "res/mipmap-anydpi-v26/"
         if root + "themed_icon.xml" not in apk.namelist() and root + "icon.xml" in apk.namelist():
             # Godot 4.7 uses the themed XML for icon.xml but leaves the former
@@ -189,8 +219,21 @@ def android(src, dest, docs, sdk_build, preview_key):
             apk.writestr(root + "themed_icon.xml", apk.read(root + "icon.xml"))
         zip_doc(apk, "assets/notices/", docs)
     align = sdk_build / ("zipalign.exe" if os.name == "nt" else "zipalign")
-    aapt = sdk_build / ("aapt2.exe" if os.name == "nt" else "aapt2")
     run([align, "-f", "-P", "16", "4", unsigned, aligned], work / "align.log")
+    run([align, "-c", "-P", "16", "4", aligned], work / "verify-unsigned-alignment.log")
+    return aligned
+
+
+def android(src, dest, docs, sdk_build, preview_key):
+    # The preview identifier and key must be independent of any future store release.
+    check(preview_key and preview_key.is_file(), "Supply --preview-key (Android debug.keystore)")
+    check(preview_key.resolve().is_relative_to(ROOT) is False, "Keep signing keys outside the project")
+    java = Path(os.environ["JAVA_HOME"]) / "bin" / ("java.exe" if os.name == "nt" else "java")
+    sign = [java, "-jar", sdk_build / "lib" / "apksigner.jar"]
+    work = src.parent
+    aligned = assemble_android(src, docs, sdk_build)
+    align = sdk_build / ("zipalign.exe" if os.name == "nt" else "zipalign")
+    aapt = sdk_build / ("aapt2.exe" if os.name == "nt" else "aapt2")
     run([*sign, "sign", "--ks", preview_key, "--ks-key-alias", "androiddebugkey",
          "--ks-pass", "pass:android", "--key-pass", "pass:android", "--v4-signing-enabled", "false",
          "--out", dest, aligned], work / "sign.log")
@@ -202,7 +245,9 @@ def android(src, dest, docs, sdk_build, preview_key):
                 "versionName='" + VERSION + "'", "application-label:'" + META["title"] + "'",
                 "native-code: 'arm64-v8a'"]
     check(all(item in manifest for item in required), "Unexpected APK manifest")
-    check("uses-permission:" not in manifest, "Review requested Android permissions")
+    permissions = set(re.findall(r"uses-permission(?:-sdk-\d+)?: name='([^']+)'", manifest))
+    check(permissions == {"android.permission.INTERNET", "android.permission.REQUEST_INSTALL_PACKAGES"},
+          "Review requested Android permissions: " + str(permissions))
     with zipfile.ZipFile(dest) as apk:
         abis = {name.split("/")[1] for name in apk.namelist() if name.startswith("lib/")}
         check(abis == {"arm64-v8a"}, f"Unexpected ABIs: {abis}")
@@ -230,7 +275,7 @@ def main():
         check(not opts.preview_key.resolve().is_relative_to(out), "Move test key outside release folder")
     for directory in [work, out]:
         directory.mkdir(exist_ok=True, parents=True)
-    docs = documents()
+    docs = documents(with_updater=bool({"linux", "windows"}.intersection(opts.platform)))
     cmd = [opts.godot, "--headless", "--audio-driver", "Dummy", "--path", GAME]
     version = run([opts.godot, "--version"], work / "version.log").strip()
     check(version.startswith("4.7.2.stable"), f"Expected Godot 4.7.2 stable, got {version}")

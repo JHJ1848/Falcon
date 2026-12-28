@@ -15,29 +15,37 @@ var touch_look := Vector2.ZERO
 
 static func rotate_hint()->String:
 	var down:=Profile.invert_y
-	if Profile.touch_ui:return "左杆下拉" if down else "左杆上推"
+	if Profile.pad_hint:return "左摇杆下拉" if down else "左摇杆上推"
+	if Profile.touch_hint:return "摇杆下拉" if down else "摇杆上推"
 	match Profile.steering_mode:
 		Profile.Steering.KEYBOARD:return "按 S" if down else "按 W"
 		Profile.Steering.DRAG:return "左键下拖" if down else "左键上拖"
 	return "鼠标下移" if down else "鼠标上移"
 
 static func power_hint()->String:
-	if Profile.touch_ui:return "按住推力"
+	if Profile.touch_hint:return "按住推力"
 	return ["按住左键","按住 Shift","按住右键"][Profile.steering_mode]
 
+static func launch_hint(deck:bool)->String:
+	if Profile.touch_hint:return "按住推力弹射起飞" if deck else "按住推力滑跑"
+	var lever:="按住 RT" if Profile.pad_hint else power_hint()
+	return ("%s    弹射起飞" if deck else "%s    推进")%lever
+
 static func hint(assist:bool)->String:
-	if Profile.touch_ui:return "左杆操纵    按住推力加速    松杆回中"
+	if Profile.touch_hint:return "摇杆操纵    按住推力加速    松杆回中"
+	if Profile.pad_hint:return "左摇杆微调    LB 手动接管" if assist else "左摇杆转向    RT 加力"
 	match Profile.steering_mode:
 		Profile.Steering.KEYBOARD:return "WASD 驾驶    Shift 加力    F1 切档"
 		Profile.Steering.DRAG:return "左键拖动    右键加力    松开回中"
 	return "鼠标微调    F1 手动接管" if assist else "鼠标转向    左键加力    右键回中"
 
-static func describe(rows:Array):
-	if Profile.touch_ui:
+static func describe(rows:Array,airframe:=0):
+	if Profile.touch_hint:
 		var extra:=rows.size()==10
-		rows.assign([["左杆","控制转弯与俯仰"],["滑动空白处","环顾，松开复位"],
-			["推力","按住加速"],["制动","按住减速"],["更多 · 镜头","切换视角"],["自动 / 手动","切换辅助驾驶"],
-			["更多","仪表、摄影与回放"],["技能","轻触释放，显示冷却"]])
+		rows.assign([["摇杆","控制转弯与俯仰"],["滑动空白处","环顾，松开复位"],
+			["推力","按住加速"],["制动","按住减速"],["镜头","切换视角"],["更多 · 飞控","切换辅助驾驶"],
+			["收翼","点按收放" if Profile.sweep_toggle else "按住收翼"],["技能","轻触释放，显示冷却"]])
+		if airframe!=0:rows[6]=["更多 · 座舱","切换至驾驶舱"]
 		if extra:rows.append_array([["进近 / 补给","返航引导 / 停稳补给"],["更多","呼叫、地标、特技与襟翼"]])
 		return
 	if Profile.steering_mode==Profile.Steering.DIRECT:return
@@ -76,7 +84,8 @@ func set_flying(on:bool):
 func handle(event:InputEvent):
 	if not enabled:return
 	var scheme:int=Profile.steering_mode
-	if event is InputEventMouse and Profile.touch_ui and event.device==InputEvent.DEVICE_ID_EMULATION:return
+	if event is InputEventMouse and Profile.touch_ui:
+		if event.device==InputEvent.DEVICE_ID_EMULATION or not Profile.Layout.preview.is_empty():return
 	if event is InputEventMouseMotion:
 		if scheme==Profile.Steering.DIRECT:
 			var delta:Vector2=event.relative*Vector2(1.,-1.)/TRAVEL

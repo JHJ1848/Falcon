@@ -6,6 +6,7 @@ const MenuAudio=preload("res://menu/menu_audio.gd")
 const STAGES=preload("res://career/stages.gd")
 const ROUTES=preload("res://menu/routes.gd")
 const LIVERIES=preload("res://menu/liveries.gd")
+const SkillBadge=preload("res://systems/skill_badge.gd")
 const SOFTWARE=preload("res://menu/software.gd")
 const Systems=preload("res://systems/avionics.gd")
 const Instruments=preload("res://career/instrument_style.gd")
@@ -33,6 +34,10 @@ var view:TextureRect
 var models=preload("res://menu/hangar/aircraft_pool.gd").new(self)
 var pending_bay:=""
 var bay_meter:ColorRect
+var transfer
+var transferring:bool:
+	get:return is_instance_valid(transfer) and transfer.waiting
+var _handoff:=false
 var bench=preload("res://menu/hangar/bench_controls.gd").new(self)
 var page=""
 var buttons={}
@@ -86,6 +91,8 @@ func _ready():
 		return
 	get_tree().auto_accept_quit=false
 	get_window().min_size=Vector2i(800,450)
+	Profile.activity_changed.connect(_menu_activity)
+	foreground=not Profile.interrupted
 	menu_cap()
 	regular.font_names=PackedStringArray(["Microsoft YaHei UI","Microsoft YaHei","PingFang SC","Noto Sans CJK SC","SimHei"])
 	for face in [regular,bold,mono]:face.fallbacks=[preload("res://brand/NotoSansSC-Falcon.ttf")]
@@ -121,6 +128,9 @@ func _ready():
 	shade.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	add_child(shade)
 	shade.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	transfer=preload("res://menu/transfer.gd").new()
+	transfer.hub=self
+	add_child(transfer)
 	part=Profile.last_part
 	prefetch=Prefetch.new()
 	# A scene can be replaced while a resource is still being read.
@@ -128,11 +138,18 @@ func _ready():
 	tree_exiting.connect(prefetch.release)
 	resized.connect(layout)
 	legacy_review=args.has("--impact") or args.has("--showcase") or args.has("--hangar-test")
-	using_pad=not Input.get_connected_joypads().is_empty()
+	using_pad=Profile.pad_hint
+	Profile.input_source.changed.connect(_source_changed)
 	var initial=Profile.return_page
 	Profile.return_page=""
-	show_page(initial if initial in ["routes","bay","explore","pilot","operations"] else "home")
+	if initial=="bay" and DisplayServer.get_name()!="headless" and not legacy_review:
+		show_page("home")
+		_bay_requested("bay")
+	else:show_page(initial if initial in ["routes","bay","explore","pilot","operations"] else "home")
 	prefetch.prepare.call_deferred()
+	Updates.changed.connect(_refresh_release)
+	Updates.notification.connect(_notify_release)
+	Updates.menu_ready.call_deferred()
 	if Profile.isolated and (args.has("--career-test") or args.has("--career-film") or args.has("--career-review")) and not get_tree().root.has_node("Review"):
 		var runner=load("res://career/review.gd").new()
 		runner.name="Review"
@@ -142,16 +159,23 @@ func _ready():
 		runner.name="Review"
 		get_tree().root.add_child.call_deferred(runner)
 		
+var _last_safe:Rect2
+
 func layout():
 	if not is_instance_valid(screen):return
 	if bench and bench.device=="mouse":bench.cancel()
-	var ratio=minf(size.x/1280.,size.y/720.)
+	var safe:=Profile.Layout.safe(size)
+	_last_safe=safe
+	var ratio=minf(safe.size.x/1280.,safe.size.y/720.)
 	screen.scale=Vector2.ONE*ratio
-	screen.position=(size-Vector2(1280,720)*ratio)*.5
+	screen.position=safe.get_center()-Vector2(640,360)*ratio
+	transfer.scale=screen.scale
+	transfer.position=screen.position
 	if ratio>0.:shade.material.set_shader_parameter("frame_scale",size/(Vector2(1280,720)*ratio))
 	if is_instance_valid(view) and view.get_parent()==self:
 		view.scale=screen.scale
 		view.position=screen.position
+	if page=="touch_layout" and is_instance_valid(board):board.reflow()
 	film.size=Vector2(1280,720)*maxf(size.x/1280.,size.y/720.)
 	film.position=(size-film.size)*.5
 
@@ -160,16 +184,17 @@ func _notification(what):
 	if what==NOTIFICATION_WM_MOUSE_EXIT and bench:
 		if bench.device=="mouse":bench.cancel()
 		if is_instance_valid(view):view.end_drag()
-	if what in [NOTIFICATION_WM_WINDOW_FOCUS_OUT,NOTIFICATION_APPLICATION_FOCUS_OUT] and bench:
+	if what in [NOTIFICATION_WM_WINDOW_FOCUS_OUT,NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED] and bench:
 		bench.cancel()
 		if is_instance_valid(view):view.lose_focus()
 	if what==NOTIFICATION_WM_CLOSE_REQUEST and is_inside_tree() and is_instance_valid(film):
 		shutdown()
-	if what==NOTIFICATION_APPLICATION_FOCUS_OUT or what==NOTIFICATION_APPLICATION_FOCUS_IN:
-		if not is_instance_valid(film) or Profile.isolated:return
-		foreground=what==NOTIFICATION_APPLICATION_FOCUS_IN
-		playback()
-		menu_cap()
+
+func _menu_activity(active:bool):
+	if not is_instance_valid(film):return
+	foreground=active
+	playback()
+	menu_cap()
 
 func menu_cap():
 	# The 30 fps backdrop has its own playback clock. Keep input and UI
@@ -234,7 +259,6 @@ func label(parent,x,y,w,h,txt,pt=18,col=INK,font=null,align=HORIZONTAL_ALIGNMENT
 	# In particular a full history page has dozens of labels. Recompute
 	# each control's theme once, after all its overrides are installed.
 	t.begin_bulk_theme_override()
-	t.text=txt
 	t.add_theme_font_override("font",regular if not font else font)
 	t.add_theme_font_size_override("font_size",pt)
 	t.add_theme_color_override("font_color",col)
@@ -247,7 +271,9 @@ func label(parent,x,y,w,h,txt,pt=18,col=INK,font=null,align=HORIZONTAL_ALIGNMENT
 		t.add_theme_constant_override("shadow_outline_size",1)
 	t.end_bulk_theme_override()
 	t.clip_text=true
-	return box(parent,t,x,y,w,h)
+	box(parent,t,x,y,w,h)
+	L10n.assign(t,txt)
+	return t
 
 func icon(parent,id,x,y,w,h,col=INK):
 	var tex=TextureRect.new()
@@ -306,8 +332,8 @@ func _pointer_nav(enabled:bool):
 func key_button(parent,id,x,y,w,h,title,glyph="",active=false,pt=19,help="",radius=20):
 	var b=Button.new()
 	b.name="Key_"+id
-	b.accessibility_name=help if title=="" else title
-	b.tooltip_text=help
+	b.accessibility_name=L10n.ui(help if title=="" else title)
+	b.tooltip_text=L10n.ui(help)
 	b.begin_bulk_theme_override()
 	for state in ["normal","hover","pressed","disabled","focus","hover_pressed"]:
 		b.add_theme_stylebox_override(state,empty_style)
@@ -418,6 +444,10 @@ func show_page(which:String,focus=""):
 			board=ROUTES.new() if page=="routes" else EXPLORE.new()
 			box(screen,board,0,0,1280,720)
 			board.setup(self)
+		"updates":
+			board=preload("res://updates/panel.gd").new()
+			box(screen,board,0,0,1280,720)
+			board.setup(self)
 		"about":
 			board=preload("res://menu/about.gd").new()
 			box(screen,board,0,0,1280,720)
@@ -432,6 +462,10 @@ func show_page(which:String,focus=""):
 			board.setup(self)
 		"bay","look":bay()
 		"fleet":fleet()
+		"touch_layout":
+			board=preload("res://menu/touch_editor.gd").new()
+			box(screen,board,0,0,1280,720)
+			board.setup(self)
 		"settings":
 			if current=="home":option_group=0
 			board=OPTIONS.new()
@@ -441,35 +475,43 @@ func show_page(which:String,focus=""):
 	if focus=="":
 		match page:
 			"home":focus="fly"
+			"touch_layout":focus="save_layout"
 			"workshop":focus=board.initial
 			"routes","explore":focus=board.key_for(board.selected)
 			"liveries":focus="paint"+str(board.selected)
 			"bay","look":focus="slot"+str(selected_slot())
 			"fleet":focus="plane"+str(Profile.active)
-			"settings","pilot","operations","about":focus=board.initial
+			"settings","pilot","operations","about","updates":focus=board.initial
 			"buy","quit":focus="back"
+	if current!=page and not Profile.still and not _handoff:
+		screen.modulate.a=.78
+		screen.create_tween().tween_property(screen,"modulate:a",1.,.09)
 	if page=="home" and focus in MORE_KEYS:_set_more(true,focus)
 	elif buttons.has(focus) and not buttons[focus].disabled:buttons[focus].grab_focus()
 
 var playhead:ColorRect
 var more_panel:Control
-const MORE_KEYS := ["bench","about","sound","motion"]
+const MORE_KEYS := ["bench","about","sound","motion","updates"]
 func _cancel_bay():
 	if is_instance_valid(bay_meter):bay_meter.queue_free()
 	bay_meter=null
 	pending_bay=""
+	if not _handoff:transfer.stop()
 
 func _bay_requested(id:String):
 	var frame:int=Profile.active if id=="bay" else id.right(1).to_int()
 	prefetch.warm_airframe(frame)
-	if models.ready_for(frame) or not buttons.has(id) or page not in ["home","fleet"]:
+	if models.ready_for(frame) or page not in ["home","fleet","buy"]:
 		_open_bay(id,frame)
 		return
 	# A quick click can beat idle preparation. Keep the current controls
 	# live and show completed stations on the command that started it.
 	pending_bay=id
-	var button:Button=buttons[id]
-	bay_meter=line(button,8,button.size.y-4,2,2,SKY)
+	var button:Button=buttons.get(id,buttons.get("back"))
+	if button:bay_meter=line(button,8,button.size.y-4,2,2,SKY)
+	transfer.start(frame,"战机预览" if id.begins_with("look") else "机库")
+	prefetch.has_aircraft(frame)
+	hangar_audio.preview()
 
 func _open_bay(id:String,frame:int):
 	if id.begins_with("look"):
@@ -486,7 +528,14 @@ func _prepare_bay(dt:float):
 	if changing or not foreground:return
 	if not pending_bay.is_empty():
 		var frame:int=Profile.active if pending_bay=="bay" else pending_bay.right(1).to_int()
-		if models.advance(frame,bay_meter):_open_bay(pending_bay,frame)
+		var done:=models.advance(frame,bay_meter)
+		transfer.track(prefetch.aircraft_progress(frame),models.finished_stations(frame))
+		if done:
+			_handoff=true
+			_open_bay(pending_bay,frame)
+			_handoff=false
+			transfer.finish()
+			ScoreAudio.depart(preload("res://sounds/feedback/latch.wav"),-16.)
 	elif page in ["pilot","fleet"]:
 		models.advance_cards()
 	elif page=="home" and not Profile.touch_ui:
@@ -494,6 +543,8 @@ func _prepare_bay(dt:float):
 
 func _process(dt):
 	if not menu_audio:return
+	# A landscape flip can move the notch without resizing the window.
+	if Profile.touch_ui and Profile.Layout.safe(size)!=_last_safe:layout()
 	_prepare_bay(dt)
 	var playing:=not changing and film.visible and not film.paused and film.is_playing() and hangar_audio.audible()
 	menu_audio.film.mix(dt,film.stream_position,playing,page!="home")
@@ -503,11 +554,9 @@ func _process(dt):
 		playhead.size.x=132.*clampf(film.stream_position/(length if length>0. else 26.4),0.,1.)
 	if is_instance_valid(preview_help):
 		preview_help.visible=not is_instance_valid(receipt)
-		preview_help.text="右摇杆旋转" if using_pad else "拖动旋转    /    滚轮缩放"
+		L10n.assign(preview_help,"右摇杆旋转" if using_pad else ("拖动旋转" if Profile.touch_hint else "拖动旋转    /    滚轮缩放"))
 	if using_pad and is_instance_valid(view):
-		var pads=Input.get_connected_joypads()
-		if pads.is_empty():return
-		var axis=Vector2(Input.get_joy_axis(pads[0],JOY_AXIS_RIGHT_X),Input.get_joy_axis(pads[0],JOY_AXIS_RIGHT_Y))
+		var axis=Profile.input_source.right_stick()
 		if axis.length()>.22:
 			view.orbit(axis*dt*Vector2(2.,1.5))
 
@@ -532,11 +581,11 @@ func home():
 	insignia.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	box(screen,insignia,52,32,60,44)
 	line(screen,128,42,1,24,Color(INK,.48))
-	var aircraft=key_button(screen,"fleet",141,28,192,52,"","",false,18,"战机列表",8)
+	var aircraft=key_button(screen,"fleet",141,28,230,52,"","",false,18,"战机列表",8)
 	label(aircraft,13,0,73,52,f.id,17,SKY,mono)
-	label(aircraft,85,0,62,52,f.name,19,INK,bold)
-	icon(aircraft,"cycle",153,17,18,18,MUTED)
-	aircraft.accessibility_name="战机列表，当前"+f.name
+	label(aircraft,85,0,107,52,f.name,19,INK,bold)
+	icon(aircraft,"cycle",195,17,18,18,MUTED)
+	aircraft.accessibility_name=L10n.ui("战机列表，当前"+f.name)
 	key_button(screen,"pilot",848,28,186,52,"飞行员  Lv.%02d"%Profile.logbook.rank(),"medal",false,16,"档案与个性化",8)
 	var more=key_button(screen,"more",1048,28,107,52,"","",false,16,"更多",8)
 	for j in 3:line(more,14,19+j*6,13 if j==2 else 19,2,SKY)
@@ -575,12 +624,40 @@ func home():
 	home_progress(more_panel,route)
 	line(more_panel,24,149,338,1,Color(INK,.22))
 	key_button(more_panel,"bench",12,159,362,53,"发动机试车","0",false,17,"",8)
-	key_button(more_panel,"about",12,214,362,53,"关于","chip",false,17,"开发者名片与版本",8)
+	key_button(more_panel,"about",12,214,362 if Updates.platform=="" else 170,53,"关于","chip",false,17,"开发者名片与版本",8)
+	if Updates.platform!="":
+		key_button(more_panel,"updates",190,214,184,53,"更新中心","cycle",false,17,"检查更新与下载",8)
+		var badge=key_button(screen,"release",914,91,314,48,"","",false,16,"查看版本更新",10)
+		var bg=badge.get_child(0)
+		bg.show()
+		bg.material.set_shader_parameter("tint",Color(.025,.078,.118,.78))
+		icon(badge,"cycle",15,13,22,22,SKY)
+		release_text=label(badge,44,0,256,48,"",16,INK,bold,HORIZONTAL_ALIGNMENT_CENTER)
 	key_button(more_panel,"sound",12,271,170,54,"开启声音" if Profile.muted else "静音","mute" if Profile.muted else "volume",false,16,"",8)
 	key_button(more_panel,"motion",190,271,184,54,"播放背景" if Profile.still else "暂停背景","play" if Profile.still else "pause",false,16,"",8)
 	line(more_panel,212,328,132,2,Color(INK,.23))
 	playhead=line(more_panel,212,328,1,2,SKY)
 	more_panel.hide()
+	_refresh_release()
+
+var release_text:Label
+func _notify_release():
+	if page=="home" and not changing and Updates.should_prompt():show_page("updates")
+
+func _refresh_release():
+	if page!="home" or not buttons.has("release") or not is_instance_valid(release_text):return
+	var visible_now:bool=not more_panel.visible and Updates.alert()
+	buttons.release.visible=visible_now
+	if not visible_now:return
+	var msg:String="可用更新    v%s"%Updates.release.get("version","")
+	match Updates.state:
+		"downloading":msg="正在下载    %d%%"%floori(100.*Updates.done/Updates.asset.size)
+		"verifying":msg="正在验证安装包"
+		"paused":msg="下载已暂停"
+		"failed":msg="更新未完成"
+		"ready":msg="已就绪    /    安装更新"
+		"confirmed":msg="更新成功    v%s"%Updates.version
+	L10n.assign(release_text,msg)
 
 var more_label:Label
 var more_motion:Tween
@@ -589,9 +666,10 @@ func _set_more(open:bool,focus:="bench"):
 	more_panel.position.x=842.
 	more_panel.modulate.a=1.
 	more_panel.visible=open
-	more_label.text="收起" if open else "更多"
-	buttons.more.accessibility_name="收起更多选项" if open else "更多选项"
-	buttons.more.tooltip_text=buttons.more.accessibility_name
+	_refresh_release()
+	L10n.assign(more_label,"折叠" if open else "更多")
+	buttons.more.accessibility_name=L10n.ui("收起更多选项" if open else "更多选项")
+	buttons.more.tooltip_text=L10n.ui(buttons.more.accessibility_name)
 	for id in buttons:
 		if id!="more" and id not in MORE_KEYS:
 			buttons[id].focus_mode=Control.FOCUS_NONE if open else Control.FOCUS_ALL
@@ -634,12 +712,16 @@ func bay():
 	bench.aircraft_title=box(screen,Control.new(),292,32,390,54)
 	line(bench.aircraft_title,0,12,1,30,Color(INK,.28))
 	label(bench.aircraft_title,23,0,175,54,f.id+"   "+f.name,22,INK,bold)
-	label(bench.aircraft_title,200,0,171,54,f.type,16,MUTED)
+	label(bench.aircraft_title,186,0,115,54,f.type,15,MUTED)
+	for slot in 2:
+		SkillBadge.mount(bench.aircraft_title,i,slot,Rect2(303.+slot*45.,5.,43.,43.),"" if Profile.touch_ui else "QE"[slot])
 	var details=key_button(screen,"details",697,37,158,49,"","",false,16,"",12)
 	icon(details,"tune",15,14,21,21,SKY)
 	details_caption=label(details,46,0,106,49,"",16,INK,bold)
 	view=models.take(self,i,0,0,1280,720)
-	move_child(view,screen.get_index())
+	# A parked preview already precedes the new screen. Moving it forward to
+	# screen.get_index() swaps them, putting its drag target over every button.
+	if view.get_index()>screen.get_index():move_child(view,screen.get_index())
 	view.position=screen.position
 	view.scale=screen.scale
 	view.toggle_instruments.connect(bench.toggle_instruments)
@@ -656,7 +738,7 @@ func bay():
 		LIVERIES.sample(self,colors,i,style,14,15,31,18)
 		label(colors,53,0,40,48,"涂装",17,INK,bold)
 		label(colors,98,0,46,48,Profile.PAINT_NAMES[style],15,SKY,bold)
-		colors.accessibility_name="战机涂装，当前"+Profile.PAINT_NAMES[style]
+		colors.accessibility_name=L10n.ui("战机涂装，当前"+Profile.PAINT_NAMES[style])
 	slot_bar=null
 	refresh_parts()
 
@@ -670,10 +752,10 @@ func set_details(open:bool,animate:=true):
 	details_open=open
 	view.details_open=open
 	tray.visible=open
-	var tip:="收起" if open else ("性能" if page=="look" else "改装")
-	details_caption.text=tip+("" if Profile.touch_ui else ("   L3" if using_pad else "   F4"))
-	buttons.details.accessibility_name=tip+"部件详情"
-	buttons.details.tooltip_text=buttons.details.accessibility_name
+	var tip:="折叠" if open else ("性能" if page=="look" else "改装")
+	L10n.assign(details_caption,tip+("" if Profile.touch_hint else ("   L3" if using_pad else "   F4")))
+	buttons.details.accessibility_name=L10n.ui(tip+"部件详情")
+	buttons.details.tooltip_text=L10n.ui(buttons.details.accessibility_name)
 	if tray_motion and tray_motion.is_valid():tray_motion.kill()
 	tray.position.x=908.
 	tray.modulate.a=1.
@@ -721,7 +803,7 @@ func refresh_parts():
 		var hint=title+"   LV.%d / %d"%[level,limit]
 		var b=key_button(slot_bar,"slot"+str(n),51,y,188,h,title,spec.icon if software else str(n),current,16,hint,7)
 		if not current:b.get_child(0).material.set_shader_parameter("borderless",true)
-		b.accessibility_name=hint
+		b.accessibility_name=L10n.ui(hint)
 		var ink=DARK if current else SKY
 		var w=39./limit
 		for k in limit:
@@ -762,6 +844,7 @@ func software_details(i:int):
 	var w=274./spec.prices.size()
 	for n in spec.prices.size():bench.steps.append(line(tray,26+n*w,100,w-3,4,SKY if n<lv else Color(1,1,1,.18)))
 	var diagram=SOFTWARE.new()
+	diagram.frame=i
 	diagram.module=module
 	diagram.level=lv
 	box(tray,diagram,26,123,274,132)
@@ -868,20 +951,24 @@ func fleet():
 		look.focus_mode=Control.FOCUS_ALL
 		look.mouse_filter=Control.MOUSE_FILTER_STOP
 		look.mouse_default_cursor_shape=CURSOR_POINTING_HAND
-		look.tooltip_text="查看"+f.name+"模型"
-		look.accessibility_name=look.tooltip_text
+		look.tooltip_text=L10n.ui("查看"+f.name+"模型")
+		look.accessibility_name=L10n.ui(look.tooltip_text)
 		look.pressed.connect(act.bind("look"+str(i)))
 		buttons["look"+str(i)]=look
 		icon(card,"full",333,229,17,17,MUTED)
 		var tips=["夜隼独有收翼加速，滚转与俯仰变慢","平飞加力速度高，适合直线冲刺","滚转灵活，持续加力时间长"]
 		label(card,26,246,335,28,tips[i],16,INK,bold)
-		label(card,26,274,335,24,preload("res://systems/abilities.gd").pair(i),15,SKY,bold)
-		line(card,26,301,332,1,Color(1,1,1,.2))
+		for slot in 2:
+			var spec:Dictionary=SkillBadge.Skills.KIT[2*i+slot]
+			var x:=23+slot*166
+			SkillBadge.mount(card,i,slot,Rect2(x,274,44,44),"" if Profile.touch_ui else "QE"[slot])
+			label(card,x+49,278,115,34,spec.title,15,spec.color,bold)
+		line(card,26,321,332,1,Color(1,1,1,.2))
 		var values=TUNING.fleet_stats(i)
 		for j in 3:
 			var x=26+116*j
-			label(card,x,312,108,24,["平飞加力","加力时长","滚转上限"][j],15,MUTED)
-			label(card,x,337,110,29,values[j],19,SKY,mono)
+			label(card,x,325,108,24,["平飞加力","加力时长","滚转上限"][j],15,MUTED)
+			label(card,x,347,110,29,values[j],19,SKY,mono)
 		line(card,26,379,332,1,Color(1,1,1,.2))
 		var cond="本机已通关 %d 次"%Profile.runs[i]
 		var budget="已应用「%s」涂装"%Profile.PAINT_NAMES[Profile.paint[i]]
@@ -974,6 +1061,10 @@ func launch_operation(id:int,variant:int):
 		navigate("FreeFlight",id)
 
 func navigate(target,mission:=-1):
+	var feature:="missions" if mission>=0 else ("exploration" if target=="FreeFlight" else ("relay" if Profile.stage_id==9 else "career"))
+	if target!="Bench" and Updates.blocks(feature):
+		show_page("updates")
+		return
 	Profile.operation=mission
 	changing=true
 	menu_audio.depart(target,mission)
@@ -983,6 +1074,7 @@ func navigate(target,mission:=-1):
 	if Profile.manual and Profile.stage_id>=0:target="Career"
 	var scene_path="res://"+target+".tscn"
 	if target not in ["Career","FreeFlight"]:
+		transfer.start(Profile.active,"发动机试车" if target=="Bench" else "准备起飞",false)
 		open_scene.call_deferred(scene_path)
 		return
 	departing=true
@@ -1006,10 +1098,18 @@ func navigate(target,mission:=-1):
 		launch_failed(scene_path)
 
 func open_scene(scene_path:String):
-	await prefetch.drain()
-	if get_tree().change_scene_to_file(scene_path)!=OK:launch_failed(scene_path)
+	departing=true
+	await get_tree().process_frame
+	var packed=await prefetch.take(scene_path)
+	departing=false
+	if quit_after_load:
+		changing=false
+		shutdown()
+		return
+	if not packed or get_tree().change_scene_to_packed(packed)!=OK:launch_failed(scene_path)
 
 func launch_failed(scene_path:String):
+	transfer.stop()
 	changing=false
 	ScoreAudio.departure.stop()
 	hangar_audio.denied()
@@ -1019,7 +1119,13 @@ func launch_failed(scene_path:String):
 
 func act(id:String):
 	if changing or id=="upgrade":return
-	if page=="workshop":
+	if page=="updates" and Updates.state in ["staging","installing","permission"]:return
+	if page=="updates" and id!="back":
+		menu_audio.command(page,id)
+		board.act(id)
+		return
+	if id=="release":id="updates"
+	if page in ["workshop","touch_layout"]:
 		board.act(id)
 		return
 	if page in ["bay","look"] and id=="workshop":
@@ -1151,15 +1257,27 @@ func act(id:String):
 					var bought=Profile.select(pending)
 					if bought:hangar_audio.purchase(true)
 					else:hangar_audio.denied()
-					show_page("bay")
+					_bay_requested("bay")
 					if bought:notify_change("已解锁并切换至    "+Profile.catalog[pending].name)
 				"quit":shutdown(true)
 		_:show_page(id)
 
+func _source_changed():
+	using_pad=Profile.pad_hint
+	if is_instance_valid(board) and board.has_method("refresh_hints"):board.refresh_hints()
+
 func _input(e):
 	if changing:return
+	Profile.input_source.observe(e)
+	if pending_bay!="":
+		var dismiss:bool=e.is_action_pressed("ui_cancel") or (e is InputEventJoypadButton and e.pressed and e.button_index==JOY_BUTTON_B)
+		if (e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT or e is InputEventScreenTouch) and e.pressed:
+			dismiss=transfer.CANCEL.has_point(transfer.get_global_transform_with_canvas().affine_inverse()*e.position)
+		if dismiss:act("back")
+		get_viewport().set_input_as_handled()
+		return
 	if e is InputEventMouseMotion or e is InputEventMouseButton:
-		models.idle_time=0.
+		if e is InputEventMouseButton:models.idle_time=0.
 		_pointer_nav(true)
 	elif e is InputEventKey or e is InputEventJoypadButton or (e is InputEventJoypadMotion and absf(e.axis_value)>.25):
 		_pointer_nav(false)
@@ -1169,13 +1287,11 @@ func _input(e):
 			_set_more(false)
 			get_viewport().set_input_as_handled()
 			return
-	if e is InputEventJoypadButton or (e is InputEventJoypadMotion and absf(e.axis_value)>.25):using_pad=true
-	elif e is InputEventKey or e is InputEventMouseButton:using_pad=false
 	if page in ["bay","look"] and screen.visible and ((e is InputEventKey and e.keycode==KEY_F4 and not e.alt_pressed) or (e is InputEventJoypadButton and e.button_index==JOY_BUTTON_LEFT_STICK)):
 		if e.is_pressed() and not e.is_echo():act("details")
 		get_viewport().set_input_as_handled()
 		return
-	if page=="workshop" and board.handle(e):
+	if page in ["workshop","touch_layout"] and board.handle(e):
 		get_viewport().set_input_as_handled()
 		return
 	if page in ["bay","look"] and e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_M:

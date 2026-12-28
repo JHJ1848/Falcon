@@ -34,9 +34,9 @@ def run(tag,args,width):
     log=work/('release_'+tag+'.log')
     cmd=[exe,'--audio-driver','Dummy','--single-threaded-scene','--disable-vsync','--max-fps','30',
         '--position','-4300,-2200','--resolution',f'{width}x{width*9//16}','--fixed-fps','30',
-        '--quit-after','4000','--',*args.split()]
+        '--quit-after','12000','--',*args.split()]
     with log.open('w',encoding='utf8') as f:
-        process=call(cmd,stdout=f,stderr=subprocess.STDOUT,cwd=W)
+        process=call(cmd,stdout=f,stderr=subprocess.STDOUT,cwd=W,timeout=240)
     text=log.read_text('utf8',errors='replace')
     assert process.returncode==0 and 'ERROR' not in text and 'WARNING:' not in text,log.name
     marker={'station':'BENCH_QA','legacy':'FLIGHT_VERIFY','bay':'NATIVE_REVIEW true'}.get(tag,'CRASH_REVIEW true' if tag.startswith('hit_') else 'CAREER_CHECK true')

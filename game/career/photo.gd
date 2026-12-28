@@ -218,16 +218,18 @@ func _draw():
 	var cx:=size.x*.5
 	if _until>0:
 		draw_style_box(_box,Rect2(cx-178,27,356,43))
-		draw_string(regular,Vector2(cx-176,55),_message,HORIZONTAL_ALIGNMENT_CENTER,352,16,INK)
+		L10n.draw(self,regular,Vector2(cx-176,55),_message,HORIZONTAL_ALIGNMENT_CENTER,352,16,INK)
 	if not chrome:return
-	var w:=minf(1122.,size.x-38.)
-	var left:=cx-.5*w
-	var y:=size.y-81.
+	var area:=Layout.safe(size)
+	var w:=minf(1122.,area.size.x-38.)
+	var left:=area.get_center().x-.5*w
+	var y:=area.end.y-81.
 	draw_style_box(_box,Rect2(left,y,w,56))
-	draw_string(bold,Vector2(left+19,y+34),"自由" if free_lens else "摄影",HORIZONTAL_ALIGNMENT_LEFT,50,17,INK)
+	L10n.draw(self,bold,Vector2(left+19,y+34),"自由" if free_lens else "摄影",HORIZONTAL_ALIGNMENT_LEFT,50,17,INK)
 	var data:="%.0f°   ·   %.1f m"%[fov,eye.distance_to(_base) if free_lens else reach]
-	draw_string(gauge,Vector2(left+73,y+34),data,HORIZONTAL_ALIGNMENT_LEFT,145,17,SKY)
+	L10n.draw(self,gauge,Vector2(left+73,y+34),data,HORIZONTAL_ALIGNMENT_LEFT,145,17,SKY)
 	var text:="F 自由镜头   左拖 环绕   右拖 构图   滚轮 远近   Q/E 视角   A/D 旋转   G 网格   R 复位   H 隐藏   Enter 拍照   Esc 返回"
 	if free_lens:text="F 环绕   WASD 移动   Q/E 升降   Shift 快   Ctrl 慢   拖动 转向   滚轮 变焦   G 网格   H 隐藏   Enter 拍照   Esc 返回"
-	if Profile.touch_ui:text="单指环绕     双指缩放     轻触拍照保存画面"
-	draw_string(regular,Vector2(left+198,y+34),text,HORIZONTAL_ALIGNMENT_RIGHT,w-220,16,INK)
+	if Profile.touch_hint:text="单指环绕     双指缩放     轻触拍照保存画面"
+	elif Profile.pad_hint:text="A  拍照    Y  复位    B  返回"
+	L10n.draw(self,regular,Vector2(left+198,y+34),Profile.binding_hint(text),HORIZONTAL_ALIGNMENT_RIGHT,w-220,16,INK)

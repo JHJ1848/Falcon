@@ -5,6 +5,8 @@ var game
 var effect:=ShaderMaterial.new()
 var wake:=MultiMeshInstance3D.new()
 var _station:=-1
+# Submit the transparent wash once on deck. Avoid first-use compilation on throttle.
+var _first_pass:=true
 
 func build(flight):
 	game=flight
@@ -17,6 +19,7 @@ func build(flight):
 	mm.use_custom_data=true
 	mm.mesh=QuadMesh.new()
 	mm.instance_count=18 if Profile.low_fx() else 48
+	if Profile.touch_ui:mm.instance_count=[14,24,32][Profile.graphics]
 	mm.custom_aabb=AABB(Vector3(-13.,-4.,-2.),Vector3(26.,13.,36.))
 	var rng:=RandomNumberGenerator.new()
 	rng.seed=891
@@ -30,8 +33,9 @@ func advance(agl:float):
 	var p=game.pilot
 	var field=game.airfield
 	var strength:=smoothstep(.13,1.,field.thrust)*(1.-smoothstep(3.,10.,agl))
-	visible=not p.failed and not p.victory and p.engine.enabled and strength>.006
+	visible=not p.failed and not p.victory and p.engine.enabled and (strength>.006 or _first_pass)
 	if not visible:return
+	_first_pass=false
 	var pose:Transform3D=game.ship.global_transform
 	var single:bool=p.systems.left_out
 	global_transform=pose.translated_local(Vector3(1.468 if single else 0.,0.,6.39))

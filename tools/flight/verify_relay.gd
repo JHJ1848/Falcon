@@ -189,7 +189,7 @@ func _click(button:Button,mouse:=MOUSE_BUTTON_LEFT):
 		root.push_input(e,true)
 
 func _transition(g):
-	for i in 10:
+	for i in (10 if DisplayServer.get_name()=="headless" else 480):
 		await process_frame
 		if not g.transition:break
 	check(not g.transition and not g.supply and not g.overlay.visible,"departure closes terminal")
@@ -203,6 +203,8 @@ func _launch(g):
 		seen[a.phase]=true
 		if g.pilot.clock!=0.:break
 		g._simulate(Vector4.ZERO if a.expedite else Vector4(0.,float(a.vr),0.,1.))
+	# An unattended test leg explicitly selects autothrottle after rotation.
+	g.pilot.throttle_trim=-1.
 	check(seen.has(a.Phase.ROLL) and seen.has(a.Phase.CLIMB) and a.enroute and g.pilot.clock==0. and not g.pilot.failed,"real departure before scoring")
 
 func _supply(g):
@@ -229,7 +231,8 @@ func _supply(g):
 	# Headless skips full terrain loads. Exercise the actual queue with
 	# small resident assets including a pick before the next frame.
 	var held:Array=loader.held
-	loader._load_batches(["res://career/relay/audio/hover.wav","res://career/relay/audio/appear.wav","res://career/relay/audio/lock.wav"])
+	var stub:=DisplayServer.get_name()=="headless"
+	if stub:loader._load_batches(["res://career/relay/audio/hover.wav","res://career/relay/audio/appear.wav","res://career/relay/audio/lock.wav"])
 	check(loader.moving and held.size()<=1,"background request budget")
 	var before:float=g.pilot.clock
 	var original=b.offers[1]
@@ -245,6 +248,24 @@ func _supply(g):
 	g._process(.05)
 	check(g.pilot.clock==before and b.locked==1 and d.phase==d.OFFERS,"chart preserves stop")
 	# Known offers let the test exercise input, assembly and skip regardless of balancing.
+	b.offers.assign(["delay","vector","reserve"])
+	d._offers(true)
+	var first=d.cards[0]
+	var spare=d.cards[2]
+	check(first._icons[0].visible and first._icons[1].visible and spare._icons[0]._id==2*g.airframe+1 and not spare._icons[1].visible,"airframe skill preview")
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--proof="):
+			for i in 20:await RenderingServer.frame_post_draw
+			root.get_texture().get_image().save_png(arg.trim_prefix("--proof="))
+	var press:=InputEventMouseButton.new()
+	press.button_index=MOUSE_BUTTON_LEFT
+	press.position=first.get_global_rect().get_center()
+	press.pressed=true
+	root.push_input(press,true)
+	first.step(.45,true)
+	press.pressed=false
+	root.push_input(press,true)
+	check(first._expanded and not b.has("delay") and d.phase==d.OFFERS,"hold for details never installs")
 	b.offers.assign(["shield","vector","charge"])
 	d._offers(true)
 	check(d.cards[2].preview=="45%  →  100%","charge compares actual departure energy")
@@ -256,6 +277,12 @@ func _supply(g):
 	var old_parts:int=b.parts
 	_key(KEY_M)
 	check(b.bay.repair and b.parts==old_parts,"service projection")
+	d.service.animate(.6)
+	check(d.service.indicators[b.bay.selection].y==1.,"repair indicator matches projection")
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--proof="):
+			for i in 5:await RenderingServer.frame_post_draw
+			root.get_texture().get_image().save_png(arg.trim_prefix("--proof=").get_basename()+"-service.png")
 	_key(KEY_2)
 	check(b.bay.cost()==0 and b.bay.selection==1,"airframe clears uncommitted order")
 	_key(KEY_B)
@@ -264,12 +291,13 @@ func _supply(g):
 	_key(KEY_SPACE)
 	check(g._standby==null and loader.visible and loader.get_parent() is CanvasLayer,"reuse the prepared departure on a quick pick")
 	await _transition(g)
-	check(held.size()==3,"quick pick completes the queued batches exactly once")
+	check(held.size()==3 if stub else (held.size()>10 and held.has(load(profile.AIRFRAMES[1]))),"quick pick completes the queued batches exactly once")
 	if g.stage.leg!=1:return
 	check(g.airframe==1 and profile.active==0 and g.relay_fx.shell.get_parent()==g.ship,"swap to KX without changing profile")
+	check(is_equal_approx(g.pilot.energy,.45) and g.stage.region==1,"energy assigned on deck at basin")
 	_launch(g)
 	check(g.pilot.computer.relay_authority>1. and g.jets.relay_vector>0. and b.picks==1,"selection installed once")
-	check(is_equal_approx(g.pilot.energy,.45) and g.stage.region==1,"hand-off to basin")
+	check(g.pilot.engine.used>0. and g.pilot.energy>=0. and g.pilot.energy<=1.,"physical basin departure")
 	g.action("pause")
 	g.overlay.buttons.build.pressed.emit()
 	check(g.paused and d.visible and d.source=="pause","pause chart")
@@ -530,7 +558,7 @@ func _effects(g):
 	g._finish_leg_once()
 	g._show_result()
 	var standby=g._standby
-	standby._load_batches(["res://career/relay/audio/hover.wav","res://career/relay/audio/appear.wav"])
+	if DisplayServer.get_name()=="headless":standby._load_batches(["res://career/relay/audio/hover.wav","res://career/relay/audio/appear.wav"])
 	var pending:Array=standby.held
 	g.action("finish")
 	for i in 8:

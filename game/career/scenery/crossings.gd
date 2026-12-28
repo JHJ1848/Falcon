@@ -51,10 +51,12 @@ func _crossing(slot:int,free:bool):
 	size=[128.,113.,108.][region]
 	valley.bridges.append(station)
 	valley.mark(["海峡斜拉桥","红岩拱桥","冰川高架桥"][region],center,5.)
-	structure=b.paint(["a84d39","7c4431","858b91"][region],.12,.58)
+	# Reuse the weathered steel pipeline already drawn on the route. A unique
+	# triplanar StandardMaterial was compiling only on entering bridge range.
+	structure=b._coating(["a84d39","7c4431","858b91"][region],.12,1.12,4.2)
 	pier=b.paint(["b2b4ae","b39880","969a9a"][region],.04,.83)
-	cables=b.paint("d0cec5",.22,.56)
-	rebar=b.paint("4d4a44",.23,.68)
+	cables=b._coating("d0cec5",.22,.64)
+	rebar=b._coating("4d4a44",.23,1.17)
 	deck=b.paint("4b4f52",.09,.71)
 	b.shift=Transform3D(Basis.IDENTITY,center)
 	var lx=_terminus(-1.)

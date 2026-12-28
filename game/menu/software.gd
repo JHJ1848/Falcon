@@ -6,8 +6,15 @@ const Tuning=preload("res://menu/tuning.gd")
 const CYAN=Color("80eaff")
 const WARM=Color("ffbd72")
 const DIM=Color(.55,.78,.88,.4)
+const Badge=preload("res://systems/skill_badge.gd")
+var frame:int
 var module:int
 var level:int
+
+func _ready():
+	if module!=Systems.SCHEDULER:return
+	for i in 2:
+		Badge.mount(self,frame,i,Rect2(44+i*100,23,86,86),"" if Profile.touch_ui else "QE"[i],level)
 
 static func comparison(frame:int,index:int,upgrade:bool)->Array:
 	var lv:int=Profile.software[frame][index]
@@ -67,12 +74,7 @@ func _draw():
 			draw_circle(Vector2(24,26),4,CYAN,true,-1.,true)
 			draw_polyline(PackedVector2Array([Vector2(230,17),Vector2(241,22),Vector2(232,30)]),CYAN,2.,true)
 		Systems.SCHEDULER:
-			for i in 2:
-				var at:=Vector2(87+100*i,66)
-				var tone:=CYAN if i==0 else WARM
-				draw_arc(at,36,0,TAU,60,DIM,2.,true)
-				draw_arc(at,36,-PI*.5,PI*(.37+.32*i+.14*level),56,tone,4.,true)
-				draw_string(ThemeDB.fallback_font,at+Vector2(-17,8), "QE"[i],HORIZONTAL_ALIGNMENT_CENTER,34,23,tone)
+			draw_line(Vector2(124,66),Vector2(150,66),CYAN,1.4)
 		Systems.RECOVERY:
 			for i in 12:
 				var x:float=33.+17.*i

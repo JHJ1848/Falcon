@@ -11,6 +11,22 @@ const WINDOW := [
 ]
 const FLANGE := Plane(Vector3.BACK, -5.641)
 
+# Pre-cut in tools/hangar/bake_shell.gd. The GPU has no reason to copy
+# stock vertices back to the CPU for a hole shared by all paint schemes.
+static func fit(ship:Node3D,frame:int):
+	var data:Resource=load("res://menu/hangar/shell_%d.res"%frame)
+	for key in data.get_meta_list():
+		var node:=ship.find_child(String(key),true,false) as MeshInstance3D
+		var cut:Mesh=data.get_meta(key)
+		var indices:PackedInt32Array=cut.get_meta("source_layers")
+		if not cut.surface_get_material(0):
+			for i in indices.size():
+				cut.surface_set_material(i,node.mesh.surface_get_material(indices[i]))
+		node.mesh=cut
+	ship.find_child("SM_Canopy",true,false).hide()
+	if frame==1:ship.find_child("SM_Radome",true,false).hide()
+	ship.set_meta("hangar_pressure_shell",true)
+
 static func prepare(ship: Node3D, frame: int) -> void:
 	if ship.has_meta("hangar_pressure_shell"):
 		return

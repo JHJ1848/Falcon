@@ -11,10 +11,11 @@ config_version=5
 [application]
 
 config/name="夜隼 · Falcon"
+config/name_localized={"en": "Nightfalcon", "zh": "夜隼 · Falcon"}
 config/use_custom_user_dir=true
 config/custom_user_dir_name="Godot/app_userdata/夜隼 · 裂谷穿行"
 config/custom_user_dir_name.linux="godot/app_userdata/夜隼 · 裂谷穿行"
-config/version="0.1.0-rc.2"
+config/version="0.1.0"
 config/icon="res://brand/icon.png"
 config/windows_native_icon="res://brand/falcon.ico"
 config/macos_native_icon="res://brand/falcon.icns"
@@ -28,9 +29,11 @@ boot_splash/fullsize=false
 
 [autoload]
 
+L10n="*res://i18n/language.gd"
 Profile="*res://menu/profile.gd"
 RenderQuality="*res://quality.gd"
 ScoreAudio="*res://career/score.gd"
+Updates="*res://updates/service.gd"
 
 [display]
 
@@ -40,7 +43,10 @@ window/size/window_width_override=1280
 window/size/window_height_override=720
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
-window/handheld/orientation=0
+window/handheld/orientation=4
+window/ios/hide_home_indicator=true
+window/ios/hide_status_bar=true
+window/ios/suppress_ui_gesture=true
 
 [gui]
 
@@ -54,6 +60,7 @@ enabled=PackedStringArray()
 [rendering]
 
 renderer/rendering_method.mobile="mobile"
+rendering_device/driver.ios="metal"
 textures/vram_compression/import_etc2_astc=true
 textures/vram_compression/import_s3tc_bptc=true
 anti_aliasing/quality/msaa_3d.mobile=0

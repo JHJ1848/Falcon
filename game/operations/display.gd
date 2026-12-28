@@ -11,6 +11,7 @@ var flash := surface(SHADE, EDGE, 10)
 var insignia: Texture2D
 
 func setup(operation) -> void:
+	self_modulate.a=Profile.hud_alpha
 	task = operation
 	game = task.game
 	regular = game.hud.regular
@@ -26,12 +27,14 @@ func _process(_dt: float) -> void:
 	visible = is_instance_valid(task) and task.elapsed > 0. and not task.finished and not game.paused
 
 func _draw() -> void:
+	if Profile.hud_off:return
 	if not is_instance_valid(task) or task.finished or task.elapsed <= 0. or game.paused or game.pilot.failed:
 		return
-	if compact and task.id == Catalog.EMERGENCY and game.airfield.on_ground():
+	if flight_compact and task.id == Catalog.EMERGENCY and game.airfield.on_ground():
 		# On touchdown the runway owns the left readout. The deadline still
 		# matters until the aircraft comes to a complete stop.
 		var left: float = task.limit - task.elapsed
+		begin_readouts()
 		readout_text(Vector2(28., 96.), 190., stopwatch(left), 17, WARN if left < 10. else SKY)
 		return
 	match task.id:
@@ -44,22 +47,23 @@ func _draw() -> void:
 		Catalog.EMERGENCY:
 			if task.faults and not game.airfield.guidance:
 				_beacon(task.target, AMBER, "着陆区")
+	begin_readouts()
 	_meter()
 	if task.toast_until > task.elapsed:
-		if compact:
-			readout_text(Vector2(28.,122.),300.,task.toast,15,WARN if task.warning else OKAY,bold)
+		if flight_compact:
+			readout_text(Vector2(28.,122.),265.,task.toast,15,WARN if task.warning else OKAY,bold)
 			return
 		var origin := Vector2(24, 286)
 		draw_style_box(flash, Rect2(origin, Vector2(306,39)))
-		draw_string(bold, origin+Vector2(12,26), task.toast, HORIZONTAL_ALIGNMENT_CENTER, 282, 16,
+		L10n.draw(self,bold, origin+Vector2(12,26), task.toast, HORIZONTAL_ALIGNMENT_CENTER, 282, 16,
 			WARN if task.warning else OKAY)
 
 func _meter() -> void:
 	var tint := OKAY if task.good else SKY
 	var clock: float = game.pilot.clock if task.id == Catalog.GHOST else task.elapsed
 	var remaining: float = task.limit - clock
-	if compact:
-		# This is the only mission title and clock in the compact layouts.
+	if flight_compact:
+		# This is the only mission title and clock in the flight_compact layouts.
 		var deadline:=WARN if remaining<10. else tint
 		var show_title:bool=not immersive or task.elapsed<3.
 		wash(Rect2(0.,19.,328.,85. if show_title else 64.),false,.62)
@@ -68,31 +72,34 @@ func _meter() -> void:
 			readout_text(Vector2(53.,41.),130.,Catalog.TITLES[task.id],15,INK,bold)
 		var y:=66. if show_title else 41.
 		var goal:String=task.headline
-		readout_text(Vector2(28.,y),273.,goal,16,INK,bold)
-		readout_text(Vector2(164. if show_title else 297.,41.),89.,stopwatch(remaining),17,deadline,gauge,HORIZONTAL_ALIGNMENT_RIGHT)
+		readout_text(Vector2(28.,y),266. if show_title else 157.,goal,16,INK,bold)
+		readout_text(Vector2(188. if show_title else 192.,41.),89.,stopwatch(remaining),17,deadline,gauge,HORIZONTAL_ALIGNMENT_RIGHT)
 		hud_rule(Vector2(28.,y+9.),Vector2(252.,y+9.),Color(INK,.26),2.)
 		var fill:=clampf(task.progress,0.,1.)
 		if fill>.001:hud_rule(Vector2(28.,y+9.),Vector2(28.+224.*fill,y+9.),deadline,2.)
 		if not (game.airfield.guidance and task.id==Catalog.EMERGENCY):
-			readout_text(Vector2(28.,y+30.),290.,task.cue,15,tint,bold)
+			readout_text(Vector2(28.,y+30.),265.,task.cue,15,tint,bold)
 		return
 	draw_style_box(plate, Rect2(24, 145, 306, 133))
 	draw_texture_rect(insignia, Rect2(43,161,21,21), false, tint)
-	draw_string(bold, Vector2(74,178), Catalog.TITLES[task.id], HORIZONTAL_ALIGNMENT_LEFT, 135, 17, INK)
-	draw_string(gauge, Vector2(205,179), stopwatch(remaining), HORIZONTAL_ALIGNMENT_RIGHT, 106, 19,
+	L10n.draw(self,bold, Vector2(74,178), Catalog.TITLES[task.id], HORIZONTAL_ALIGNMENT_LEFT, 135, 17, INK)
+	L10n.draw(self,gauge, Vector2(205,179), stopwatch(remaining), HORIZONTAL_ALIGNMENT_RIGHT, 106, 19,
 		WARN if remaining < 10. else tint)
-	draw_string(bold, Vector2(43,209), task.headline, HORIZONTAL_ALIGNMENT_LEFT, 270, 18, INK)
+	L10n.draw(self,bold, Vector2(43,209), task.headline, HORIZONTAL_ALIGNMENT_LEFT, 270, 18, INK)
 	draw_rect(Rect2(43,222,268,4), EDGE)
 	draw_rect(Rect2(43,222,268*clampf(task.progress,0.,1.),4), tint)
-	draw_string(regular, Vector2(43,255), task.cue, HORIZONTAL_ALIGNMENT_LEFT, 270, 15, tint)
+	L10n.draw(self,regular, Vector2(43,255), task.cue, HORIZONTAL_ALIGNMENT_LEFT, 270, 15, tint)
 
 func _line(a: Vector2, b: Vector2, tint: Color, width := 1.9) -> void:
 	draw_line(a,b,Color(SHADE,.67 * tint.a),width + 2.,true)
 	draw_line(a,b,tint,width,true)
 
 func _label(at: Vector2, text: String, tint: Color) -> void:
-	draw_string_outline(bold, at-Vector2(110,0), text, HORIZONTAL_ALIGNMENT_CENTER, 220, 15, 4, SHADE)
-	draw_string(bold, at-Vector2(110,0), text, HORIZONTAL_ALIGNMENT_CENTER, 220, 15, tint)
+	var half:=minf(110.,.5*bold.get_string_size(L10n.ui(text),HORIZONTAL_ALIGNMENT_LEFT,-1,15).x+4.)
+	at=guidance_label(at,half)
+	if not at.is_finite():return
+	L10n.outline(self,bold, at-Vector2(110,0), text, HORIZONTAL_ALIGNMENT_CENTER, 220, 15, 4, SHADE)
+	L10n.draw(self,bold, at-Vector2(110,0), text, HORIZONTAL_ALIGNMENT_CENTER, 220, 15, tint)
 
 # Behind-camera bearings stay meaningful even with the player's head turned.
 # For an off-screen target draw a chevron instead of projecting through Z=0.

@@ -33,6 +33,7 @@ func pulse(k):
 
 func press(id,wait=10):
 	var hub=get_tree().current_scene
+	await wait_for_page(hub)
 	if hub.has_method("_set_more") and hub.page=="home" and id!="more" and ((id in hub.MORE_KEYS)!=hub.more_panel.visible):
 		await press("more")
 	var b=hub.buttons[id]
@@ -50,6 +51,23 @@ func press(id,wait=10):
 		click.pressed=down
 		get_viewport().push_input(click,true)
 	await frames(wait+3)
+	if id in ["fly","launch"] and OS.get_cmdline_user_args().has("--departures"):return
+	await wait_for_page(hub)
+
+# Real loading duration varies with the shader cache and the worker budget.
+# Preserve the same viewport clicks, even when assembly outlasts a fixed delay.
+func wait_for_page(hub):
+	var tree=get_tree()
+	var until:=Time.get_ticks_msec()+30000
+	var waited:=false
+	while is_instance_valid(hub) and hub.is_inside_tree() and hub.has_method("_set_more") and (hub.changing or hub.transferring):
+		if Time.get_ticks_msec()>=until:
+			check(false,"menu load timed out")
+			return
+		waited=true
+		await tree.process_frame
+	if not tree.current_scene:await tree.scene_changed
+	if waited or not is_instance_valid(hub) or hub!=tree.current_scene:await frames(3)
 
 # Drive the production gesture, including release after commit. A simple tap
 # still exercises cancellation and must leave the account unchanged.
@@ -90,7 +108,14 @@ func fly_over_ridge(game,top:float):
 	var range_left:float=p.actual.distance_to(p.destination)
 	var altitude:=lerpf(p.destination.y+65.,top,smoothstep(500.,2100.,range_left))
 	var climb:=clampf((altitude-p.actual.y-p.speed*p.heading.y*.46)/230.,-.52,.71)
-	move_stick(game,Vector2(0.,climb if absf(climb)>.01 else 0.))
+	# A real runway exit retains the current heading. Steer toward the
+	# finish instead of assuming the initial bearing already points at it.
+	var turn:=0.
+	if p.has_method("track_velocity"):
+		var line:Vector3=p.destination-p.actual
+		var course:Vector3=p.track_velocity()
+		turn=clampf(angle_difference(atan2(course.x,-course.z),atan2(line.x,-line.z))*6.,-.79,.79)
+	move_stick(game,Vector2(turn if absf(turn)>.002 else 0.,climb if absf(climb)>.01 else 0.))
 
 func checks():
 	# These laps deliberately bypass every gate using unrestricted steering.
@@ -201,7 +226,7 @@ func showcase():
 	await press("fly",110)
 	await snap("course")
 	await frames(78)
-	await pulse(KEY_ESCAPE)
+	await leave_classic()
 	await frames(29)
 	print("NATIVE_SHOWCASE_COMPLETE")
 	get_tree().current_scene.shutdown()
@@ -334,6 +359,17 @@ func impact():
 		await frames(15)
 		await pulse(KEY_P)
 		check(not game.crash and game.demo and game.ship.visible,"interrupt")
+	await leave_classic()
 	print("CRASH_REVIEW ",not fail)
-	await pulse(KEY_ESCAPE)
 	get_tree().current_scene.shutdown()
+
+func leave_classic():
+	var flight=get_tree().current_scene
+	await pulse(KEY_ESCAPE)
+	# Escape opens Pause on a live flight. The demo and result screens
+	# already returned to the hangar on the first key press.
+	if is_instance_valid(flight) and flight.classic_paused:
+		flight.exit_classic()
+		await get_tree().scene_changed
+		await frames(4)
+	check(get_tree().current_scene.has_method("shutdown"),"left classic")

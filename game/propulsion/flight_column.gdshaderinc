@@ -21,14 +21,14 @@ float downstream(float z) {
 }
 
 vec2 section(float f) {
-	// The exit is an ellipse cut by moving side petals. Short-axis mixing
-	// grows much faster. Rounded, weakly four-lobed shocks disappear as
+	// The exit is an ellipse cut by moving side petals. The minor axis
+	// catches up downstream. Rounded, weakly four-lobed shocks disappear as
 	// the two shear layers entrain ambient air.
 	if (design == 1) return vec2(1. - .284 * smoothstep(.035, .52, f));
 	if (design == 2) {
 		float transition = smoothstep(.0, .67, f);
 		float opening = 1. + .17 * overload + .09 * vector_mode.y - .21 * vector_mode.x;
-		return vec2(1.+(.245*f-.102*transition)*opening,1.+(.53*transition+.248*f)*opening);
+		return vec2(1.+(.139*f+.038*transition)*opening,1.+(.16*transition+.142*f)*opening);
 	}
 	return vec2(1. + .051 * sin(4.72 * f));
 }
@@ -38,7 +38,7 @@ float radius_at(vec2 xy, float f) {
 	if (design != 2) return r;
 	vec2 sq = xy * xy;
 	float layers = smoothstep(.0,.095,f)*(1.-smoothstep(.13,.59,f));
-	return mix(r,sqrt(sqrt(dot(sq,sq)+.59*sq.x*sq.y)),layers);
+	return mix(r,sqrt(sqrt(dot(sq,sq)+.59*sq.x*sq.y)),layers*.40);
 }
 
 void fragment() {
@@ -139,7 +139,7 @@ void fragment() {
 			float response = smoothstep(.0,.054,f)*(1.-smoothstep(.19,.81,f));
 			float across = cos(5.18*station + noise_seed*.28);
 			float shear = cos(8.39*station + .46 + curl.y*.86);
-			vec2 core_uv = uv * (vec2(.91,1.04) + response*vec2(.14*across,.19*shear)*cell_gain);
+			vec2 core_uv = uv * (vec2(.98,.98) + response*vec2(.10*across,.13*shear)*cell_gain);
 			core_r = radius_at(core_uv,f);
 			float fold = abs(uv.x)*.82 + abs(uv.y)*.43;
 			float oblique = abs(fract(station+.5+.13*curl.y)-.5)*1.64;
@@ -229,7 +229,7 @@ void fragment() {
 		if (z < z_min - 1.35) continue;
 		float f = design == 2 ? downstream(z) : z / span_z;
 		vec2 ellipse = shape * section(f);
-		if (design == 2) ellipse *= vec2(1.+.064*cos(float(i)*2.11),1.-.083*cos(float(i)*2.11));
+		if (design == 2) ellipse *= vec2(1.+.015*cos(float(i)*2.11),1.-.028*cos(float(i)*2.11));
 		// Project the circle in its local section, then measure distance
 		// normal to the ellipse in the ray's image plane. This is continuous
 		// through a grazing view, where the ellipse becomes a line segment.
@@ -243,6 +243,7 @@ void fragment() {
 		float x = dot(d, vec2(-tangent.y, tangent.x));
 		float y = (dot(d, tangent) * dir.z - transverse * to_center.z) * inv_len;
 		float radius = aperture * (.315 + .081 * projection + .047 * mixer - .131 * f) * (1. + .048 * sin(phase * 17.5 + float(i) * 5.3));
+		if (design == 2) radius *= 1.12 - .07*f;
 		if (secondary > .0) radius *= 1. + secondary * ((i % 2 == 0) ? .42 : -.13);
 		float eccentricity = max(.075, cos_theta);
 		vec2 circle = vec2(x, y / eccentricity);
@@ -271,7 +272,9 @@ void fragment() {
 		float fade = cell_gain * (1. - smoothstep(.224 + .068 * liner + .063 * vanes, .906 + .065 * lip, f)) * align;
 		if (design == 1) fade *= .87 + .10 * cos(float(i) * 3.14159);
 		if (design == 2) {
-			disk *= 1. - .48 * smoothstep(.16, .60, f);
+			// A softer recompression shoulder surrounds the bright shock rim.
+			ring += .26 * exp(-.117*error*error/(width*width) - 48.*plane_gap*plane_gap);
+			disk *= 1.12 - .48 * smoothstep(.16, .60, f);
 			fade *= 1.05 + .19 * vector_mode.y;
 		}
 		shocks = max(shocks, vec3(ring, disk, disk * (1. - smoothstep(.13, .69, f))) * fade);

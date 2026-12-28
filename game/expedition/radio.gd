@@ -12,6 +12,7 @@ var _at:=Vector2(24.,147.)
 
 func _ready():
 	mouse_filter=MOUSE_FILTER_IGNORE
+	self_modulate.a=Profile.hud_alpha
 	regular=game.hud.regular
 	bold=game.hud.bold
 	gauge=game.hud.gauge
@@ -23,18 +24,18 @@ func _process(_dt:float):
 	if visible:queue_redraw()
 
 func _button()->String:
-	if Profile.touch_ui:return "J"
-	return "RS" if game.controller and game.controller.device>=0 else "J"
+	if Profile.touch_hint:return "•"
+	return "R3" if Profile.pad_hint else "J"
 
 func _text(x:float,y:float,w:float,s:String,pt:int,tint:Color,font:Font,right:=false):
-	if compact:
+	if flight_compact:
 		readout_text(_at+Vector2(x,y),w,s,pt,tint,font,HORIZONTAL_ALIGNMENT_RIGHT if right else HORIZONTAL_ALIGNMENT_LEFT)
 		return
-	draw_string(font,_at+Vector2(x,y),s,HORIZONTAL_ALIGNMENT_RIGHT if right else HORIZONTAL_ALIGNMENT_LEFT,w,pt,tint)
+	L10n.draw(self,font,_at+Vector2(x,y),s,HORIZONTAL_ALIGNMENT_RIGHT if right else HORIZONTAL_ALIGNMENT_LEFT,w,pt,tint)
 
 func _keycap(y:float):
 	draw_style_box(_key,Rect2(_at+Vector2(15.,y-17.),Vector2(23.,22.)))
-	draw_string(gauge,_at+Vector2(15.,y),_button(),HORIZONTAL_ALIGNMENT_CENTER,23,14,SKY)
+	L10n.draw(self,gauge,_at+Vector2(15.,y),_button(),HORIZONTAL_ALIGNMENT_CENTER,23,14,SKY)
 
 func _symbol(center:Vector2,id:int,color:Color):
 	var at:=_at+center
@@ -76,7 +77,7 @@ func _wind(y:float):
 	for sign_ in [-1.,1.]:
 		draw_line(center+dir*8.,center+dir.rotated(sign_*1.35)*5.,SKY,1.8,true)
 	var tint:=WARN if host.cloud>.41 or wind.length()>10. else MUTED
-	_text(47.,y,190.,"%.1f m/s   ·   %s"%[wind.length(),climate.label],14,tint,regular)
+	_text(47.,y,145.,"%.1f m/s   ·   %s"%[wind.length(),climate.label],14,tint,regular)
 	var minute:=floori(climate.hour*60.)
 	_text(195.,y,67.,"%02d:%02d"%[minute/60,minute%60],15,SKY,gauge,true)
 
@@ -125,26 +126,31 @@ func _bar(t:float,tint:Color):
 	if t>.002:draw_line(start,start+Vector2.RIGHT*245.*clampf(t,0.,1.),tint,3.)
 
 func _draw():
+	if Profile.hud_off:return
 	if not host or not host.on_station or host.silent():return
 	var task=host.encounters
 	var idle:bool=task.state==Events.IDLE and task.selected<0
-	_at=Vector2(11.,12.) if compact else Vector2(24.,147.)
-	var expanded:bool=not compact or game.flight_display.drawer_open or (Profile.touch_ui and game.touch_deck.drawer_visible())
+	_at=Vector2(11.,12.) if flight_compact else Vector2(24.,147.)
+	if Profile.touch_ui:_at+=data_origin()
+	var expanded:bool=game.touch_deck.drawer_visible() if Profile.touch_ui else (not flight_compact or game.flight_display.drawer_open)
 	var wind_alert:bool=host.weather.enabled and (host.cloud>.41 or host.wind.length()>10.)
-	if compact:
+	if flight_compact:
 		if idle and not expanded:
+			if Profile.touch_ui and not immersive:
+				_text(16.,30.,245.,game.stage.area,17,INK,bold)
+				_text(16.,55.,253.,"地标   %d / 3    + %d CR"%[game.run.count_marks(),game.run.paid],15,SKY,regular)
+				if wind_alert:_wind(83.)
+				elif game.pilot.clock<4.:_text(16.,83.,255.,"更多 · 呼叫    搜索隐藏地标",15,INK,bold)
+				return
 			if wind_alert:
-				wash(Rect2(0,19,305,39))
+				wash(Rect2(_at+Vector2(-11.,7.),Vector2(305.,39.)))
 				_wind(32.)
 			elif not immersive and game.pilot.clock<4.:
-				if Profile.touch_ui:
-					_text(16.,30.,255.,"更多 · 呼叫    搜索隐藏地标",15,INK,bold)
-				else:
-					_keycap(30.)
-					_text(48.,30.,180.,"搜索隐藏地标",15,INK,bold)
+				_keycap(30.)
+				_text(48.,30.,180.,"搜索隐藏地标",15,INK,bold)
 			return
 		var h:=76. if idle or (task.state==Events.IDLE and not (expanded or wind_alert)) else 122.
-		wash(Rect2(0.,_at.y+6.,324.,h-6.),false,.63)
+		wash(Rect2(_at+Vector2(-11.,6.),Vector2(305.,h-6.)),false,.63)
 	else:
 		draw_style_box(_panel,Rect2(_at,Vector2(280.,76. if idle else 122.)))
 	if task.state==Events.IDLE:
@@ -161,7 +167,7 @@ func _draw():
 		_text(48.,29.,146.,Sites.TITLES[name_id],16,INK,bold)
 		_text(188.,29.,75.,"已记录" if found else "+%d CR"%Profile.SITE_REWARD,14,SKY if found else AMBER,regular,true)
 		_navigation(task.nav_point(),SKY if found else ACTIVE,58.)
-		if compact and not (expanded or wind_alert):return
+		if flight_compact and not (expanded or wind_alert):return
 		draw_line(_at+Vector2(18.,73.),_at+Vector2(260.,73.),LINE,1.)
 		_wind(101.)
 		return
@@ -169,7 +175,7 @@ func _draw():
 	if task.state==Events.OFFER:color=AMBER
 	if task.state==Events.REPORT and not task.success:color=WARN
 	_symbol(Vector2(26.,24.),task.id,color)
-	_text(47.,30.,156.,task.headline,16,INK,bold)
+	_text(47.,30.,136.,task.headline,16,INK,bold)
 	if task.state==Events.REPORT:
 		_text(185.,30.,78.,str(task.score),18,color,gauge,true)
 		_text(18.,62.,245.,task.hint,17,color,bold)
@@ -178,7 +184,7 @@ func _draw():
 	_text(192.,30.,70.,"%.1f s"%task.remaining,17,WARN if task.remaining<7. else color,gauge,true)
 	if task.state==Events.OFFER:
 		_keycap(62.)
-		_text(47.,62.,171.,"接收   ·   "+task.hint,14,INK,regular)
+		_text(47.,62.,137.,"接收   ·   "+task.hint,14,INK,regular)
 		_text(190.,62.,72.,"+%d CR"%task.credit,15,color,gauge,true)
 		_navigation(task.nav_point(),color,92.)
 		_bar(task.fraction,color)

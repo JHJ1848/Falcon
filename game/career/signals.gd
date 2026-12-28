@@ -4,18 +4,21 @@ extends Node3D
 const Course = preload("res://course.gd")
 const SCAN = preload("res://career/signal.gdshader")
 var rings := []
-var guide:MeshInstance3D
+var guide:=preload("res://career/guideway.gd").new()
 var trace:MeshInstance3D
 var plane:MeshInstance3D
+const Tally=preload("res://career/tally.gd")
+const CUES=[preload("res://sounds/feedback/score.wav"),preload("res://sounds/feedback/score.wav"),
+	preload("res://sounds/feedback/streak.wav"),preload("res://sounds/feedback/accurate.wav"),
+	preload("res://sounds/feedback/surge.wav"),preload("res://sounds/feedback/settle.wav")]
+var feedback:Array[AudioStreamPlayer]=[]
 var readout:AudioStreamPlayer
 var ticks:AudioStreamPlayer
 var ping_at := -1.
 var prior_index := -1
 var ghost_at := 0
-var prior_gate := -1
 var opacity := 1.
 var muted := false
-var guide_spacing := 43.
 var prop_arc := 0.
 var spark:MeshInstance3D
 var warm := Color("ffc568")
@@ -32,7 +35,7 @@ func _ready():
 		m.material_override = fx
 		add_child(m)
 		rings.append(m)
-	guide = _line_mesh()
+	add_child(guide)
 	trace = _line_mesh()
 	plane = _line_mesh()
 	spark = _line_mesh()
@@ -46,6 +49,21 @@ func _ready():
 	ticks.stream = preload("res://sounds/Console.ogg")
 	ticks.max_polyphony = 2
 	add_child(ticks)
+	for clip in CUES:
+		var sound:=AudioStreamPlayer.new()
+		sound.stream=clip
+		sound.bus="Effects"
+		sound.max_polyphony=2
+		add_child(sound)
+		feedback.append(sound)
+
+func confirm(tally):
+	var id:int=tally.take_cue()
+	if muted or id==Tally.Cue.NONE:return
+	var sound:=feedback[id-1]
+	sound.volume_db=-23. if id==Tally.Cue.STREAM else (-13. if id==Tally.Cue.SURGE else -16.)
+	sound.pitch_scale=1.+minf(12.,tally.combo)*.026 if id in [Tally.Cue.LINK,Tally.Cue.SURGE] else 1.
+	sound.play()
 
 func _line_mesh() -> MeshInstance3D:
 	var node := MeshInstance3D.new()
@@ -62,7 +80,7 @@ func _line_mesh() -> MeshInstance3D:
 	return node
 
 func stop_audio():
-	for player in [readout,ticks]:
+	for player in [readout,ticks]+feedback:
 		if is_instance_valid(player):
 			player.stream_paused=false
 			player.stop()
@@ -71,14 +89,13 @@ func reset():
 	stop_audio()
 	ping_at = -1.
 	prior_index = 0
-	prior_gate = 0
 	ghost_at = 0
-	for node in [guide,trace,plane,spark]: node.mesh.clear_surfaces()
+	for node in [trace,plane,spark]: node.mesh.clear_surfaces()
 	for ring in rings:
 		ring.hide()
 		ring.material_override.set_shader_parameter("mode",Profile.guides)
 	rings[5].material_override.set_shader_parameter("low_mark",true)
-	guide.visible=Profile.guides==2
+	guide.reset(Profile.active)
 	show()
 
 func pulse(volume:float, pitch:float, mechanical:=false):
@@ -93,26 +110,6 @@ func _quad(m:ImmediateMesh, from:Vector3, to:Vector3, side:Vector3, tint:Color):
 	for v in [from-side,from+side,to+side,from-side,to+side,to-side]:
 		m.surface_add_vertex(v)
 
-func _dashes(m:ImmediateMesh, p):
-	m.clear_surfaces()
-	if p.d<0. or Course.END-p.d<80.:return
-	m.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
-	var v := 0
-	for j in range(1,16):
-		var d:float = (floor(p.d/guide_spacing)+j)*guide_spacing
-		var gap:float = d-p.d
-		if gap < 38. or d>Course.END:continue
-		var start:Vector3 = Course.guide(d)
-		var end:Vector3 = Course.guide(d+8.)
-		var width:float = .11+gap*.0011
-		var a:float = (.48+.14*cos(d*.043-p.clock*8.))*smoothstep(38.,96.,gap)*(1.-smoothstep(320.,650.,gap))
-		var under := Vector3.DOWN*.08
-		_quad(m,start+under,end+under,Vector3.RIGHT*width*1.5,Color(.025,.08,.11,.51*a))
-		_quad(m,start,end,Vector3.RIGHT*width,Color(.57,.96,1.,a))
-		v += 1
-	if v == 0: _quad(m,Vector3.ZERO,Vector3.ZERO,Vector3.ZERO,Color.TRANSPARENT)
-	m.surface_end()
-
 func update(game):
 	var p = game.pilot
 	var run = game.run
@@ -123,14 +120,8 @@ func update(game):
 	if prior_index != run.index:
 		if p.clock-run.last_beacon < .15:
 			ping_at = p.clock
-			pulse(-13. if p.clock-run.last_dive<.11 else -17.,1.36 if p.clock-run.last_dive<.11 else .80+minf(10.,run.chain-1)*.043)
 			game.controller.tone = maxf(game.controller.tone,.38)
-		elif p.clock-run.last_loss < .15:
-			pulse(-18.,.70,true)
 		prior_index = run.index
-	if prior_gate != p.passed:
-		if run.last_perfect: pulse(-15.,1.35)
-		prior_gate = p.passed
 	visible=not game.hide_instruments
 	if not visible:return
 	var nearby:MeshInstance3D=rings[5]
@@ -156,8 +147,8 @@ func update(game):
 		var m = node.material_override
 		m.set_shader_parameter("pulse",p.clock*2.45+i*1.33)
 		m.set_shader_parameter("focus",1. if j==0 else 0.)
-		var visibility:float=1.-smoothstep([270.,420.,470.][Profile.guides],[443.,675.,890.][Profile.guides],d)
-		m.set_shader_parameter("strength",visibility*(1. if j==0 else .64))
+		var visibility:float=1.-smoothstep([331.,535.,700.][Profile.guides],[445.,680.,900.][Profile.guides],d)
+		m.set_shader_parameter("strength",visibility*(1. if j==0 else .76))
 		if run.low_routes.has(i) and d<510.:
 			nearby.show()
 			nearby.position=run.low_routes[i]
@@ -165,8 +156,7 @@ func update(game):
 			nearby.material_override.set_shader_parameter("pulse",p.clock*3.2)
 			nearby.material_override.set_shader_parameter("strength",1.-smoothstep(370.,510.,d))
 	_draw_flash(p,run)
-	guide.visible=game.demo and Profile.guides==2
-	if guide.visible:_dashes(guide.mesh,p)
+	guide.follow(p.d,Profile.course_aids)
 	if not run.record.is_empty() and not game.demo and not game.operation:
 		_ghost(p,run.record)
 

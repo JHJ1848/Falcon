@@ -22,6 +22,9 @@ var pilot=Pilot.new()
 var world:Environment
 var sun:DirectionalLight3D
 var classic=true
+var course_aid
+var classic_paused:=false
+var classic_menu
 var demo=true
 var shooting=false
 var soundstage
@@ -51,12 +54,14 @@ var cam_style="cut"
 var wings=[]
 var relay_foil:=0.
 var trails=[]
+var _prime_vortex:=true
 var paths=[[],[]]
 var last_state=""
 var HUD=preload("res://hud.gd")
 func _ready():
 	var args=OS.get_cmdline_user_args()
 	shooting=args.has("take")
+	if classic and not shooting:Profile.activity_changed.connect(_classic_activity)
 	if not shooting and not Profile.isolated:Engine.max_fps=RenderQuality.frame_limit()
 	if not shooting:add_child(prop_sound)
 	else:prop_sound.free()
@@ -75,21 +80,28 @@ func _ready():
 	else:Profile.configure(pilot)
 	build_space()
 	_mount_aircraft()
+	if classic and not shooting:
+		course_aid=preload("res://career/guideway.gd").new()
+		add_child(course_aid)
+		course_aid.reset(airframe)
 	if not shooting:
 		radio=preload("res://airfields/radio.gd").new()
 		add_child(radio)
 	cam=Camera3D.new();add_child(cam);cam.current=true
 	cam.near=.17;cam.far=5300.;cam.fov=59.2
 	hud=HUD.new();hud.game=self
+	hud.self_modulate.a=Profile.hud_alpha
 	var ui=CanvasLayer.new()
 	add_child(ui);ui.add_child(hud);hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	if not shooting:
 		flight_display=preload("res://systems/flight_display.gd").new()
 		flight_display.game=self
+		flight_display.self_modulate.a=Profile.hud_alpha
 		hud.add_child(flight_display)
 		flight_display.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		airport_display=preload("res://airfields/display.gd").new()
 		airport_display.game=self
+		airport_display.self_modulate.a=Profile.hud_alpha
 		hud.add_child(airport_display)
 		airport_display.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		if Profile.touch_ui:
@@ -101,6 +113,10 @@ func _ready():
 			touch_layer.add_child(touch_deck)
 			touch_deck.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		if classic:
+			classic_menu=preload("res://career/overlay.gd").new()
+			classic_menu.game=self
+			ui.add_child(classic_menu)
+			classic_menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 			open_airfield()
 			airfield.begin(not demo and not Profile.quick_start)
 			contact.bind(self)
@@ -185,11 +201,16 @@ func lighting():
 	world=Environment.new()
 	container.environment=world
 	world.background_mode=Environment.BG_SKY
-	var sky=Sky.new()
-	var panorama=PanoramaSkyMaterial.new()
-	panorama.panorama=preload("res://surface/drackenstein_quarry_puresky_4k.hdr")
-	sky.sky_material=panorama;sky.radiance_size=Sky.RADIANCE_SIZE_256
-	world.sky=sky;world.sky_rotation=Vector3(0,1.06,0)
+	# Career supplies its own region sky before the first frame. Constructing
+	# and immediately replacing this one leaves GLES radiance textures behind.
+	if classic:
+		var sky=Sky.new()
+		var panorama=PanoramaSkyMaterial.new()
+		panorama.panorama=load("res://surface/drackenstein_quarry_puresky_4k.hdr")
+		sky.sky_material=panorama
+		sky.radiance_size=Sky.RADIANCE_SIZE_256
+		world.sky=sky
+		world.sky_rotation=Vector3(0,1.06,0)
 	world.background_energy_multiplier=.46
 	world.ambient_light_source=Environment.AMBIENT_SOURCE_SKY;world.ambient_light_energy=.62
 	world.tonemap_mode=Environment.TONE_MAPPER_ACES
@@ -202,11 +223,11 @@ func lighting():
 	world.fog_sky_affect=.089
 	world.fog_aerial_perspective=.327
 	world.fog_sun_scatter=.185
-	world.ssao_enabled=not Profile.low_fx() and RenderingServer.get_current_rendering_method()!="mobile"
+	world.ssao_enabled=not Profile.low_fx() and RenderingServer.get_current_rendering_method()=="forward_plus"
 	world.ssao_radius=1.03
 	world.ssao_intensity=2.58
 	world.ssao_power=1.7
-	world.glow_enabled=true
+	world.glow_enabled=not (Profile.touch_ui and Profile.low_fx())
 	world.glow_intensity=.39
 	world.glow_strength=.573
 	world.glow_bloom=.003
@@ -233,12 +254,45 @@ func lighting():
 		l.light_color=Color(.695,.833,1)
 func _notification(what):
 	if what==NOTIFICATION_WM_CLOSE_REQUEST and is_inside_tree() and not shooting:close_player()
-	if not classic or not is_node_ready() or shooting:return
-	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and not Profile.isolated:disarm_controls()
-	elif what==NOTIFICATION_APPLICATION_FOCUS_IN:arm_controls()
+
+func _classic_activity(active:bool):
+	if not is_node_ready() or leaving:return
+	if active:
+		if not classic_paused:arm_controls()
+	elif Profile.touch_ui and not demo and not pilot.failed and not pilot.victory:
+		pause_classic(true)
+	else:
+		disarm_controls()
+		controller.reset()
+	if not Profile.isolated:Engine.max_fps=RenderQuality.frame_limit() if active else 10
+
+# Separate from HUD visibility, including after a focus loss on mobile.
+func pause_classic(stop:bool):
+	if not classic or not classic_menu or (Profile.interrupted and not stop):return
+	classic_paused=stop
+	if stop:
+		disarm_controls()
+		controller.reset()
+		classic_menu.show_pause()
+	else:
+		classic_menu.close_panel()
+		arm_controls()
+	radio.pause(stop)
+	for player in soundstage.layers.values()+prop_sound.players+prop_sound.effects:
+		player.stream_paused=stop
+	if not Profile.isolated:Engine.max_fps=30 if stop else RenderQuality.frame_limit()
+
+func exit_classic():
+	release_scene()
+	get_tree().change_scene_to_file.call_deferred("res://menu/Menu.tscn")
+
+func observe_device(event:InputEvent):
+	Profile.input_source.observe(event)
+	if Profile.pad_hint:controller.device=Profile.input_source.pad_id
+	elif controller.device>=0:controller.release_pad()
 
 func arm_controls():
-	flight_input.set_flying(not (demo or shooting or leaving or pilot.failed or pilot.victory) and (Profile.isolated or get_window().has_focus()))
+	flight_input.set_flying(not (classic_paused or Profile.interrupted or demo or shooting or leaving or pilot.failed or pilot.victory) and (Profile.isolated or get_window().has_focus()))
 
 func disarm_controls():
 	flight_input.set_flying(false)
@@ -249,7 +303,9 @@ func _exit_tree():
 	flight_input.set_flying(false)
 
 func _input(event):
-	if classic and not shooting and not leaving:flight_input.handle(event)
+	if classic and not shooting and not leaving:
+		observe_device(event)
+		flight_input.handle(event)
 
 func skills_available()->bool:
 	return flight_input.enabled and (not airfield or airfield.phase==airfield.Phase.FLIGHT)
@@ -259,7 +315,10 @@ func use_system(key:int):
 	if key==KEY_F1:
 		pilot.computer.toggle()
 		flight_display.sample()
-	elif key==KEY_T:pilot.throttle_trim=-1.
+	elif key==KEY_T:
+		if airfield and airfield.guidance:return
+		pilot.throttle_trim=-1. if pilot.throttle_trim>=0. else 0.
+		if airfield:airfield.tip("自动油门开启" if pilot.throttle_trim<0. else "自动油门关闭")
 	elif skills_available():
 		if pilot.systems.thermal_lock and key==KEY_E and airframe!=2:
 			airfield.tip("加力冷却中")
@@ -286,28 +345,47 @@ func close_player(exit_status=0):
 func _unhandled_input(e):
 	if not classic or shooting or leaving or verify:return
 	if crash and not (e is InputEventJoypadButton and e.button_index in [JOY_BUTTON_Y,JOY_BUTTON_START]):return
+	if classic_paused:
+		if e is InputEventJoypadButton and e.pressed:
+			if e.button_index in [JOY_BUTTON_START,JOY_BUTTON_B]:
+				if not classic_menu.back():pause_classic(false)
+			elif e.button_index==JOY_BUTTON_A:
+				var focus=get_viewport().gui_get_focus_owner()
+				if focus is Button:focus.pressed.emit()
+		return
 	var was_demo=demo
 	if e is InputEventJoypadButton and e.pressed:
 		controller.device=e.device
 		match e.button_index:
-			JOY_BUTTON_START:reset(false)
+			JOY_BUTTON_START:
+				if demo or pilot.failed or pilot.victory:reset(false)
+				else:pause_classic(true)
 			JOY_BUTTON_Y:reset(true)
 			JOY_BUTTON_X:viewmode=(viewmode+1)%4
 			JOY_BUTTON_LEFT_SHOULDER:use_system(KEY_F1)
 			JOY_BUTTON_BACK:controller.toggle()
-			JOY_BUTTON_A:demo=false
-	elif e is InputEventJoypadMotion and e.axis in [JOY_AXIS_LEFT_X,JOY_AXIS_LEFT_Y,JOY_AXIS_TRIGGER_RIGHT] and absf(e.axis_value)>.27:
+			JOY_BUTTON_A:
+				if not demo and airfield.phase==airfield.Phase.HOLD:airfield.command(KEY_ENTER)
+				elif not demo and airfield.phase==airfield.Phase.PARKED:airfield.command(KEY_U)
+				demo=false
+	elif e is InputEventJoypadMotion and e.axis in [JOY_AXIS_LEFT_X,JOY_AXIS_LEFT_Y,JOY_AXIS_TRIGGER_RIGHT] and Profile.pad_hint and absf(e.axis_value)>.27:
 		controller.device=e.device
 		demo=false
 	if was_demo and not demo:reset(false)
 func _unhandled_key_input(e):
 	if not classic or shooting or leaving or not e.pressed or e.echo:return
+	if classic_paused:
+		if e.keycode==KEY_ESCAPE:
+			if not classic_menu.back():pause_classic(false)
+		elif e.keycode==KEY_ENTER:pause_classic(false)
+		elif e.keycode==KEY_R:reset(false)
+		return
 	if not crash and airfield and airfield.command(e.keycode):return
 	if crash and e.keycode not in [KEY_ESCAPE,KEY_R,KEY_P,KEY_B,KEY_M,KEY_V]:return
 	match e.keycode:
 		KEY_ESCAPE:
-			release_scene()
-			get_tree().change_scene_to_file.call_deferred("res://menu/Menu.tscn")
+			if not (demo or pilot.failed or pilot.victory):pause_classic(true)
+			else:exit_classic()
 		KEY_V:controller.toggle()
 		KEY_R:reset(false)
 		KEY_P:reset(true)
@@ -337,6 +415,7 @@ func release_scene():
 	soundstage.release_audio()
 
 func reset(auto:bool):
+	if classic_paused:pause_classic(false)
 	jets.reset()
 	if wash:wash.hide()
 	if crash:
@@ -362,14 +441,13 @@ func input_vector():
 	if (not airfield or (airfield.phase==airfield.Phase.FLIGHT and not airfield.guidance and airfield.gear<.1)) and pilot.systems.trick<0:
 		pilot.computer.watch(pilot,valley)
 	var axes=flight_input.sample(controller.axes())
-	pilot.burn_command=axes.w>.92
 	var adjustment=float(Input.is_key_pressed(KEY_X))-float(Input.is_key_pressed(KEY_Z))
 	if adjustment!=0 and flight_input.enabled:
 		if pilot.throttle_trim<0.:pilot.throttle_trim=pilot.engine.demand
 		pilot.throttle_trim=clampf(pilot.throttle_trim+adjustment*.56/120.,0.,1.)
 	return axes
 func _process(dt):
-	if shooting or leaving:return
+	if shooting or leaving or classic_paused or Profile.interrupted:return
 	if airfield:airfield.advance(dt)
 	if pilot.failed or pilot.victory:
 		if pilot.failed and crash:
@@ -449,9 +527,24 @@ func _pose_shell(draw_trail:bool)->Basis:
 		elif draw_trail and not paths[k].is_empty():
 			paths[k].clear()
 			trails[k].mesh.clear_surfaces()
+	if draw_trail and _prime_vortex and airfield and airfield.on_ground() and DisplayServer.get_name()!="headless":
+		_prime_vortex=false
+		# ImmediateMesh surfaces don't exist until the first lift-off. Submit
+		# one zero-area strip with the same vertex channels on the launch pad.
+		var mesh:ImmediateMesh=trails[0].mesh
+		mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+		mesh.surface_set_normal(Vector3.FORWARD)
+		mesh.surface_set_color(Color.TRANSPARENT)
+		mesh.surface_set_uv(Vector2.ZERO)
+		for vertex in 4:mesh.surface_add_vertex(p)
+		mesh.surface_end()
+		RenderingServer.frame_post_draw.connect(mesh.clear_surfaces,CONNECT_ONE_SHOT)
 	return axes
 
 func update_pose():
+	if course_aid:
+		course_aid.visible=airfield!=null and airfield.enroute and not pilot.failed
+		if course_aid.visible:course_aid.follow(pilot.d,Profile.course_aids)
 	var t:float=airfield.time if airfield and not demo else pilot.clock
 	var axes=_pose_shell(true)
 	if not shooting:

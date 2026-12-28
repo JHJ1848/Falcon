@@ -47,6 +47,51 @@ var opening:=0.
 var light:OmniLight3D
 var _last_tick:=-1.
 var _coating:=1
+const Powerplant=preload("res://menu/hangar/engine.gd")
+const Jobs=preload("res://menu/hangar/assembly.gd")
+var _motor:Powerplant
+var _mount:Jobs
+var _grade:=-1
+var _stage:=0
+
+func _power(level:int):
+	if frame!=2 or _grade==level:return
+	_grade=level
+	if _motor:_motor.free()
+	_motor=Powerplant.new()
+	ship.add_child(_motor)
+	_mount=Jobs.new(true)
+	_motor.hide()
+	_motor.setup(ship,frame,0,level,Finish._palette(frame,Profile.paint[frame]),_mount)
+
+func _assemble()->bool:
+	var levels:Array=mockup.levels if mockup else Profile.levels[frame]
+	match _stage:
+		0:
+			if not prefetch.has_aircraft(frame):return false
+			ship=load(Profile.AIRFRAMES[frame]).instantiate()
+			viewport.add_child(ship)
+			ship.hide()
+		1:
+			_coating=levels[7]
+			Finish.apply(ship,frame,levels,Profile.paint[frame])
+		2:
+			fitted.fit(ship,frame,levels,"",mockup.inventory if mockup else null)
+			for a in fitted.anchors.get(dock,[]):a.hide()
+			_power(levels[0])
+		3:
+			if _mount:
+				_mount.build(2900)
+				if not _mount.finished():return false
+				_mount=null
+				_motor.show()
+			ship.visible=not solo
+		_:return true
+	_stage+=1
+	return false
+
+func readout()->float:
+	return (_stage+prefetch.bench_progress()+float(ready))/6.
 
 func setup(window,control:Control,index:int,sample=null):
 	mockup=sample
@@ -61,11 +106,7 @@ func setup(window,control:Control,index:int,sample=null):
 	# At macro range the work light and one MSAA viewport are sufficient.
 	resize()
 	display.get_viewport().size_changed.connect(resize)
-	ship=load(Profile.AIRFRAMES[frame]).instantiate()
-	viewport.add_child(ship)
-	_coating=Profile.levels[frame][7]
-	Finish.apply(ship,frame,Profile.levels[frame],Profile.paint[frame])
-	fitted.fit(ship,frame,Profile.levels[frame])
+	prefetch.warm_airframe(frame)
 	lens=Camera3D.new()
 	lens.fov=27.
 	lens.near=.027
@@ -167,6 +208,12 @@ func commit():
 	solo=false
 	# Keep the mounted copy in the manifest even while its close-up takes
 	# its place. Changing the selected station must reveal it again.
+	if _stage<4:
+		_stage=1 if ship else 0
+		return
+	var current:Array=mockup.levels if mockup else Profile.levels[frame]
+	_power(current[0])
+	if _mount:_stage=3
 	if mockup or not fitted.matches(frame):
 		var levels:Array=mockup.levels if mockup else Profile.levels[frame]
 		if _coating!=levels[7]:
@@ -277,6 +324,7 @@ func _frame(site:Dictionary,t:float,primary:bool):
 
 func tick(dt:float,t:float):
 	clock+=dt
+	if _stage<4 and not _assemble():return
 	if not ready and not failed:_populate()
 	focus=minf(1.,focus+dt*2.4)
 	var speed:=1. if Profile.still else minf(1.,dt*3.91)

@@ -59,6 +59,18 @@ func engine_stress()->float:
 func undamaged()->bool:
 	return not (left_out or strut or hydraulics or wing!=0)
 
+func service(t:float,initial_heat:float):
+	heat=minf(heat,initial_heat*(1.-smoothstep(.12,.65,t)))
+	if t>=.22:strut=false
+	if t>=.37:hydraulics=false
+	if t>=.50:wing=0
+	if t>=.65:
+		left_out=false
+		_emergency=false
+		_hot_time=0.
+		_temp_warning=false
+		thermal_lock=false
+
 func fault()->String:
 	if left_out:return "左发失效"
 	if strut:return "支柱受损"
@@ -77,7 +89,8 @@ func emergency(p,drill:=true):
 	p.energy=minf(p.energy,.22)
 	if drill:p.engine.fuel_kg=minf(p.engine.fuel_kg,104.)
 	field.game.radio.say("engine",true)
-	field.tip("左发故障   /   I  请求优先进近" if field.can_return() else "左发故障    /    右舵补偿",5.)
+	var request:="左发故障   /   请求优先进近" if Profile.touch_hint else ("左发故障   /   ↑  请求优先进近" if Profile.pad_hint else "左发故障   /   I  请求优先进近")
+	field.tip(request if field.can_return() else "左发故障    /    右舵补偿",5.)
 
 func limited_fuel()->bool:
 	return _emergency or Profile.advanced
@@ -122,7 +135,7 @@ func initiate(p,kind:int):
 		# A vertical circle with angular rate chosen from the airframe's
 		# available normal load, rather than a rotation in a fixed position.
 		_duration=TAU*p.speed/((p.load_limit-.52)*p.G*1.12)
-	field.tip(["滚筒","筋斗","倒飞    /    再按 3 恢复","眼镜蛇"][kind],1.6)
+	field.tip(["滚筒","筋斗","倒飞    /    轻触改平" if Profile.touch_hint else ("倒飞    /    ↓ 改平" if Profile.pad_hint else "倒飞    /    再按 3 恢复"),"眼镜蛇"][kind],1.6)
 
 func _finish(p):
 	var action:=trick
@@ -235,7 +248,10 @@ func adjust_speed(p,dt:float):
 		p.speed=minf(382.,p.speed+dt*65.*_breath*smoothstep(.07,.54,-p.gamma))
 	if field.guidance and p.engine.fuel_kg>0.:field.recovery.speed(p,dt)
 
-func after(p,dt:float):
+func thermal_reset(p)->float:
+	return .73 if p.tuned and p.kit.lv_thermal>=6 else .61
+
+func update_thermal(p,dt:float):
 	if not field:return
 	var radio=field.game.radio
 	var cooling:=.038+.026*clampf(p.speed/170.,0.,1.)
@@ -245,16 +261,16 @@ func after(p,dt:float):
 		extra=p.kit.cool*.01+load*p.kit.sys_bleed*.01
 		if p.kit.lv_skin>=6:extra+=cloud*.045
 		if p.skills.active==p.Abilities.ECONOMY:extra+=.086
-	heat=clampf(heat+dt*(.101*load-cooling*(1.-load)+maxf(0.,p.engine.demand-.88)*.104-extra),0.,1.)
+	heat=clampf(heat+dt*(.101*load*lerpf(.32,1.,smoothstep(85.,165.,p.speed))-cooling*(1.-load)+maxf(0.,p.engine.demand-.88)*.104-extra),0.,1.)
 	if heat>.80 and not _temp_warning:
 		_temp_warning=true
 		radio.say("heat",false,10.)
 		if not p.navigating:field.tip("排温过高   /   松开加力降温",2.)
-	if heat<(.73 if p.tuned and p.kit.lv_thermal>=6 else .61):
+	if heat<thermal_reset(p):
 		_temp_warning=false
 		thermal_lock=false
-	if not p.navigating and heat>=.94 and not thermal_lock:
-		if Profile.advanced:
+	if heat>=.94 and not thermal_lock and not p.relay_drive_installed:
+		if Profile.advanced and not p.navigating:
 			# Advanced pilots can sustain reheat at the cost of hot-section
 			# damage. Reducing power within the warning window avoids it.
 			_hot_time=clampf(_hot_time+dt*(1. if load>.86 else -2.),0.,2.)
@@ -265,6 +281,11 @@ func after(p,dt:float):
 			thermal_lock=true
 			field.tip("温度保护   /   暂停加力",2.8)
 	else:_hot_time=maxf(0.,_hot_time-2.*dt)
+
+func after(p,dt:float):
+	if not field:return
+	update_thermal(p,dt)
+	var radio=field.game.radio
 	if p.stalling:radio.say("stall",false,6.)
 	var loading:=absf(p.gforce)
 	var stressed:bool=loading>p.load_limit-.26
@@ -284,7 +305,7 @@ func after(p,dt:float):
 			field.tip(fault()+"   /   滚转能力下降",3.)
 		if p.engine.fuel_kg<16. and field.time>_warn:
 			_warn=field.time+12.
-			field.tip("燃油不足   /   I  返航",3.)
+			field.tip("燃油不足   /   轻触进近" if Profile.touch_hint else ("燃油不足   /   ↑ 返航" if Profile.pad_hint else "燃油不足   /   I  返航"),3.)
 	if p.speed>343. and not _supersonic:
 		sonic=field.time
 		_supersonic=true

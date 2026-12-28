@@ -55,7 +55,7 @@ func demo_input()->Vector4:
 	var sweep=1. if frame_id==0 and passed<Course.GATES.size() and Course.GATES[passed]-d<315. else 0.
 	return Vector4(command.x,command.y,sweep,1.)
 
-func _drive(dt:float,trigger:float,lever:float,ramp:float,reheat_enabled:=true):
+func _drive(dt:float,trigger:float,lever:float,ramp:float,reheat_enabled:=true,draw:=1.):
 	skills.tick(dt)
 	if skills.active==Abilities.RECYCLE:add_energy(.17*dt)
 	var surge:bool=reheat_enabled and skills.extra_speed()>0.
@@ -66,7 +66,7 @@ func _drive(dt:float,trigger:float,lever:float,ramp:float,reheat_enabled:=true):
 	elif surge:pressure=1.
 	burn_command=surge or (reheat_enabled and pressure>0. and (relay_free or (not cooling and energy>0.)))
 	if burn_command and not surge and not relay_free:
-		add_energy(-dt*pressure/_duration*relay_cost*(.32 if skills.active==Abilities.ECONOMY else 1.))
+		add_energy(-dt*draw*pressure/_duration*relay_cost*(.32 if skills.active==Abilities.ECONOMY else 1.))
 		if energy<=0.:cooling=true
 	engine.step(dt,1. if burn_command else lever,burn_command,true,fuel_ratio*skills.fuel_ratio(),1.+skills.extra_speed()*.012)
 	_burn=move_toward(_burn,pressure if burn_command else 0.,dt*ramp)

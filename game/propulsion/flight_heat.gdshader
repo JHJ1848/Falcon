@@ -33,6 +33,9 @@ void fragment() {
 	// Don't smear foreground geometry into the plume when a wing or canyon
 	// wall is in front of the displaced lookup. The HUD is a separate canvas.
 	float z = textureLod(scene_depth, coord, 0.).r;
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	z = z * 2.0 - 1.0; // OpenGL clip space
+#endif
 	vec4 eye = INV_PROJECTION_MATRIX * vec4(coord * 2. - 1., z, 1.);
 	if (z > .000001 && length(eye.xyz) / max(eye.w, .000001) < limits.x - .14) discard;
 	ALBEDO = textureLod(scene, coord, 0.).rgb;

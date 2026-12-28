@@ -46,9 +46,13 @@ func take(parent:Control,frame:int,x:int,y:int,w:int,h:int) -> Preview:
 	if parked and parked.matches(frame):
 		display=parked
 		parked=null
-		menu.remove_child(display)
 		display.show()
 		display.set_process(true)
+		if parent==menu:
+			display.position=Vector2(x,y)
+			display.size=Vector2(w,h)
+			return display
+		menu.remove_child(display)
 	else:
 		display=Preview.new()
 	return menu.box(parent,display,x,y,w,h)
@@ -82,6 +86,11 @@ func advance_cards():
 		else:entry.line.size.x=maxf(2.,model.size.x*.56*model.assembled/9.)
 		return
 
+func finished_stations(frame:int)->int:
+	var model:Preview=cards[frame].model if cards.has(frame) else parked
+	if not model or not model.matches(frame):return 0
+	return 9 if model.complete() else model.assembled
+
 func ready_for(frame:int) -> bool:
 	if cards.has(frame):return cards[frame].model.complete()
 	return parked and parked.matches(frame) and parked.complete()
@@ -89,7 +98,7 @@ func ready_for(frame:int) -> bool:
 func idle(dt:float):
 	if ready_for(Profile.active):return
 	idle_time+=dt
-	if idle_time>=.15:advance(Profile.active)
+	if idle_time>=.18:advance(Profile.active)
 
 func advance(frame:int,meter:ColorRect=null) -> bool:
 	if not menu.prefetch.has_aircraft(frame):return false
@@ -101,6 +110,6 @@ func advance(frame:int,meter:ColorRect=null) -> bool:
 			_park(Preview.new())
 			parked.prepare(frame)
 		model=parked
-	var done:=model.advance_build(6400 if meter else 2400)
+	var done:=model.advance_build(5600 if meter else 1850)
 	if meter:meter.size.x=maxf(2.,(meter.get_parent().size.x-16.)*model.assembled/9.)
 	return done

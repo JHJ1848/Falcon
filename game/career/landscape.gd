@@ -35,6 +35,49 @@ var rows:int
 var rock:ShaderMaterial
 var water:ShaderMaterial
 var _rotors:Array[Node3D]=[]
+var _pending_batches:Dictionary={}
+var _pending_single:Material
+
+# Offshore and alpine sites may be several kilometres outside the departure
+# frustum. Parts of a GLB can share paint but use different vertex formats.
+# Retain one real mesh per material and layout for the first render only.
+func stage_remote(material:Material,mesh:Mesh):
+	if _pending_batches.is_empty():return
+	var layout:int=mesh.surface_get_format(0) if mesh is ArrayMesh and mesh.get_surface_count()>0 else 0
+	_pending_batches.get_or_add([material,layout],mesh)
+	if material!=rock:_pending_single=material
+
+# The meshes sit fully behind the eye. Only their culling bounds intersect
+# the frustum, so neither pixels nor shadows are generated.
+func prepare_draw(camera:Camera3D):
+	if _pending_batches.is_empty():return
+	var primer:=Node3D.new()
+	primer.name="DistantMaterials"
+	camera.add_child(primer)
+	primer.position=Vector3.BACK*2.
+	if _pending_single:
+		var single:=MeshInstance3D.new()
+		single.mesh=BoxMesh.new()
+		single.material_override=_pending_single
+		primer.add_child(single)
+	for key in _pending_batches:
+		var batch:=MultiMesh.new()
+		batch.transform_format=MultiMesh.TRANSFORM_3D
+		batch.mesh=_pending_batches[key]
+		batch.instance_count=1
+		var bounds:=batch.mesh.get_aabb()
+		var scale_factor:=1./maxf(1.,bounds.size.length())
+		batch.set_instance_transform(0,Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*scale_factor),-bounds.get_center()*scale_factor))
+		var group:=MultiMeshInstance3D.new()
+		group.multimesh=batch
+		group.material_override=key[0]
+		primer.add_child(group)
+	for node:GeometryInstance3D in primer.get_children():
+		node.extra_cull_margin=5.
+		node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	RenderingServer.frame_post_draw.connect(primer.queue_free,CONNECT_ONE_SHOT)
+	_pending_batches.clear()
+	_pending_single=null
 
 func mark(title:String,at:Vector3,height:float):
 	landmarks.append({"title":title,"pos":at+Vector3.UP*height})
@@ -48,6 +91,9 @@ func _ready():
 	_survey()
 	var builder=Stations.new()
 	builder.assemble(self)
+	if DisplayServer.get_name()!="headless":
+		for material in [builder.steel,builder.black,builder.white]:
+			_pending_batches[[material,0]]=builder.cube
 	preload("res://career/scenery/crossings.gd").new().build(builder)
 	set_process(not _rotors.is_empty())
 
@@ -77,7 +123,8 @@ func illuminate(world:Environment,sun:DirectionalLight3D):
 	world.background_mode=Environment.BG_SKY
 	world.background_energy_multiplier=.465
 	world.sky_rotation=Vector3.ZERO
-	world.sky=Sky.new()
+	if not world.sky:world.sky=Sky.new()
+	world.sky.process_mode=Sky.PROCESS_MODE_AUTOMATIC
 	world.sky.radiance_size=Sky.RADIANCE_SIZE_128 if economy else Sky.RADIANCE_SIZE_256
 	var sky=ShaderMaterial.new()
 	sky.shader=preload("res://career/scenery/clouds.gdshader")
@@ -99,7 +146,18 @@ func illuminate(world:Environment,sun:DirectionalLight3D):
 	world.adjustment_saturation=[1.,.919 if region!=0 else .924,1.026][graded]
 	world.adjustment_brightness=[1.,.995,1.049][graded]
 	world.fog_density*=[1.,1.,.72][graded]
-	world.ssao_enabled=not economy
+	var renderer:=RenderingServer.get_current_rendering_method()
+	if renderer=="gl_compatibility":
+		# The GLES fallback clips the direct light well before the HDR renderers
+		# and can leave the opposite side of the valley without any sky fill.
+		world.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
+		world.ambient_light_sky_contribution=.32
+		world.ambient_light_color=Color("c9cfdb").lerp(Color("e1b698"),sunset*.48)
+		world.ambient_light_energy=preset[3]
+		world.background_energy_multiplier=.80
+		sun.light_energy*=.19 if region==2 else .225
+		sun.light_specular=.35
+	world.ssao_enabled=not economy and renderer=="forward_plus" and not profile.touch_ui
 	world.ssao_radius=1.64
 	world.ssao_intensity=2.14
 	world.ssao_power=1.48
@@ -107,7 +165,7 @@ func illuminate(world:Environment,sun:DirectionalLight3D):
 	world.glow_intensity=.34
 	world.glow_strength=.68
 	world.glow_hdr_threshold=1.27
-	world.ssr_enabled=not economy and region==0 and profile.graphics==2
+	world.ssr_enabled=not economy and region==0 and profile.graphics==2 and renderer=="forward_plus" and not profile.touch_ui
 	world.ssr_max_steps=32
 	world.ssr_fade_out=2.4
 	world.ssr_depth_tolerance=.74

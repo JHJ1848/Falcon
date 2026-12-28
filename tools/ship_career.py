@@ -1,5 +1,6 @@
 """Assemble the already-tested Windows release and archive its runtime files and licenses."""
 from job import W
+from release import build, channel
 import hashlib,zipfile,shutil,json,time
 from pathlib import Path
 A=W/'artifacts'
@@ -9,7 +10,7 @@ C=W/'checks'/'career'
 C.mkdir(exist_ok=True,parents=True)
 archive=A/'Nightfalcon_Windows.zip'
 prev=W/'work'/'pre_career'/'release'
-files=['Nightfalcon.exe','Nightfalcon.pck','试玩说明.txt','GODOT_LICENSES.txt','audio.json','OFL-NotoSansSC.txt','夜隼素材来源.md']
+target='windows-x86_64'
 def sha(path):
     with path.open('rb') as h:return hashlib.file_digest(h,'sha256').hexdigest()
 
@@ -63,11 +64,13 @@ def replace_checked(s,d):
 if __name__=='__main__':
     results=verify()
     print(len(results),'release profiles passed')
-    for name in files[2:]:
-        src=W/('reference/release' if name=='OFL-NotoSansSC.txt' else 'reference/career')/name
-        shutil.copy2(src,T/name)
+    docs=build.documents(with_updater=True)
+    helper=channel.compile_helper(target,T/channel.HELPER[target])
+    files=[channel.EXE[target],channel.PCK,helper.name,*docs]
+    for name,data in docs.items():
+        (T/name).write_bytes(data)
     sums={name:sha(T/name) for name in files}
-    assert all(name not in (T/files[-1]).read_text('utf-8-sig') for name in ['AppData','resource_id','https://files.'])
+    assert all(name not in (T/'夜隼素材来源.md').read_text('utf-8-sig') for name in ['AppData','resource_id','https://files.'])
     tmp=T/archive.name
     with zipfile.ZipFile(tmp,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=3) as bundle:
         for name in files:bundle.write(T/name,'Nightfalcon/'+name)

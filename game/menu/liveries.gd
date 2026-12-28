@@ -102,7 +102,7 @@ func setup(menu):
 		sample(hub,b,frame,index,17,10,76,24)
 		hub.label(b,109,0,80,44,name_text,18,hub.INK,hub.bold)
 		var open=Profile.livery_open(index)
-		b.accessibility_name=name_text if open else _hint(index)
+		b.accessibility_name=L10n.ui(name_text if open else _hint(index))
 		if open:
 			flags.append(hub.label(b,196,0,116,44,"",15,hub.SKY,hub.bold,HORIZONTAL_ALIGNMENT_RIGHT))
 		else:
@@ -132,7 +132,7 @@ func preview(index:int):
 	if selected>=0:hub.hangar_audio.swatch(index)
 	selected=index
 	hub.view.show_paint(index)
-	title.text=Profile.PAINT_NAMES[index]
+	L10n.assign(title,Profile.PAINT_NAMES[index])
 	title.modulate.a=.48
 	title.create_tween().tween_property(title,"modulate:a",1.,.14)
 	update_state()
@@ -147,25 +147,25 @@ func update_state():
 	for i in rows.size():
 		var pane=rows[i].get_child(0).material
 		pane.set_shader_parameter("tint",Color(.055,.245,.347,.9) if selected==i else Color(.025,.059,.089,.78))
-		if flags[i]:flags[i].text="已应用" if equipped==i else "已解锁"
+		if flags[i]:L10n.assign(flags[i],"已应用" if equipped==i else "已解锁")
 	if not open:
-		assist.text=_hint(selected)
-		action_text.text="尚未解锁"
+		L10n.assign(assist,_hint(selected))
+		L10n.assign(action_text,"尚未解锁")
 	elif installed:
-		assist.text="已解锁全部 %d 款涂装"%rows.size()
+		L10n.assign(assist,"已解锁全部 %d 款涂装"%rows.size())
 		for i in rows.size():
 			if not Profile.livery_open(i):
 				need=_requirement(i)
 				count=_progress(i)
-				assist.text=_hint(i)
+				L10n.assign(assist,_hint(i))
 				break
-		action_text.text="已应用"
+		L10n.assign(action_text,"已应用")
 	else:
-		assist.text="已解锁，可免费应用于"+Profile.catalog[frame].name
-		action_text.text="应用涂装"
+		L10n.assign(assist,"已解锁，可免费应用于"+Profile.catalog[frame].name)
+		L10n.assign(action_text,"应用涂装")
 	progress.size.x=324. if count>=need else 324.*count/need
 	progress.color=hub.SKY if count>=need else AMBER
-	action.accessibility_name=action_text.text
+	action.accessibility_name=L10n.ui(action_text.text)
 	action.disabled=installed or not open
 	action.mouse_default_cursor_shape=Control.CURSOR_ARROW if action.disabled else Control.CURSOR_POINTING_HAND
 	action.modulate.a=.62 if action.disabled else 1.

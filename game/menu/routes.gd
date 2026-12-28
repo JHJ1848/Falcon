@@ -47,7 +47,7 @@ func special(id:int,x:int,title:String,glyph:String):
 
 func register(id:int,b:Button,title:String):
 	cards[id]=b
-	b.accessibility_name=title+("，未解锁" if not Profile.unlocked(id) else "")
+	b.accessibility_name=L10n.ui(title+("，未解锁" if not Profile.unlocked(id) else ""))
 	b.focus_entered.connect(preview.bind(id))
 
 func build_region(first:int):
@@ -92,7 +92,7 @@ func build_region(first:int):
 	area.focus_mode=Control.FOCUS_NONE
 	area.mouse_filter=Control.MOUSE_FILTER_STOP
 	area.mouse_default_cursor_shape=CURSOR_POINTING_HAND
-	area.accessibility_name=STAGES.get_stage(first).area
+	area.accessibility_name=L10n.ui(STAGES.get_stage(first).area)
 	for state in ["normal","hover","pressed","focus","hover_pressed"]:
 		area.add_theme_stylebox_override(state,StyleBoxEmpty.new())
 	area.pressed.connect(hub.act.bind(key_for(target)))
@@ -140,11 +140,11 @@ func preview(id:int):
 	action.modulate.a=1. if open else .64
 	action.focus_neighbor_top=action.get_path_to(cards[id])
 	status.texture=hub.icons["launch"] if open else hub.icons["lock"]
-	launch_text.text="开始飞行" if open else "尚未解锁"
-	action.accessibility_name=launch_text.text
-	hint.text=Profile.catalog[Profile.active].id+"    /    "+Profile.catalog[Profile.active].name
+	L10n.assign(launch_text,"开始飞行" if open else "尚未解锁")
+	action.accessibility_name=L10n.ui(launch_text.text)
+	L10n.assign(hint,Profile.catalog[Profile.active].id+"    /    "+Profile.catalog[Profile.active].name)
 	if not open:
-		hint.text="完成任意一条生涯航线" if id==9 else "完成「%s」后解锁"%STAGES.get_stage(id-1).name
+		L10n.assign(hint,"完成任意一条生涯航线" if id==9 else "完成「%s」后解锁"%STAGES.get_stage(id-1).name)
 	if id<0 or id==9:
 		other_details(id)
 		return
@@ -171,6 +171,7 @@ func other_details(id:int):
 	var brief="每段三选一，集齐部件进化战机。挑战精英航段，或带着积分安全返航。" if relay else "自由选线抵达终点。五道航门均可绕过。"
 	hub.label(detail,26,59,781,31,brief,17,hub.INK)
 	var extra="夜隼收翼    /    空格键 或 手柄 A"
+	if Profile.touch_hint:extra="点按收翼，再点展开。" if Profile.sweep_toggle else "按住收翼可折叠机翼。"
 	if relay:
 		var r=Profile.record_for(9)
 		extra="最远  %.2f km      /      最高分  %d"%[r.distance*.001,r.score] if r.distance>0 else "首次飞行后记录最远航程与最高分"

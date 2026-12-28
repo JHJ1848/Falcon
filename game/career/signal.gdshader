@@ -1,15 +1,27 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, fog_disabled, shadows_disabled;
 
+uniform sampler2D scene : hint_screen_texture, filter_linear, repeat_disable;
 uniform float pulse;
+varying float extent;
+varying float radius_px;
+
 uniform int mode = 1;
 uniform bool low_mark = false;
 uniform float focus;
 uniform float success;
 uniform float strength;
 
+void vertex(){
+	float distance_m=max(1.,-MODELVIEW_MATRIX[3].z);
+	radius_px=length(MODEL_MATRIX[0].xyz)*abs(PROJECTION_MATRIX[1].y)*VIEWPORT_SIZE.y*.5/distance_m;
+	// Keep the world-space capture rim honest. Only the four locator
+	// brackets spread out when the aperture subtends too few pixels.
+	extent=(low_mark||success>.5)?1.:clamp(12./max(.1,radius_px),1.,4.5);
+	VERTEX.xy*=extent;
+}
 void fragment() {
-	vec2 q = (UV - vec2(0.5)) * 2.55;
+	vec2 q = (UV - vec2(0.5)) * 2.55 * extent;
 	float d = length(q);
 	float phi = atan(q.y,q.x);
 	float arc = abs(sin(phi * 2.0));
@@ -56,6 +68,36 @@ void fragment() {
 		}
 		ALBEDO=ink*alpha;
 		if(success>.5){alpha*=.53;shadow*=.36;}
+	}
+	if(!low_mark && success<.5){
+		// Real occluders still win the depth test. Sample only the optical
+		// reticle in the opaque pass, without an extra mip chain or readback.
+		float px=1./max(1.,radius_px);
+		float arc_mask=1.-smoothstep(mode==0?.45:.78,mode==0?.62:.94,arc);
+		float weight=mode==0?.67:1.;
+		float width=clamp((.89+.20*focus)*px,.012,.19);
+		float stroke=(1.-smoothstep(.46*width,1.36*width,rim))*arc_mask;
+		float contour=(1.-smoothstep(1.88*width,3.10*width,rim))*arc_mask;
+		float locator=abs(d-extent*.98);
+		float arms=1.-smoothstep(.40,.55,arc);
+		float far=(1.-smoothstep(9.,19.,radius_px))*(.74+.26*focus);
+		float bracket=(1.-smoothstep(.56*px,1.54*px,locator))*arms*far;
+		float border=(1.-smoothstep(1.78*px,2.96*px,locator))*arms*far;
+		float pulse_gain=.5+.5*sin(pulse*2.1);
+		float dot_mark=(1.-smoothstep(.75*px,1.82*px,d))*focus;
+		float base=max(max(alpha,weight*stroke),max(bracket,dot_mark));
+		float outline=max(max(shadow,contour),max(border,(1.-smoothstep(2.20*px,3.75*px,d))*focus));
+		float halo=(1.-smoothstep(.34*width,3.5*width,rim))*(.085+.16*pulse_gain)*weight;
+		if(max(max(base,outline),halo)<.006)discard;
+		float luma=dot(textureLod(scene,SCREEN_UV,0.).rgb,vec3(.2126,.7152,.0722));
+		float bright=smoothstep(.09,.44,luma);
+		vec3 ink=mix(vec3(2.42,1.40,.23),vec3(1.63,.63,.035),bright);
+		vec3 rim_color=mix(vec3(.010,.018,.024),vec3(.003,.006,.010),bright);
+		float glint=max(dot_mark,max(bracket,.68*gleam));
+		vec3 lit=mix(ink,vec3(2.92,2.38,1.24),glint)*(.92+.23*pulse_gain);
+		ALBEDO=mix(rim_color,lit,smoothstep(.055,.89,base+.20*halo));
+		alpha=max(max(base,halo),outline*(.74+.26*bright));
+		shadow=0.;
 	}
 	ALPHA = strength*clamp(max(alpha,shadow*.67),0.0,1.0)*smoothstep(3.5,13.0,-VERTEX.z);
 }

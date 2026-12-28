@@ -1,0 +1,28 @@
+{
+  "minimum": 1001,
+  "policy": "optional",
+  "affected": [],
+  "history": [
+    {
+      "version": "0.1.0",
+      "build": 1003,
+      "date": "2026-12-28",
+      "zh": "起飞动力连续，自动油门独立切换。新增航线参考环、机下得分与移动端双表。玄鳐喷管重制，六项技能换装新图标。改进机库转场、接力选卡、地勤与暂停菜单。支持中英切换和签名在线更新。",
+      "en": "Continuous takeoff thrust, independent autothrottle, route rings, score stacks and mobile engine gauges. Rebuilt VX-09 nozzles and six new skill icons. Faster hangar access, new relay cards, service and pause panels. English and Chinese options. Signed updates."
+    },
+    {
+      "version": "0.1.0-rc.2",
+      "build": 1002,
+      "date": "2026-12-27",
+      "zh": "扩展机型改装与接力。首次升级到正式版需手动覆盖安装。",
+      "en": "Fleet upgrades and relay builds. Install the first stable release manually over this version."
+    },
+    {
+      "version": "0.1.0-rc.1",
+      "build": 1001,
+      "date": "",
+      "zh": "早期候选版。首次升级需手动安装。",
+      "en": "Early candidate. A one-time manual upgrade is required."
+    }
+  ]
+}

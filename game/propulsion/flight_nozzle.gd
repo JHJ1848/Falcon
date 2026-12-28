@@ -64,7 +64,7 @@ func setup(frame: int, level: int, side: float, budget: bool) -> void:
 	material_override = _kit.metal
 	# Include the swept volume at maximum deflection. The hydraulic cylinders
 	# are stored in unit coordinates and reconstructed by the vertex stage.
-	custom_aabb = AABB(Vector3(-1.28, -1.28, 4.58), Vector3(2.56, 2.56, 2.36))
+	custom_aabb = AABB(Vector3(-1.28, -1.28, 3.4), Vector3(2.56, 2.56, 3.75))
 	pose(0., 0., 0., 0., 0., 0., 80.)
 
 func _detail(pixels: float) -> void:
@@ -91,15 +91,9 @@ func pose(stamp: float, actuator: float, power: float, hot: float, wet: float, p
 		angle = -.058 + .166*a*(.78+.22*a)
 	elif form.frame == 2:
 		angle = -.065 + .194*a*(1.19-.19*a)
-	var second := angle*.76 if form.frame == 2 else angle
-	var pivot := form.hinge_r+.045
-	var tip := form.lip+.009*form.level-pivot
-	# Distance to the crown, excluding the recessed interleaf seals. Allow
-	# for the cooling gap so the stream does not clip the articulated lip.
-	exit_z = form.hinge_z + form.reach*cos(angle) - tip*sin(angle)
-	radii = form.aspect * Vector2(
-			pivot + tip*cos(angle) + form.reach*sin(angle) - .071,
-			pivot + tip*cos(second) + form.reach*sin(second) - .071)
+	var mouth := form.discharge(angle)
+	exit_z = mouth.z
+	radii = Vector2(mouth.x,mouth.y)
 	# A replay seek needs the historic lip, without submitting intermediate frames.
 	if pixels <= 0.: return
 	_detail(pixels)

@@ -1,4 +1,5 @@
 shader_type spatial;
+#include "res://career/scenery/daylight.gdshaderinc"
 // Opaque sea, no grab pass. UV.x is the height of the coincident seabed mesh.
 uniform sampler2D waves : repeat_enable,filter_linear_mipmap_anisotropic;
 uniform bool economy;
@@ -25,7 +26,7 @@ void fragment(){
 	float wash=max(shore,spume*.84)*(1.-smoothstep(340.,1750.,range));
 	float shallow=smoothstep(-19.,-.4,UV.x+swell.a*4.);
 	vec3 water=mix(vec3(.004,.052,.108),vec3(.013,.284,.277),shallow*shallow);
-	ALBEDO=mix(water*(.76+.48*swell.a),vec3(.60,.81,.8),wash);
+	ALBEDO=terrain_albedo(mix(water*(.76+.48*swell.a),vec3(.60,.81,.8),wash));
 	ROUGHNESS=mix(.157+.064*swell.r,.64,wash);
 	SPECULAR=.285;
 }

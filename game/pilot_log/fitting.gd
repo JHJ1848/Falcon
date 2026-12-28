@@ -67,9 +67,7 @@ func preview(index:int):
 
 func _process(dt:float):
 	if not is_instance_valid(view) or not menu.using_pad:return
-	var pads:=Input.get_connected_joypads()
-	if pads.is_empty():return
-	var axis:=Vector2(Input.get_joy_axis(pads[0],JOY_AXIS_RIGHT_X),Input.get_joy_axis(pads[0],JOY_AXIS_RIGHT_Y))
+	var axis:Vector2=Profile.input_source.right_stick()
 	if axis.length()>.22:view.orbit(axis*dt*Vector2(2.,1.5))
 
 # Use the cockpit's actual instrument atlas. A single static draw at 2x

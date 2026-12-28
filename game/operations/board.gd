@@ -112,9 +112,9 @@ func _select(index: int) -> void:
 		_mark(modes[i], i == selected)
 	var stats: Dictionary = Profile.logbook.operation(selected)
 	var reward: int = Profile.logbook.bounty(selected)
-	bounty.text = ("首次完成    " if stats.wins == 0 else "完成任务    ") + "+%d CR" % reward
-	record.text = "最高分    %d" % stats.best if stats.wins > 0 else "尚未完成"
-	goal.text = Catalog.GOALS[selected]
+	L10n.assign(bounty,("首次完成    " if stats.wins == 0 else "完成任务    ") + "+%d CR" % reward)
+	L10n.assign(record,"最高分    %d" % stats.best if stats.wins > 0 else "尚未完成")
+	L10n.assign(goal,Catalog.GOALS[selected])
 	_update()
 
 func _area(i: int) -> void:
@@ -149,9 +149,9 @@ func _update() -> void:
 	for i in 3:
 		var index := region * 3 + i
 		var text: String = Stages.SORTIES[index][0] if ghost else Explore.TIMES[index]
-		times[i].accessibility_name = text
+		times[i].accessibility_name = L10n.ui(text)
 		markers[i].visible = ghost and records[index] > 0.
-		times[i].get_child(1).text = text
+		L10n.assign(times[i].get_child(1),text)
 		_mark(places[i], region == i)
 		_mark(times[i], variant % 3 == i)
 	for row in modes:
@@ -161,12 +161,16 @@ func _update() -> void:
 	launch.focus_neighbor_top = launch.get_path_to(times[variant % 3])
 	launch.focus_neighbor_left = launch.get_path_to(modes[selected])
 	hub.landscape(variant)
-	limit.text = "限时    %d 秒" % Catalog.LIMITS[selected]
+	L10n.assign(limit,"限时    %d 秒" % Catalog.LIMITS[selected])
 	if ghost:
-		limit.text = "暂无航迹" if missing else "纪录  " + Stages.duration(records[variant])
-	hint.text = "先在生涯完成这条航线，留下个人最佳航迹。" if missing else Catalog.tip(selected, hub.using_pad, Profile.touch_ui)
-	launch_text.text = "前往生涯航线" if missing else "开始任务"
-	launch.accessibility_name = launch_text.text
+		L10n.assign(limit,"暂无航迹" if missing else "纪录  " + Stages.duration(records[variant]))
+	refresh_hints()
+	L10n.assign(launch_text,"前往生涯航线" if missing else "开始任务")
+	launch.accessibility_name = L10n.ui(launch_text.text)
+
+func refresh_hints():
+	var missing:bool=selected==Catalog.GHOST and records[variant]<=0.
+	L10n.assign(hint,"先在生涯完成这条航线，留下个人最佳航迹。" if missing else Profile.binding_hint(Catalog.tip(selected,hub.using_pad,Profile.touch_hint)))
 
 func act(id: String) -> bool:
 	if id.begins_with("mission"):

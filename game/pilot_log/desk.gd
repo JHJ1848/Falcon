@@ -145,7 +145,7 @@ func _build(focus:=""):
 	options.clear()
 	digits.clear()
 	fitting=null
-	balance.text=Garage.credits(Profile.credits)
+	L10n.assign(balance,Garage.credits(Profile.credits))
 	if tab==0 and archive_body:
 		body=archive_body
 		hub.buttons.merge(archive_buttons)
@@ -235,7 +235,7 @@ func _show_sheet():
 	# The book cannot change during a visit. Keep at most three history
 	# pages and two reports, and release them with the current desk.
 	if sheet:sheet.hide()
-	archive_title.text=["最近 %d 架次"%Book.HISTORY_LIMIT,"任务战绩","限时事件"][ledger]
+	L10n.assign(archive_title,["最近 %d 架次"%Book.HISTORY_LIMIT,"任务战绩","限时事件"][ledger])
 	for i in 3:
 		var button:Button=hub.buttons["ledger"+str(i)]
 		var mat:ShaderMaterial=button.get_child(0).material
@@ -354,8 +354,8 @@ func _action(title:String,available:bool):
 	command.disabled=not available
 	command.modulate.a=1. if available else .60
 	command.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND if available else Control.CURSOR_ARROW
-	command.accessibility_name=title
-	caption.text=title
+	command.accessibility_name=L10n.ui(title)
+	L10n.assign(caption,title)
 
 func _tuning():
 	var panel=hub.instrument(body,45,112,300,564)
@@ -365,7 +365,9 @@ func _tuning():
 	hub.label(panel,23,54,252,27,"专属调校    /    Lv.%02d"%book.rank(),16,hub.SKY,hub.bold)
 	for i in Tune.STOCK.size():
 		var button=hub.key_button(panel,"rack"+str(i),17,99+i*84,266,74,"","",false,18,Tune.title(frame,i))
-		hub.icon(button,Tune.ICONS[i],19,23,27,27,hub.SKY if station==i else hub.MUTED)
+		if i>=Tune.SKILL_Q:
+			preload("res://systems/skill_badge.gd").mount(button,frame,i-Tune.SKILL_Q,Rect2(10,15,45,45))
+		else:hub.icon(button,Tune.ICONS[i],19,23,27,27,hub.SKY if station==i else hub.MUTED)
 		hub.label(button,60,6,182,31,Tune.title(frame,i),18,hub.INK,hub.bold)
 		var installed=hub.label(button,60,36,191,28,Tune.MAPS[i][craft.maps[i]],15,hub.SKY if station==i else hub.MUTED)
 		installed.name="Installed"
@@ -388,7 +390,7 @@ func _tuning():
 		hub.label(selected,214,50,368,30,trade[1],17,hub.AMBER if i else hub.MUTED)
 		var state=hub.label(selected,576,12,220,74,"",18,hub.INK,hub.bold,RIGHT)
 		state.name="State"
-		selected.accessibility_name="%s，%s，%s"%[title,trade[0],trade[1]]
+		selected.accessibility_name=L10n.ui("%s，%s，%s"%[title,trade[0],trade[1]])
 	hub.line(bank,27,423,818,1,RULE)
 	hint=hub.label(bank,27,442,512,94,"",17,hub.INK,hub.bold)
 	_command(bank,551,455,296)
@@ -416,20 +418,20 @@ func _map_summary()->String:
 	return "平飞加力 %.1f km/h     /     持续 %.2f s"%[top*3.6,seconds]
 
 func _refresh_maps():
-	balance.text=Garage.credits(Profile.credits)
+	L10n.assign(balance,Garage.credits(Profile.credits))
 	var fitted:int=book.fleet[frame].maps[station]
-	hub.buttons["rack"+str(station)].get_node("Installed").text=Tune.MAPS[station][fitted]
+	L10n.assign(hub.buttons["rack"+str(station)].get_node("Installed"),Tune.MAPS[station][fitted])
 	for i in options.size():
 		_selection(options[i],i==choice)
 		var cost:=book.map_price(frame,station,i)
 		var state:Label=options[i].get_node("State")
-		if i==fitted:state.text="已装配"
-		elif book.rank()<Tune.required(station,i):state.text="Lv.%d 解锁"%Tune.required(station,i)
-		else:state.text=Garage.credits(cost) if cost>0 else "可装配"
+		if i==fitted:L10n.assign(state,"已装配")
+		elif book.rank()<Tune.required(station,i):L10n.assign(state,"Lv.%d 解锁"%Tune.required(station,i))
+		else:L10n.assign(state,Garage.credits(cost) if cost>0 else "可装配")
 		state.add_theme_color_override("font_color",hub.SKY if i==fitted else hub.MUTED)
 	var gate:=Tune.required(station,choice)
 	var price:=book.map_price(frame,station,choice)
-	hint.text=_map_summary()
+	L10n.assign(hint,_map_summary())
 	if choice==fitted:_action("已装配",false)
 	elif gate>book.rank():_action("飞行员 Lv.%d 解锁"%gate,false)
 	elif Profile.credits<price:_action("还差 "+Garage.credits(price-Profile.credits),false)
@@ -518,19 +520,19 @@ func _refresh_style():
 		for i in options.size():
 			_selection(options[i],i==outfit)
 			var state=options[i].get_node("State")
-			if not book.can_equip(kind,i):state.text="Lv.%02d 解锁"%Book.GATES[kind][i]
-			else:state.text="已应用" if i==current else "已解锁"
+			if not book.can_equip(kind,i):L10n.assign(state,"Lv.%02d 解锁"%Book.GATES[kind][i])
+			else:L10n.assign(state,"已应用" if i==current else "已解锁")
 			state.add_theme_color_override("font_color",hub.SKY if i==current else hub.MUTED)
 	fitting.preview(outfit)
 	var available:=book.can_equip(kind,outfit)
 	var installed:=current==outfit
 	if not available:
 		var gate:int=Book.GATES[kind][0 if kind==Book.SERIAL else outfit]
-		hint.text="距 Lv.%d 还差 %d XP"%[gate,Book.RANK_XP[gate-1]-book.xp]
+		L10n.assign(hint,"距 Lv.%d 还差 %d XP"%[gate,Book.RANK_XP[gate-1]-book.xp])
 		_action("预览中    /    尚未解锁",false)
 	elif installed:
-		hint.text="已应用于"+Profile.catalog[frame].name
+		L10n.assign(hint,"已应用于"+Profile.catalog[frame].name)
 		_action(name_text+"    /    已应用",false)
 	else:
-		hint.text="仅更改当前战机"
+		L10n.assign(hint,"仅更改当前战机")
 		_action("应用    "+name_text,true)

@@ -27,6 +27,9 @@ float contour(vec2 uv, vec2 pixel, mat4 invproj, float z){
 	vec2 u=vec2(pixel.x,0.), v=vec2(0.,pixel.y);
 	vec4 d=vec4(textureLod(depth_map,uv-u,0.).r,textureLod(depth_map,uv+u,0.).r,
 		textureLod(depth_map,uv+v,0.).r,textureLod(depth_map,uv-v,0.).r);
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	d = d * 2.0 - 1.0; // OpenGL clip space
+#endif
 	vec4 linear=1./(d*invproj[2].w+invproj[3].w);
 	float jump=max(max(linear.x,linear.y),max(linear.z,linear.w))-z;
 	return smoothstep(.0028*z,.011*z,jump);

@@ -84,13 +84,7 @@ func surface_finish() -> ShaderMaterial:
 
 static func _finish_noise() -> Texture2D:
 	if not _grain:
-		var noise := FastNoiseLite.new()
-		noise.seed = 612
-		noise.frequency = .21
-		noise.fractal_octaves = 4
-		var map := noise.get_seamless_image(256,256)
-		map.generate_mipmaps()
-		_grain = ImageTexture.create_from_image(map)
+		_grain=ImageTexture.create_from_image(preload("res://menu/hangar/grain_service.res"))
 	return _grain
 
 func drive(dt:float, activity:float, power:float, cycle:float, fitting:float) -> void:

@@ -46,6 +46,7 @@ static func _bare_deck(node:MeshInstance3D, zone:int) -> void:
 func apply(rig:Node3D, frame:int, paint:int, grade:int, serial:int) -> void:
 	_colours(frame,paint,serial)
 	materials.clear()
+	preload("res://menu/hangar/avionics_shell.gd").fit(rig,frame)
 	var texture:=pack_surfaces()
 	var plate:=labels(frame)
 	for node:MeshInstance3D in rig.find_children("SM_*","MeshInstance3D",true,false):
@@ -58,7 +59,6 @@ func apply(rig:Node3D, frame:int, paint:int, grade:int, serial:int) -> void:
 		elif part=="Spine":zone=3
 		elif part=="Radome" and frame==2:zone=5
 		elif part!="Keel":zone=4
-		if zone in [1,3]:_bare_deck(node,zone)
 		var offset:=Vector3.ZERO
 		var ancestor:Node3D=node
 		while ancestor!=rig:
@@ -109,43 +109,12 @@ static func pack_surfaces() -> ImageTexture:
 		_surface_map=ImageTexture.create_from_image(preload("res://menu/hangar/alloy.res"))
 	return _surface_map
 
-# Original single-stroke stencil artwork, four independent maintenance placards.
-const GLYPHS={
-	"A":"M0 10L3 0L6 10M1 7H5","B":"M0 0V10H5L6 9V6L5 5H0M0 0H5L6 1V4L5 5",
-	"C":"M6 2L5 0H1L0 1V9L1 10H5L6 8","D":"M0 0H4L6 2V8L4 10H0Z",
-	"E":"M6 0H0V10H6M0 5H5","F":"M0 10V0H6M0 5H5","G":"M6 2L5 0H1L0 1V9L1 10H5L6 9V5H3",
-	"H":"M0 0V10M6 0V10M0 5H6","I":"M0 0H6M3 0V10M0 10H6",
-	"K":"M0 0V10M6 0L0 5L6 10","L":"M0 0V10H6","M":"M0 10V0L3 6L6 0V10",
-	"N":"M0 10V0L6 10V0","O":"M1 0H5L6 1V9L5 10H1L0 9V1Z",
-	"P":"M0 10V0H5L6 1V5L5 6H0","R":"M0 10V0H5L6 1V4L5 5H0M2 5L6 10",
-	"S":"M6 1L5 0H1L0 1V4L6 6V9L5 10H1L0 9","T":"M0 0H6M3 0V10",
-	"U":"M0 0V9L1 10H5L6 9V0","V":"M0 0L3 10L6 0","X":"M0 0L6 10M6 0L0 10",
-	"0":"M1 0H5L6 1V9L5 10H1L0 9V1ZM0 8L6 2","1":"M0 2L3 0V10M0 10H6",
-	"2":"M0 1L1 0H5L6 1V4L0 9V10H6","7":"M0 0H6L2 10","9":"M6 5H1L0 4V1L1 0H5L6 1V9L5 10H1",
-	"-":"M1 5H5","/":"M0 10L6 0"
-}
-
-static func _word(text:String,x:int,y:int,k:float) -> String:
-	var svg:='<g transform="translate(%s %s) scale(%s)">'%[x,y,k]
-	for i in text.length():
-		if GLYPHS.has(text[i]):svg+='<path transform="translate(%d 0)" d="%s"/>'%[i*9,GLYPHS[text[i]]]
-	return svg+"</g>"
-
+# Pre-rasterised stencils, kept pixel-for-pixel with their mip chains.
+# Sources and regeneration live in tools/hangar/bake_grain.gd.
+const PLATES=[
+	preload("res://menu/hangar/plates_0.res"),
+	preload("res://menu/hangar/plates_1.res"),
+	preload("res://menu/hangar/plates_2.res")]
 static func labels(frame:int) -> ImageTexture:
-	if _plates.has(frame):return _plates[frame]
-	var svg:='<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><g stroke="white" fill="none" stroke-width="1.55">'
-	svg+='<path d="M9 29L45 7V16H240V47H45V56Z"/>'
-	svg+=_word("RESCUE",69,21,2.25)
-	svg+='<path d="M8 115L32 71L56 115ZM32 86V101M32 104V109M67 74H239M67 114H239"/>'
-	svg+=_word("DANGER",74,81,2.7)
-	svg+=_word(["NF-01","KX-27","VX-09"][frame],9,144,2.9)
-	svg+=_word("PANEL  R-17",148,143,1.)
-	svg+=_word("LIFT  HERE",148,162,1.)
-	svg+=_word("GROUND",19,208,2.9)
-	svg+='<path d="M198 196V221M178 221H218M184 230H212M189 239H207"/></g></svg>'
-	var image:=Image.new()
-	if image.load_svg_from_string(svg,5.)!=OK:return null
-	image.convert(Image.FORMAT_R8)
-	image.generate_mipmaps()
-	_plates[frame]=ImageTexture.create_from_image(image)
+	if not _plates.has(frame):_plates[frame]=ImageTexture.create_from_image(PLATES[frame])
 	return _plates[frame]

@@ -10,7 +10,8 @@ var cover:Texture2D
 var shade:GradientTexture2D
 var tick:=0.
 var progress:=0.
-var has_pad:=false
+var has_pad:bool:
+	get:return Profile.pad_hint
 var held:Array[Resource]=[]
 const Missions=preload("res://operations/catalog.gd")
 const Site=preload("res://airfields/site_plan.gd")
@@ -36,7 +37,6 @@ func abandon():
 func present(stage:Dictionary,explore:bool=false):
 	spec=stage
 	free_roam=explore
-	has_pad=not Input.get_connected_joypads().is_empty()
 	var id:int=stage.region*3+stage.weather
 	cover=load("res://menu/thumbs/route_%d.jpg"%id)
 	shade=GradientTexture2D.new()
@@ -145,22 +145,22 @@ func _draw():
 	if Profile.operation>=0:
 		title=Missions.TITLES[Profile.operation]
 		sub=spec.area+"    /    "+Missions.GOALS[Profile.operation]
-	draw_string(bold,Vector2(x,y-20),sub,HORIZONTAL_ALIGNMENT_LEFT,size.x-2.*x,19,SKY)
-	draw_string(bold,Vector2(x-2,y+38),title,HORIZONTAL_ALIGNMENT_LEFT,size.x-2.*x,47,INK)
+	L10n.draw(self,bold,Vector2(x,y-20),sub,HORIZONTAL_ALIGNMENT_LEFT,size.x-2.*x,19,SKY)
+	L10n.draw(self,bold,Vector2(x-2,y+38),title,HORIZONTAL_ALIGNMENT_LEFT,size.x-2.*x,47,INK)
 	var hint:String=spec.brief
 	if free_roam:hint="LB 切换驾驶    RB 切换地标" if has_pad else "F1 切换驾驶    G 切换地标"
 	elif spec.id==0:hint="LB 切换驾驶    RT 加力" if has_pad else preload("res://systems/flight_input.gd").hint(Profile.assist)
-	if Profile.operation>=0:hint=Missions.TIPS[Profile.operation]
+	if Profile.operation>=0:hint=Missions.tip(Profile.operation,has_pad,Profile.touch_hint)
 	elif free_roam and not has_pad:hint="G 切换地标    J 侦听呼叫    I 返航    U 落地补给"
-	if Profile.touch_ui and not has_pad:
-		if Profile.operation>=0:hint=Missions.GOALS[Profile.operation]
-		elif free_roam:hint="左杆操纵    触摸呼叫侦听信号    进近引导返航    停稳后补给"
+	if Profile.touch_hint:
+		if free_roam and Profile.operation<0:hint="摇杆操纵    触摸呼叫侦听信号    进近引导返航    停稳后补给"
 	if not spec.relay and not Profile.quick_start and Profile.operation<0:
-		hint="按住 RT 推进    到达 VR 后拉起" if has_pad else preload("res://systems/flight_input.gd").power_hint()+"推进    到达 VR 后拉起    "+("轻触快速起飞" if Profile.touch_ui else "Enter 快速起飞")
-	draw_string(regular,Vector2(x,y+83),hint,HORIZONTAL_ALIGNMENT_LEFT,size.x-375.,19,MUTED)
+		hint="按住 RT 推进    到达 VR 后拉起" if has_pad else preload("res://systems/flight_input.gd").power_hint()+"推进    到达 VR 后拉起    Enter 快速起飞"
+		if Profile.touch_hint:hint="按住推力，达到 VR 后下拉摇杆抬轮。" if Profile.invert_y else "按住推力，达到 VR 后上推摇杆抬轮。"
+	L10n.draw(self,regular,Vector2(x,y+83),Profile.binding_hint(hint),HORIZONTAL_ALIGNMENT_LEFT,size.x-375.,19,MUTED)
 	var tail:=size.x-x
 	var phase:="准备起飞" if not moving else "载入空域"
-	draw_string(bold,Vector2(tail-208.,y+83),phase,HORIZONTAL_ALIGNMENT_RIGHT,207.,17,INK)
+	L10n.draw(self,bold,Vector2(tail-208.,y+83),phase,HORIZONTAL_ALIGNMENT_RIGHT,207.,17,INK)
 	draw_rect(Rect2(x,size.y-42.,size.x-2.*x,2.5),Color(INK,.25))
 	var distance:=size.x-2.*x
 	if moving and progress==0.:

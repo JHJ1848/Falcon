@@ -133,7 +133,8 @@ func test_aircraft(frame:int) -> void:
 		view.show_paint(livery,18+frame)
 		verify(view.units==units and view.shown_paint==livery and view.shown_serial==18+frame,"paint %d/%d"%[frame,livery])
 	view.refinish()
-	for level in range(1,6):
+	var limit:int=profile.Design.max_level(frame)
+	for level in range(1,limit+1):
 		for slot in 8:
 			var id := "%d / %d / %d"%[frame,level,slot]
 			menu.act("slot"+str(slot))
@@ -142,7 +143,7 @@ func test_aircraft(frame:int) -> void:
 			verify(view.installed_levels[slot]==level and not before.is_empty() and not view.highlighted.is_empty(),"model "+id)
 			verify(view.testing() and view.demo.activity[slot]>.0,"motion "+id)
 			var prev:int = profile.credits
-			if level==5:
+			if level==limit:
 				button(true)
 				advance(1.)
 				button(false)
@@ -166,13 +167,16 @@ func test_aircraft(frame:int) -> void:
 			verify(profile.credits==prev-cost and view.fitting<0. and not view.station.visible,"charge once "+id)
 			if slot==7:
 				for layer in view.surface.materials+view.surface.secondary:
-					verify(is_equal_approx(layer.get_shader_parameter("finish"),level*.25),"coating "+id)
+					verify(is_equal_approx(layer.get_shader_parameter("finish"),profile.Design.trim(level+1)),"coating "+id)
+			elif level>=5 and slot!=0:
+				var key=load("res://fleet/ports.gd").technology(frame,slot)
+				verify(view.retro.anchors.has(key) and view.retro.materials[key].get_shader_parameter("grade")==float(level+1),"experimental "+id)
 			else:
 				verify(before!=structure(view.units[slot]),"hardware "+id)
 
 func test_reload() -> void:
 	profile.levels[0] = [5,4,1,5,1,4,3,2]
-	profile.levels[1] = [1,2,5,2,5,1,3,5]
+	profile.levels[1] = [1,2,5,2,6,1,3,5,2,3]
 	var levels:Array = profile.levels.duplicate(true)
 	var balance:int = profile.credits
 	var path := OS.get_cache_dir().path_join("falcon-hangar-%d-%d.cfg"%[OS.get_process_id(),Time.get_ticks_usec()])

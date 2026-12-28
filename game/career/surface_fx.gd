@@ -43,6 +43,16 @@ func setup(flight):
 	material.set_shader_parameter("economy", _economy)
 	quads.material_override = material
 	add_child(quads)
+	# First land departure otherwise compiles the spray pipeline at rotation.
+	# Submit one zero-force parcel while staged, outside the moving flight.
+	if game.airfield and game.airfield.on_ground() and DisplayServer.get_name() != "headless":
+		pool.set_instance_transform(0, Transform3D(Basis.IDENTITY, _previous))
+		pool.set_instance_custom_data(0, Color(0., 0., 0., 0.))
+		pool.visible_instance_count = 1
+		RenderingServer.frame_post_draw.connect(_end_primer, CONNECT_ONE_SHOT)
+
+func _end_primer():
+	if _expiry == 0.: pool.visible_instance_count = 0
 
 func advance(dt:float):
 	if game.paused or (game.airfield and game.airfield.on_ground()): return

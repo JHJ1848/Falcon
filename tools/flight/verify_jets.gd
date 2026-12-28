@@ -74,6 +74,13 @@ func _kit(frame:int, level:int, budget:bool) -> float:
 	check(left.stream.visible and right.stream.visible and rig.wake._stream.is_visible_in_tree(),label+"two plumes + history")
 	check((left.haze==null)==budget and (left.glow==null)==budget,label+"budget")
 	check((rig.burn.steering[0].distance_to(rig.burn.steering[1])>.05)==(frame==2),label+"vectoring")
+	if frame==2:
+		for sample in 21:
+			left.nozzle.pose(3.,sample*.05,.8,.67,.9,.5,38.)
+			var r:Vector2=left.nozzle.radii
+			check(r.x/r.y>=1.10 and r.x/r.y<=1.2,label+"outlet %d"%sample)
+		var flow:Vector2=right.fire.get_shader_parameter("shape")
+		check(flow.is_equal_approx(right.nozzle.radii/right.nozzle.radii.x),label+"jet root")
 	var cells:int = rig.wake._count
 	rig.refocus(null)
 	check(cells==rig.wake._count and cells>10,label+"freeze")
@@ -141,7 +148,8 @@ func _sortie(advanced: bool):
 	var coast := Vector2.ZERO
 	for i in 780:
 		for step in 2:
-			game._simulate(Vector4(0.,0.,0.,.4 if i>24 else 0.))
+			# Throttle detent is dry up to 70%. Use sustained partial reheat.
+			game._simulate(Vector4(0.,0.,0.,.82 if i>24 else 0.))
 			replay.sample(DT*.5)
 		game.update_pose()
 		if rig.burn.damage>0. and rig.burn.damage<1.:

@@ -1,0 +1,22 @@
+# Session hooks live in the signed chapter package. The host owns navigation,
+# the chapter owns its original ledger and aircraft.
+func _finish(result: Sortie.Outcome, cause: String):
+	var before: int = mission.phase
+	super._finish(result,cause)
+	if before != P.REPORT and mission.phase == P.REPORT and not trial and book.saved:
+		Wings.report_sortie(book.evidence, int(book.person), book.carried, book.payment, is_sar)
+
+func _set_pause(on: bool):
+	super._set_pause(on)
+	Wings.module_pause(on)
+
+func close_player(_status=0):
+	if leaving: return
+	_release()
+	_muffle(true)
+	release_scene()
+	Wings.leave_module()
+
+func _exit_tree():
+	super._exit_tree()
+	Wings.detach(self)

@@ -17,8 +17,8 @@ func check(ok:bool,message:String):
 		failures+=1
 		print("FAIL  ",message)
 
-func _scene(id:int,mission:int,free:bool,quick:=false):
-	profile.active=id/3
+func _scene(id:int,mission:int,free:bool,quick:=false,frame:=-1):
+	profile.active=id/3 if frame<0 else frame
 	profile.free_variant=id
 	profile.operation=mission
 	profile.stage_id=id
@@ -70,7 +70,7 @@ func _launch(g):
 	print("DEPART  ",label,"  ",snappedf(elapsed,.01),"s  VR=",snappedf(ground_speed,.1),"  xyz=",p.actual,"  speed=",snappedf(p.speed,.1)," gear=",a.gear,"  ",a.failure)
 	check(rotating and airborne and not p.failed and a.enroute,label+" takeoff")
 	check(p.clock==0. and p.actual.z<=0. and p.actual.z>=-2. and a.gear==0.,label+" start line")
-	check(p.energy==1. and is_equal_approx(initial,p.engine.fuel_kg),label+" prestart budget")
+	check(p.energy<1. and p.engine.fuel_kg<initial and absf(initial-p.engine.used-p.engine.fuel_kg)<.002,label+" conserved launch budget")
 	check(g.run.previous.distance_to(p.actual)<.01 and g.run.previous_t==0.,label+" first datum")
 	if not p.failed:
 		g._simulate(Vector4.ZERO)
@@ -137,8 +137,21 @@ func _return(g,already_requested:=false):
 		g._show_result()
 		check(g.overlay.visible and g.overlay.buttons.has("operations"),"mission summary")
 		return
-	a.command(KEY_U)
-	for i in 432:g._simulate(Vector4.ZERO)
+	p.systems.wing=-1
+	p.systems.strut=true
+	p.systems.left_out=true
+	p.systems.hydraulics=true
+	p.systems.heat=.72
+	p.energy=.13
+	var arrived:float=p.engine.fuel_kg
+	check(a.command(KEY_U) and not a.command(KEY_U),"dispatch once")
+	for i in 190:g._simulate(Vector4.ZERO)
+	check(not p.systems.strut and not p.systems.hydraulics and p.systems.left_out and p.systems.wing==-1,"airframe before engine service")
+	check(p.engine.fuel_kg>arrived and p.engine.fuel_kg<a._fuel and p.energy>.13 and p.energy<.99 and p.systems.heat<.50,"progressive fluids")
+	for i in 207:g._simulate(Vector4.ZERO)
+	check(a.checked and a.phase==a.Phase.SERVICE and p.systems.undamaged() and not p.systems.thermal_lock,"inspection before release")
+	check(p.engine.fuel_kg==a._fuel and p.energy==1. and p.systems.heat==0. and profile.credits==once,"complete without extra reward")
+	for i in 35:g._simulate(Vector4.ZERO)
 	await process_frame
 	check(g.run.uid!=id and g.airfield.phase==a.Phase.HOLD and g.pilot.clock==0.,"rearm fresh sortie")
 
@@ -222,6 +235,7 @@ func _systems():
 	if p.failed:return
 	# An unobstructed volume lets this exercise all four physical attitudes
 	# independently of the local valley walls.
+	g.use_system(KEY_T) # A/T for the aerobatics run
 	p.actual.y=1550.
 	p.gamma=0.
 	p.yaw=0.
@@ -231,6 +245,8 @@ func _systems():
 	for kind in [2,0,1,3]:
 		var early:bool=kind==2
 		if kind==3:
+			# Enter just below the cobra limit, independent of departure speed.
+			p.speed=144.
 			a.command(KEY_4)
 			check(p.systems.trick==-1 and "522" in a.hint,"cobra minimum entry speed")
 			for tick in 115:g._simulate(Vector4(0.,0.,0.,1.))
@@ -293,7 +309,7 @@ func _limits():
 	check(p.systems.thermal_lock and not p.burn_command,"thermal protection")
 	if profile.advanced:
 		check(p.systems.left_out and p.engine.fuel_kg>104. and p.engine.fuel_kg<initial,"overheat engine fault retains actual fuel")
-	else:check(not p.systems.left_out and p.engine.fuel_kg==initial,"arcade unlimited endurance")
+	else:check(not p.systems.left_out and p.engine.fuel_kg<initial and absf(p.engine.used+p.engine.fuel_kg-initial)<.002,"arcade fuel / thermal protection")
 	for i in 900:g._simulate(Vector4.ZERO)
 	check(not p.systems.thermal_lock,"cooldown hysteresis")
 	g.reset(false)
@@ -331,6 +347,7 @@ func _limits():
 	for i in 80:
 		g._simulate(Vector4.ZERO)
 		if not a.guidance:break
+	if trace:print("WAVEOFF ",p.actual," target ",a.landing_target()," guide ",a.guidance," failed ",p.failed," ",a.failure," gamma ",p.gamma," assist ",p.computer.enabled," left ",a.recovery._left," phase ",a.phase)
 	check(not p.failed and not a.guidance and p.gamma>0.,"gear warning waveoff")
 
 func _classic():
@@ -355,6 +372,7 @@ func _classic():
 	check(a.enroute and p.clock<.025 and not p.failed,"classic launch")
 	print("CLASSIC  launch=",p.actual," t=",p.clock,"  ",a.failure)
 	g.flight_input.boost=false
+	g.use_system(KEY_T)
 	var swept:=false
 	for tick in 3500:
 		var narrow:bool=p.d>2700. and p.d<3270.
@@ -442,6 +460,70 @@ func _deployment():
 	if not _launch(g):return
 	check(g.operation.elapsed>0. and g.operation.elapsed<.02,"crossing line activates mission")
 
+func _departures():
+	for region in 3:
+		for frame in 3:
+			var label:="%d/%d"%[region,frame]
+			var g=await _scene(region*3,-1,false,false,frame)
+			var p=g.pilot
+			var a=g.airfield
+			check(p.frame_id==frame and a.region==region,label+" frame/site")
+			var fuel:float=p.engine.fuel_kg
+			for i in 240:g._simulate(Vector4(0.,1.,0.,float(i<30)))
+			check(p.speed==0. and p.engine.demand==0. and a.on_ground() and p.clock==0.,label+" tap")
+			p.computer.toggle()
+			check(p.throttle_trim==0.,label+" A/T independent")
+			p.computer.toggle()
+			for attempt in 2:
+				if attempt:
+					g.reset(false)
+					p=g.pilot
+					a=g.airfield
+					fuel=p.engine.fuel_kg
+				var at_lift:=-1.
+				var v_lift:=0.
+				var sampled:=false
+				var crossed:=false
+				for i in 3200:
+					if a.phase==a.Phase.CLIMB and at_lift<0.:
+						at_lift=a.time
+						v_lift=p.speed
+					var hold:=attempt==0 or at_lift<0.
+					if at_lift>=0. and not sampled and a.time-at_lift>=1.7:
+						sampled=true
+						check(p.speed>v_lift+6. if hold else p.speed<v_lift-1.,label+" climb response")
+						check(p.engine.demand==float(hold) and p.engine.n1>(.94 if hold else .24),label+" throttle")
+						if not hold:check(p.engine.n1<.27 and p.engine.burner==0.,label+" spool down")
+					var prior:=[p.speed,p.acceleration,p.engine.n1,p.engine.n2,p.engine.burner,p._burn,p.energy,p.engine.temp,p.systems.heat,p.engine.fuel_kg,p.heading,p.gamma,p.bank,a.flaps,a.gear] if p.actual.z<4. else []
+					g._simulate(Vector4(0.,.76 if a.vr and at_lift<0. else 0.,0.,float(hold)))
+					if p.failed:break
+					if a.enroute:
+						crossed=true
+						print("XING ",label," speed=",snappedf(p.speed*3.6,.1)," kph heat=",snappedf(p.systems.heat,.01)," reserve=",snappedf(p.energy,.01)," N1=",p.engine.n1," fuel=",snappedf(2.*(fuel-p.engine.fuel_kg),.1)," A/T=",p.throttle_trim)
+						check(p.clock==0. and p.throttle_trim==0. and p.engine.fuel_kg<fuel and absf(fuel-p.engine.fuel_kg-p.engine.used)<.002,label+" timer / budget")
+						var post:=[p.speed,p.acceleration,p.engine.n1,p.engine.n2,p.engine.burner,p._burn,p.energy,p.engine.temp,p.systems.heat,p.engine.fuel_kg,p.heading,p.gamma,p.bank,a.flaps,a.gear]
+						var tol:=[.5,3.,.01,.01,.04,.03,.01,6.,.003,.15,.012,.01,.02,.01,.01]
+						for j in post.size():
+							var delta:float=post[j].distance_to(prior[j]) if j==10 else absf(post[j]-prior[j])
+							check(delta<tol[j],label+" continuity "+str(j))
+						g._simulate(Vector4(0.,0.,0.,float(hold)))
+						check(absf(p.clock-STEP)<.00001 and absf(post[0]-p.speed)<.6 and absf(post[8]-p.systems.heat)<.003,label+" flight")
+						break
+				if attempt and crossed:
+					# A clean catapult shot can carry a coasting aircraft across
+					# the timing line. The reserve must then bleed off.
+					check(p.speed<105. and p.engine.demand==0.,label+" glide")
+					for i in 2160:
+						g._simulate(Vector4.ZERO)
+						if p.stalling or p.failed:break
+				check(sampled and (crossed if attempt==0 else p.failed or p.stalling),label+" powered / stall "+str(attempt))
+			if region==0:
+				g.reset(false)
+				for i in 1100:
+					g._simulate(Vector4(0.,1.,0.,float(not g.airfield.catapult)))
+					if g.pilot.failed or not g.airfield.on_ground():break
+				check(g.pilot.failed and not g.airfield.enroute and g.pilot.speed>10.,label+" committed shuttle alone")
+
 func _suite():
 	profile=root.get_node("Profile")
 	if not profile.isolated or not args.has("--career-sim"):
@@ -455,6 +537,9 @@ func _suite():
 	if args.has("--all"):ids=range(9)
 	for token in args:
 		if token.begins_with("--variant="):ids=[token.trim_prefix("--variant=").to_int()]
+	if args.has("--departures"):
+		await _departures()
+		ids.clear()
 	if args.has("--deployment"):
 		await _deployment()
 		ids.clear()
@@ -487,6 +572,7 @@ func _suite():
 		if args.has("--emergency"):continue
 		g=await _scene(id,-1,false)
 		if not _launch(g):continue
+		g.use_system(KEY_T) # Guided course explicitly selects cruise power.
 		for i in 120*90:
 			var near:bool=g.pilot.passed<g.Course.GATES.size() and g.Course.GATES[g.pilot.passed]-g.pilot.d<285.
 			g._simulate(Vector4(0.,0.,1. if near else 0.,0.))

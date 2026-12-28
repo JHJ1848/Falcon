@@ -41,12 +41,20 @@ func prepare():
 
 func _request(path:String):
 	if _kept.has(path) or path in _pending:return
+	# The headless dummy renderer has no render thread. Its material RID
+	# allocator can race a worker against procedural menu construction.
+	if DisplayServer.get_name()=="headless":
+		_kept[path]=load(path)
+		return
 	if ResourceLoader.load_threaded_request(path,"",false)==OK:
 		_pending.append(path)
 		set_process(true)
 
 func flight(path:String):
 	if _kept.has(path) or _flight==path:return
+	if DisplayServer.get_name()=="headless":
+		_kept[path]=load(path)
+		return
 	if not _flight.is_empty():
 		_next=path
 		return
@@ -69,7 +77,27 @@ func has_aircraft(i:int)->bool:
 
 func warm_airframe(i:int):
 	_mounted[i]=Ports.preload_list(i)
+	_mounted[i].append("res://menu/hangar/shell_%d.res"%i)
 	for path in _mounted[i]:_request(path)
+
+func fraction(paths:Array)->float:
+	if not paths:return 1.
+	var amount:=0.
+	var sample:=[]
+	for path:String in paths:
+		if path in _pending:
+			sample.clear()
+			var state:=ResourceLoader.load_threaded_get_status(path,sample)
+			if state==ResourceLoader.THREAD_LOAD_LOADED:amount+=1.
+			elif sample:amount+=clampf(sample[0],0.,1.)
+		elif _kept.has(path):amount+=1.
+	return amount/paths.size()
+
+func aircraft_progress(i:int)->float:
+	return fraction([Profile.AIRFRAMES[i]]+_mounted.get(i,[]))
+
+func bench_progress()->float:
+	return fraction(_bench_files)
 
 func ready_to_fit(i:int)->bool:
 	if not _mounted.has(i):return true

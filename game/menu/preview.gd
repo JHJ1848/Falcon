@@ -82,7 +82,7 @@ func _init_model(i:int) -> void:
 	add_child(viewport)
 
 func matches(i:int) -> bool:
-	return airframe==i and installed_levels==Profile.levels[i] and _economy==Profile.low_fx() and (not rig or retro.matches(i))
+	return airframe==i and installed_levels==Profile.levels[i] and _economy==Profile.low_fx() and (not rig or _assembly!=null or retro.matches(i))
 
 func refresh_equipment() -> void:
 	# The detached aircraft has no camera or inspector. Keep its assembled
@@ -107,12 +107,18 @@ func prepare(i:int) -> void:
 	shown_paint=Profile.paint[i]
 	shown_serial=Profile.logbook.serial(i)
 	_assembly.add(_mount)
+	_assembly.add(_paint_rig)
+	_assembly.add(_equipment)
 	_assembly.add(_assemble.bind(0))
 
 func _mount() -> void:
 	rig=load(Profile.AIRFRAMES[airframe]).instantiate()
 	viewport.add_child(rig)
+
+func _paint_rig():
 	surface.apply(rig,airframe,shown_paint,installed_levels[7],shown_serial)
+
+func _equipment():
 	retro.fit(rig,airframe,installed_levels)
 
 func _assemble(slot:int) -> void:
@@ -123,6 +129,7 @@ func _assemble(slot:int) -> void:
 	else:
 		surface.bind_moving(units,installed_levels[7])
 		Studio.Gear.prepare(airframe,_assembly)
+		if size.x==0. or size.x>=512.:studio.prepare(viewport,airframe,_assembly)
 
 func complete() -> bool:
 	return viewport!=null and _assembly==null
@@ -205,6 +212,8 @@ func show_paint(id:int, serial:int=-2) -> void:
 	focus.clear()
 	if not rig:
 		_mount()
+		_paint_rig()
+		_equipment()
 		for slot in 8:_fit_unit(slot)
 	else:
 		surface.repaint(airframe,id,number)

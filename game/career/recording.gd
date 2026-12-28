@@ -203,8 +203,9 @@ func handle(e:InputEvent):
 			JOY_BUTTON_LEFT_SHOULDER:seek(cursor-4.)
 			JOY_BUTTON_RIGHT_SHOULDER:seek(cursor+4.)
 	if e is InputEventMouseButton and e.pressed:
-		if e.button_index==MOUSE_BUTTON_LEFT and e.position.y>size.y-105.:
-			seek(lerpf(_first/float(HZ),_end(),clampf((e.position.x-59.)/(size.x-118.),0.,1.)))
+		if e.button_index==MOUSE_BUTTON_LEFT and e.position.y>Layout.safe(size).end.y-105.:
+			var area:=Layout.safe(size)
+			seek(lerpf(_first/float(HZ),_end(),clampf((e.position.x-area.position.x-59.)/(area.size.x-118.),0.,1.)))
 		elif e.button_index==MOUSE_BUTTON_RIGHT:close()
 	if not e is InputEventKey or not e.pressed:return
 	match e.keycode:
@@ -278,9 +279,11 @@ func _render():
 
 func _draw():
 	if not active or not chrome:return
-	var w:=size.x-118.
-	var y:=size.y-76.
-	draw_style_box(_panel,Rect2(36.,y-20.,size.x-72.,80.))
+	var area:=Layout.safe(size)
+	draw_set_transform(area.position)
+	var w:=area.size.x-118.
+	var y:=area.size.y-76.
+	draw_style_box(_panel,Rect2(36.,y-20.,area.size.x-72.,80.))
 	draw_rect(Rect2(59.,y,w,3.),EDGE)
 	var start:=_first/float(HZ)
 	var length:=maxf(.01,_end()-start)
@@ -288,8 +291,9 @@ func _draw():
 	for point in highlights:
 		draw_rect(Rect2(57.+w*(point.t-start)/length,y-5.,4.,12.),AMBER)
 	var label:String="回放   /   "+CAMERAS[mount]+"     %.2fx     %05.1f / %05.1f s"%[RATES[rate],cursor-start,length]
-	draw_string(bold,Vector2(59.,y+35.),label,HORIZONTAL_ALIGNMENT_LEFT,476.,17,INK)
+	L10n.draw(self,bold,Vector2(59.,y+35.),label,HORIZONTAL_ALIGNMENT_LEFT,476.,17,INK)
 	var help:="Space  "+("暂停" if playing else "播放")+"     C  镜头     J  精彩片段     ← →  跳转     ↑ ↓  倍速     Esc  返回"
-	if Profile.touch_ui:help="轻触进度条跳转     轻触精彩查看关键时刻"
-	draw_string(regular,Vector2(469.,y+35.),help,HORIZONTAL_ALIGNMENT_RIGHT,w-410.,16,MUTED)
-	if cursor<_stop and not _message.is_empty():draw_string(bold,Vector2(0.,71.),_message,HORIZONTAL_ALIGNMENT_CENTER,size.x,25,AMBER)
+	if Profile.touch_hint:help="轻触进度条跳转     轻触精彩查看关键时刻"
+	elif Profile.pad_hint:help="A  播放 / 暂停    X  镜头    LB / RB  跳转    B  返回"
+	L10n.draw(self,regular,Vector2(469.,y+35.),Profile.binding_hint(help),HORIZONTAL_ALIGNMENT_RIGHT,w-410.,16,MUTED)
+	if cursor<_stop and not _message.is_empty():L10n.draw(self,bold,Vector2(0.,71.),_message,HORIZONTAL_ALIGNMENT_CENTER,area.size.x,25,AMBER)

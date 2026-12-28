@@ -5,6 +5,8 @@ const Display = preload("res://operations/display.gd")
 const Wing = preload("res://operations/wing.gd")
 const Recon = preload("res://operations/camera.gd")
 
+const Tally=preload("res://career/tally.gd")
+var tally:=Tally.new()
 var game
 var id := -1
 var elapsed := 0.
@@ -150,6 +152,7 @@ func _low(p, dt: float, readout: bool) -> void:
 		var ground_factor := 1. + 1.2 * (1.-height/30.)
 		var speed_factor := clampf(p.speed / 145., .9, 1.85)
 		_points += 61. * ground_factor * speed_factor * (1. + minf(1., streak/9.)) * dt
+		tally.award("低空飞行",floori(_points)-score,0,Tally.Cue.STREAM)
 		score = floori(_points)
 		progress = minf(1., _points / Catalog.LOW_GOAL)
 		if score >= Catalog.LOW_GOAL:
@@ -191,12 +194,12 @@ func _passage(p, readout: bool) -> void:
 		var precision := 1. - minf(1., offset.length())
 		var gain := 650 + roundi(precision*510. + clampf(p.speed-125., 0., 120.)*2.)
 		score += gain
+		tally.award(portal.title,gain,checkpoint+1,Tally.Cue.PRECISE if precision>.78 else Tally.Cue.LINK)
 		checkpoint += 1
 		progress = float(checkpoint)/passages.size()
 		if checkpoint == passages.size():
 			_win("全程穿越    %d / %d" % [checkpoint, checkpoint])
 			return
-		_note("%s    +%d" % [portal.title, gain])
 		target = passages[checkpoint].pos
 		readout = true
 	elif now.z < -110.:
@@ -230,7 +233,7 @@ func trick(kind: int, quality: float = 1.) -> void:
 	var base := 880. + 490. * clampf(quality,0.,1.)
 	var gain := roundi(base * (1.+.12*(combo-1)) * (1. if unique else .18))
 	score += gain
-	_note("%s   +%d    ×%d" % [Catalog.TRICKS[kind], gain, combo])
+	tally.award(Catalog.TRICKS[kind],gain,combo,Tally.Cue.PRECISE)
 	_tricks()
 	if variety >= 3 and score >= Catalog.TRICK_GOAL:
 		_win("%d 种特技    %d 连击" % [variety,combo])
@@ -271,6 +274,7 @@ func landed(vertical_speed: float, bank: float) -> void:
 	var softness := 1. - clampf(sink/7.,0.,1.)
 	var level := 1. - clampf(tilt/16.,0.,1.)
 	score = 3100 + roundi(softness*2280. + level*1520. + clampf(game.pilot.engine.fuel_kg*3.,0.,960.))
+	tally.award("安全着陆",score,0,Tally.Cue.SURGE)
 	_win("接地    %.1f m/s    倾角 %.1f°" % [sink,tilt])
 
 func _formation(p, dt: float, readout: bool) -> void:
@@ -304,6 +308,7 @@ func _formation(p, dt: float, readout: bool) -> void:
 		elif joined >= 5. and synced >= 1. and not _reported_turn:
 			_reported_turn = true
 			game.radio.say("sync")
+		tally.award("同步转弯" if wing.banking else "编队飞行",floori(_points)-score,0,Tally.Cue.STREAM)
 		score = floori(_points)
 		progress = .72*joined/Catalog.JOIN_TIME + .28*synced/Catalog.TURN_TIME
 		if joined >= Catalog.JOIN_TIME and synced >= Catalog.TURN_TIME:
@@ -341,6 +346,7 @@ func _race(p, dt: float, readout: bool) -> void:
 			abort("未超越历史纪录")
 		else:
 			score = 3200 + roundi(minf(6500., lead / limit * 24000.))
+			tally.award("刷新纪录",score,0,Tally.Cue.SURGE)
 			_win("刷新纪录    快 %.2f 秒" % lead)
 		return
 	if p.clock >= limit:
@@ -382,10 +388,11 @@ func command(key: int) -> void:
 		_note("照片写入失败，检查磁盘空间", true)
 		return
 	score += gain
+	tally.award("侦察拍摄",gain,0,Tally.Cue.PRECISE)
 	if camera.site == Catalog.SITES:
 		_win("两张侦察照已存入相册")
 		return
-	_note("照片已存入相册    +%d" % gain)
+	_note("照片已存入相册")
 	_scout(0.,true)
 
 func _note(text: String, caution := false) -> void:
@@ -397,7 +404,9 @@ func _note(text: String, caution := false) -> void:
 
 func _win(detail: String) -> void:
 	if id != Catalog.GHOST:
-		score += roundi(1450. * clampf(1.-elapsed/limit,0.,1.))
+		var bonus:=roundi(1450. * clampf(1.-elapsed/limit,0.,1.))
+		score+=bonus
+		tally.award("时间奖励",bonus)
 	progress = 1.
 	_complete(true, detail)
 

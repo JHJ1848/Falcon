@@ -5,6 +5,6 @@
   "email": "486312610@qq.com",
   "homepage": "https://github.com/JHJ1848/Falcon",
   "id": "io.github.jhj1848.falcon",
-  "channel": "候选版",
-  "build": 1002
+  "channel": "正式版",
+  "build": 1003
 }

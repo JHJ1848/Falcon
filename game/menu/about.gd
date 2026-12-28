@@ -44,11 +44,11 @@ func act(id:String)->bool:
 	match id:
 		"copy_mail","copy_phone":
 			DisplayServer.clipboard_set(info.email if id=="copy_mail" else info.phone)
-			feedback.text="邮箱已复制" if id=="copy_mail" else "手机号已复制"
+			L10n.assign(feedback,"邮箱已复制" if id=="copy_mail" else "手机号已复制")
 			hub.menu_audio.about(id)
 		"project_link":
 			var opened:=OS.shell_open(info.homepage)==OK
-			if not opened:feedback.text="无法打开浏览器"
+			if not opened:L10n.assign(feedback,"无法打开浏览器")
 			hub.menu_audio.about(id,opened)
 		_:return false
 	return true

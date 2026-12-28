@@ -5,7 +5,7 @@ extends RefCounted
 const Abilities = preload("res://systems/abilities.gd")
 const Design = preload("res://fleet/design.gd")
 const IGNITION_TIME := [.49, .405, .56]
-const DRY_M := [2.46, 3.14, 1.86]
+const DRY_M := [2.46, 3.14, 2.13]
 # Mixing length beyond the dry core, before the engine's own thrust gain.
 # The shielded mixer opens out into two much longer, low-temperature jets.
 const REHEAT_M := [
@@ -17,7 +17,7 @@ const REHEAT_M := [
 const PITCH_M := [
 	[1.49, 1.421, 1.353, 1.284, 1.219],
 	[1.262, 1.201, 1.142, 1.089, 1.036, .986],
-	[1.92, 1.775, 1.63, 1.507, 1.4, 1.32, 1.24],
+	[1.56, 1.473, 1.39, 1.32, 1.26, 1.19, 1.13],
 ]
 
 var frame: int

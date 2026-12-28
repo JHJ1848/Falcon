@@ -11,6 +11,10 @@ instance uniform vec4 stroke = vec4(0.);       // cam, sleeve motion, rotor, osc
 instance uniform vec4 combustion = vec4(0.);   // fuel, retained heat, reheat, projected detail
 instance uniform vec4 gimbal = vec4(1.,0.,1.,0.); // cos/sin of pitch then yaw
 
+// Installation steps on the single-engine test stand. The vertices of
+// omitted rigid parts collapse together without a discard on flying jets.
+instance uniform float assembly_step = 0.;
+
 // Same linear alloy table and identifiers as the display engine lathe.
 const vec4 FINISH[15] = vec4[15](
 	vec4(.233,.245,.265,.36),vec4(.552,.583,.584,.25),vec4(.301,.268,.224,.405),
@@ -48,7 +52,7 @@ void vertex() {
 		NORMAL.xy = swing(NORMAL.xy,shaft);
 	} else if (role==4 || role==5 || role==7 || role==8) {
 		// Side petals on the VX move farther than its upper and lower shields.
-		float angle = stroke.x * (section.w>1.5 ? 1.-.24*abs(radial.y) : 1.);
+		float angle = stroke.x * (section.w>1.5 ? 1.-.10*abs(radial.y) : 1.);
 		if (section.z>4.5) {
 			// Small opposing cooling corrections on the split-film leaf banks.
 			// Each floating seal rides below its two neighbours.
@@ -82,10 +86,10 @@ void vertex() {
 			NORMAL = vec3(facing.x*radial+dot(tangent,NORMAL.xy)*tangent,facing.y);
 		}
 	}
-	if (role!=1 && role!=7 && section.w>1.5) {
+	if (role!=1 && role!=6 && role!=7 && section.w>1.5) {
 		// Form the oval shroud before applying the rigid gimbal rotation.
 		// The rotor itself stays circular inside the oval transition.
-		vec2 aspect = role==6 ? section.yy : section.xy;
+		vec2 aspect = section.xy;
 		VERTEX.xy *= aspect;
 		NORMAL = normalize(vec3(NORMAL.xy/aspect,NORMAL.z));
 		if (role!=2) {
@@ -93,6 +97,10 @@ void vertex() {
 			VERTEX = pivot + vector_thrust(VERTEX-pivot);
 			NORMAL = vector_thrust(NORMAL);
 		}
+	}
+	if (assembly_step > .5) {
+		bool wings = role==4 || role==5 || role==7;
+		if ((assembly_step < 1.5) == wings) VERTEX=vec3(0.,0.,mount.w);
 	}
 }
 
@@ -211,7 +219,7 @@ void fragment() {
 	// Recessed flame holders, turbine gaps and hot hub are actual occluding
 	// surfaces. At distance the integrated chamber retains its radial profile.
 	vec3 light = vec3(0.);
-	if (role==3 || role==6) {
+	if (role==3 || role==6 || (role==1 && section.w>1.5 && load>.4)) {
 		float glow = smoothstep(.58,.94,load);
 		float roll = 1.+(.067-.007*section.z)*sin(8.17*stroke.w+45.*radius+sheet.w);
 		float pilot = ignition*(.24+.76*fuel)*roll;
@@ -230,6 +238,14 @@ void fragment() {
 			}
 			light = backlight*pilot*(glow*gaps+.012);
 		}
+	}
+	if (section.w>1.5 && (role==1 || role==6) && load>.4) {
+		float metallic = float(kind==14 || kind==7 || kind==1 || kind==2);
+		float axial = max(0.,dot(normalize(NORMAL),VIEW));
+		// Cool reflected skylight marks the milled rims, even on a cold stand.
+		reflection += vec3(.058,.074,.096) * (.08+.89*metallic)
+				* (.21+.79*axial) * (1.-.72*ignition);
+		if (kind==9) light *= 1.56;
 	}
 	EMISSION = radiation+reflection+light;
 }

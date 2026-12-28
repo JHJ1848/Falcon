@@ -105,10 +105,16 @@ func set_plume(index:int=-1) -> void:
 func _repeat(parent:Node3D, label:String, n:int) -> MultiMesh:
 	var poses := []
 	for i in n:
-		poses.append(Transform3D(Basis(Vector3.BACK,TAU*i/n),Vector3.ZERO))
+		var basis := Basis(Vector3.BACK,TAU*i/n)
+		var radial := .772 if label=="rack" else (_tool.hinge_r+.082 if label=="trunnion" else 0.)
+		var offset := basis.x*radial*(_profile()-Vector3.ONE)
+		poses.append(Transform3D(basis,offset))
 	var group := Fab.batch(parent,_tool.machines[label],_alloy,poses)
 	group.name = label
 	return group.multimesh
+
+func _profile() -> Vector3:
+	return Vector3(_tool.aspect.x,_tool.aspect.y,1.)
 
 func _build(side:float) -> Unit:
 	var u := Unit.new()
@@ -129,13 +135,11 @@ func _build(side:float) -> Unit:
 	_repeat(u.front,"fan",_tool.front_count)
 	Fab.mesh_node(root,_tool.machines.mount,_alloy)
 	var duct := Fab.hinge(root,Vector3.ZERO)
-	duct.scale = Vector3(_tool.aspect.x,_tool.aspect.y,1.)
 	Fab.mesh_node(duct,_tool.machines.inner,_alloy)
 	_repeat(duct,"rack",_tool.count)
 	# Rotor is circular even on the low-signature AX-80S. The shroud alone
-	# transitions from a circular shaft to its flattened exhaust profile.
+	# transitions from a circular shaft to its mildly oval exhaust profile.
 	u.rotor = Fab.hinge(root,Vector3.ZERO)
-	u.rotor.scale = Vector3(_tool.aspect.y,_tool.aspect.y,1.)
 	_repeat(u.rotor,"impeller",_tool.rear_count)
 	Fab.mesh_node(u.rotor,_tool.machines.stem,_alloy)
 	u.guide = Fab.hinge(duct,Vector3.ZERO)
@@ -148,7 +152,7 @@ func _build(side:float) -> Unit:
 	var clevis := Fab.hinge(u.cartridge,Vector3.ZERO)
 	var bases := _repeat(clevis,"root",_tool.count)
 	for j in _tool.count:
-		bases.set_instance_transform(j,Transform3D(_axes[j],_axes[j]*Vector3(_tool.hinge_r,0.,_tool.hinge_z)))
+		bases.set_instance_transform(j,Transform3D(_axes[j],(_axes[j]*Vector3(_tool.hinge_r,0.,_tool.hinge_z))*_profile()))
 	u.primary = _repeat(u.cartridge,"shingle",_tool.count)
 	u.seals = _repeat(u.cartridge,"seal",_tool.count)
 	u.pistons = _repeat(u.cartridge,"jack",_tool.count)
@@ -288,7 +292,7 @@ func _iris(u:Unit, flow:float, shift:float, fitting:float) -> void:
 		var stroke := (unlock-closure)*(.255 if _tool.frame!=2 else .212)
 		# Sector trim is active on the cooled high-grade cartridges. The VX's
 		# upper and lower lips open more slowly than its side petals.
-		var limit := 1.-.24*absf(sin(angle)) if _tool.frame==2 else 1.
+		var limit := 1.-Pattern.VX_LAG*absf(sin(angle)) if _tool.frame==2 else 1.
 		var trim := sin(2.*angle+_clock*2.61+u.side)*.012*_wet if _tool.level>=5 else 0.
 		_angles[j] = stroke+flow*limit+trim
 	for j in _tool.count:
@@ -299,18 +303,19 @@ func _iris(u:Unit, flow:float, shift:float, fitting:float) -> void:
 		var follow := minf(_angles[j],_angles[(j+1)%_tool.count])
 		u.seals.set_instance_transform(j,_leaf(_pitch*_axes[j],follow))
 		# Both ends of each jack stay pinned as the synchronous sleeve slides.
-		var a := _axes[j]*heel
+		var a := (_axes[j]*heel)*_profile()
 		var b := leaf*_link
 		var axis := (b-a).normalized()
 		var tangent := _axes[j].y
 		var x := tangent.cross(axis).normalized()
+		tangent = axis.cross(x)
 		u.pistons.set_instance_transform(j,Transform3D(Basis(x,tangent,axis*.283),a))
 		u.rods.set_instance_transform(j,Transform3D(Basis(x,tangent,b-a),a))
 
 func _leaf(axial:Basis, rotation_y:float) -> Transform3D:
 	var socket := Vector3(_tool.hinge_r+.045,0.,_tool.hinge_z)
 	var basis := axial*Basis(Vector3.UP,rotation_y)
-	return Transform3D(basis,axial*socket-basis*Vector3(.045,0.,0.))
+	return Transform3D(basis,axial*socket-basis*Vector3(.045,0.,0.)).scaled(_profile())
 
 func _plume(u:Unit, flow:float) -> void:
 	var suppression:float = [.99,1.10,.865][_tool.frame]
@@ -319,6 +324,13 @@ func _plume(u:Unit, flow:float) -> void:
 	var distance_m := (.415+wet_length*smoothstep(.02,.746,_fuel))*_rated*suppression*flicker
 	var radius := _tool.lip+.009*_tool.level+sin(flow)*_tool.reach-.071
 	var at := _tool.hinge_z+_tool.reach*cos(flow)-.315-.218*_wet
+	if _tool.frame==2:
+		var mouth := _tool.discharge(flow)
+		radius = mouth.x
+		at = mouth.z-.315-.218*_wet
+		var shape := Vector2(1.,mouth.y/mouth.x)
+		u.jet.set_shader_parameter("shape",shape)
+		u.heat.set_shader_parameter("shape",shape)
 	var warmth := maxf(_fuel,.782*_thermal)
 	u.torch.visible = warmth>.006
 	u.torch.light_energy = (.092*warmth+.116*_fuel)*flicker
@@ -332,8 +344,6 @@ func _plume(u:Unit, flow:float) -> void:
 	if u.plume.visible:
 		u.plume.position.z = at
 		if _tool.frame==2:
-			var half_y:=_tool.lip+.009*_tool.level+sin(flow*.76)*_tool.reach-.071
-			u.jet.set_shader_parameter("shape",_tool.aspect*Vector2(1.,half_y/maxf(.08,radius)))
 			u.jet.set_shader_parameter("lip_depth",.315+.218*_wet)
 			u.jet.set_shader_parameter("power",_fuel)
 			u.jet.set_shader_parameter("bound",radius*1.65)

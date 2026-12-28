@@ -8,9 +8,6 @@ var panel := backplate()
 var chip := surface(Color(.012,.032,.049,.67),Color(EDGE,.20),11)
 var fade_chip := surface(BACK, EDGE, 12)
 var pause_button := Button.new()
-var _measured_at:=0
-var _frame_count:=0
-var _measured_fps:=0
 
 func _ready():
 	mouse_filter = MOUSE_FILTER_IGNORE
@@ -21,8 +18,8 @@ func _ready():
 	pause_button.add_theme_stylebox_override("normal", chip)
 	pause_button.add_theme_stylebox_override("hover", surface(NIGHT, SKY, 12))
 	pause_button.add_theme_stylebox_override("pressed", surface(Color("345669"), SKY, 12))
-	pause_button.accessibility_name = "暂停飞行"
-	pause_button.tooltip_text = "暂停飞行  Esc"
+	pause_button.accessibility_name = L10n.ui("暂停飞行")
+	pause_button.tooltip_text = L10n.ui("暂停飞行  Esc")
 	pause_button.focus_mode = FOCUS_NONE
 	pause_button.mouse_default_cursor_shape = CURSOR_POINTING_HAND
 	ScoreAudio.bind_hover(pause_button)
@@ -35,7 +32,7 @@ func _ready():
 	pause_button.offset_bottom = 67
 
 func _text(x:float, y:float, w:float, value:String, pt:int, color:Color = INK, font:Font = null, align:int = HORIZONTAL_ALIGNMENT_LEFT):
-	draw_string(regular if not font else font, Vector2(x, y), value, align, w, pt, color)
+	L10n.draw(self,regular if not font else font, Vector2(x, y), value, align, w, pt, color)
 
 func _draw():
 	if not game or not game.pilot or not game.run: return
@@ -45,41 +42,23 @@ func _draw():
 	if not flying:
 		if p.victory and not game.demo and not game.operation and not game.result_shown and not game.supply and not game.paused:
 			_crossed(p)
-		_measured_at=0
-		_measured_fps=0
+		if p.victory and game.operation and not (Profile.hud_off or game.result_shown or game.paused):game.run.tally.paint(self)
 		return
+	if Profile.hud_off:return
 	if not game.airfield or game.airfield.phase!=game.airfield.Phase.FLIGHT:return
 	var ground:float = game.airfield.deck_height(p.actual)
 	var height:float = maxf(0., p.actual.y - ground)
 	_route(p, game.stage, game.run)
-	if p.clock<2.2 and not game.demo and not game.operation and not game.stage.get("free",false):
+	if not Profile.touch_ui and p.clock<2.2 and not game.demo and not game.operation and not game.stage.get("free",false):
 		_route_title(p.clock)
 	if not compact and game.flight_input.enabled and not Profile.touch_ui:
 		draw_style_box(chip,Rect2(size.x-70,21,46,46))
 		_text(size.x-70,50,46,"Esc",15,INK,gauge,HORIZONTAL_ALIGNMENT_CENTER)
 	if not p.navigating:_gate(p)
-	if Profile.fps_meter:
-		# Count rendered flight frames only. The engine-wide FPS gauge also
-		# includes time spent loading terrain and can show 1–2 on takeoff.
-		var now:=Time.get_ticks_usec()
-		if _measured_at==0:
-			_measured_at=now
-			_frame_count=0
-		else:_frame_count+=1
-		if now-_measured_at>460000:
-			_measured_fps=roundi(_frame_count*1000000./(now-_measured_at))
-			_measured_at=now
-			_frame_count=0
-		var fps_label:="%d  FPS"%_measured_fps if _measured_fps else "–  FPS"
-		if compact:
-			var edge:=size.x-(108. if Profile.touch_ui or pause_button.visible else 28.)
-			readout_text(Vector2(edge-86.,41.),86.,fps_label,15,MUTED,gauge,HORIZONTAL_ALIGNMENT_RIGHT)
-		else:
-			draw_style_box(chip,Rect2(24,105,91,30))
-			_text(29,126,81,fps_label,16,INK,gauge,HORIZONTAL_ALIGNMENT_CENTER)
 	if not compact and game.viewmode!=4 and not Profile.touch_ui:_dials(p, height)
 	if not game.airfield.guidance:_prompts(p, game.stage, game.run, height)
 	if game.stage.relay and game.relay_drive:game.relay_fx.hud(self)
+	if not game.demo:game.run.tally.paint(self)
 
 func _chrono(p,stage:Dictionary,run):
 	if game.operation:return # Its deadline and objective replace the race counters.
@@ -98,14 +77,15 @@ func _chrono(p,stage:Dictionary,run):
 	if progress>.002:hud_rule(Vector2(28,59),Vector2(28+188.*progress,59),tint,2.)
 	var info:=""
 	if run.recovered:info="复飞"
-	elif run.chain>=2:info="× %d   连击"%run.chain
 	elif is_finite(run.delta) and not stage.relay:info="%+.2f s"%run.delta
 	elif p.clock<3.:info=route_name(stage)
-	if info!="":readout_text(Vector2(28,81),232,info,15,AMBER if run.chain>=2 else tint,bold)
+	if info!="":readout_text(Vector2(28,81),232,info,15,tint,bold)
 
 func _route(p, stage:Dictionary, run):
-	if compact:
+	if flight_compact:
+		begin_readouts()
 		_chrono(p,stage,run)
+		end_readouts()
 		return
 	var mid := size.x * .5
 	draw_style_box(panel, Rect2(24, 21, 284, 78))
@@ -145,9 +125,6 @@ func _route(p, stage:Dictionary, run):
 		_stroke(Vector2(x+112,79),Vector2(x+116,83),AMBER,1.,2.)
 		_stroke(Vector2(x+116,83),Vector2(x+125,72),AMBER,1.,2.)
 	_text(x + 84, 85, 96, collected, 19, AMBER, gauge, HORIZONTAL_ALIGNMENT_RIGHT)
-	if run.chain >= 2:
-		draw_style_box(chip, Rect2(x + 82, 106, 116, 33))
-		_text(x + 83, 129, 114, "%d  连击" % run.chain, 16, AMBER, bold, HORIZONTAL_ALIGNMENT_CENTER)
 
 # Only mark the four corners of the gate. Fade before the frame would sweep across the cockpit.
 func _gate(p):
@@ -183,7 +160,7 @@ func _gate(p):
 	# Where the aircraft would cross after releasing the stick. Account for
 	# the short braking travel of the two rate axes, not world-space yaw.
 	var strength := opacity * (1. - smoothstep(320., 560., dist))
-	if strength > 0.:
+	if strength > 0. and (game.viewmode not in [0,4] or point.distance_to(Layout.director_center(size,game.viewmode==4))>105.*Layout.director_scale(size)):
 		var offset:Vector2 = p.pos + p.vel * minf(.12, dist / maxf(1., p.speed))
 		var crossing := Course.center(Course.GATES[i]) + Vector3(offset.x, offset.y, 0.)
 		if not cam.is_position_behind(crossing):
@@ -194,10 +171,11 @@ func _gate(p):
 				_stroke(mark + Vector2(s * 5, 0), mark + Vector2(s * 15, 0), INK, strength)
 			_stroke(mark + Vector2(0, -5), mark + Vector2(0, -10), INK, strength)
 	if top > 145.:
-		var tag := Vector2(point.x - 37, top - 13)
+		var tag:=guidance_label(Vector2(point.x,top-13.),37.)-Vector2(37.,0.)
+		if not tag.is_finite():return
 		var caption := "%d m" % roundi(dist)
-		draw_string_outline(gauge, tag, caption, HORIZONTAL_ALIGNMENT_CENTER, 74, 16, 4, Color(SHADOW, opacity * .8))
-		draw_string(gauge, tag, caption, HORIZONTAL_ALIGNMENT_CENTER, 74, 16, Color(INK, opacity))
+		L10n.outline(self,gauge, tag, caption, HORIZONTAL_ALIGNMENT_CENTER, 74, 16, 4, Color(SHADOW, opacity * .8))
+		L10n.draw(self,gauge, tag, caption, HORIZONTAL_ALIGNMENT_CENTER, 74, 16, Color(INK, opacity))
 
 func _stroke(a:Vector2, b:Vector2, color:Color, opacity:float, width:float=2.):
 	draw_line(a, b, Color(SHADOW, opacity * .66), width+2., true)
@@ -233,10 +211,11 @@ func _dials(p, height:float):
 	draw_colored_polygon(PackedVector2Array([mark, mark + Vector2(-8, -5), mark + Vector2(-8, 5)]), WARN if height < 6 else SKY)
 
 func _message(value:String, y:float, color:Color = INK, font_size:int = 16, opacity:float = 1.):
-	if compact:
+	if flight_compact:
 		hud_note(value,y,color,font_size,opacity)
 		return
-	var width := ceilf(bold.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x) + 38.
+	value=Profile.binding_hint(value)
+	var width := ceilf(bold.get_string_size(L10n.ui(value), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x) + 38.
 	var x := (size.x - width) * .5
 	fade_chip.bg_color = Color(BACK, BACK.a * opacity)
 	fade_chip.border_color = Color(EDGE, EDGE.a * opacity)
@@ -244,11 +223,9 @@ func _message(value:String, y:float, color:Color = INK, font_size:int = 16, opac
 	_text(x, y + 26., width, value, font_size, Color(color, opacity), bold, HORIZONTAL_ALIGNMENT_CENTER)
 
 func _plan(p,stage:Dictionary,run,height:float)->String:
-	var pad:bool = game.controller.device >= 0
-	var pitch_up=game.flight_input.rotate_hint()
-	var last_axis="向上" if not Profile.invert_y else "向下"
-	var recover=("左摇杆"+last_axis if pad else pitch_up)+"   拉起"
-	if game.demo:return "航线演示     Y   接管重飞" if pad else "航线演示     R   接管重飞"
+	var pad:bool=Profile.pad_hint
+	var recover:String=game.flight_input.rotate_hint()+"   紧急拉起"
+	if game.demo:return "航线演示    ·    轻触开始驾驶" if Profile.touch_hint else ("航线演示     Y   接管重飞" if pad else "航线演示     R   接管重飞")
 	if p.computer.pullup>0.:return "地形保护   ↑   自动拉起"
 	if p.stalling:return "失速    ·    放低机头，恢复油门"
 	if height<5.5:return recover+"    近地警告"
@@ -267,12 +244,12 @@ func _prompts(p, stage:Dictionary, run, height:float):
 	var message:=_plan(p,stage,run,height)
 	if not message.is_empty():
 		var accent:=WARN if height<5.5 or (not game.demo and p.stalling) else AMBER if message.contains("双标") else INK
-		_message(message,size.y-151. if Profile.touch_ui else (size.y*.644 if game.viewmode==4 else size.y-78.),accent)
-	if run.notice!="" and run.notice_age<1.5 and not (compact and game.operation):
+		_message(message,prompt_y(),accent)
+	if run.notice!="" and run.notice_age<1.5 and not (flight_compact and game.operation):
 		var offset:=119.
 		if not game.demo and game.radio and not game.radio.caption.is_empty():
 			offset=212. if p.systems.thermal_lock or p.systems.heat>.72 or not p.systems.fault().is_empty() else 169.
-		if compact and not game.demo:offset=notice_top()+(32. if game.airfield.time<game.airfield.hint_until else 0.)
+		if flight_compact and not game.demo:offset=notice_top()+(32. if game.airfield.time<game.airfield.hint_until else 0.)
 		_message(run.notice,offset,AMBER if p.clock-run.last_dive<1.5 else SKY,17,1.-smoothstep(1.06,1.5,run.notice_age))
 
 func _route_title(t:float):
@@ -312,5 +289,5 @@ func _crossed(p):
 		readout_text(at,stride-3.,formats[i]%(values[i]*k),25,Color(PHOSPHOR,k*fade))
 		readout_text(at+Vector2(1.,24.),stride-3.,titles[i],14,Color(MUTED,k*fade),regular)
 	if t>.47:
-		var key:="轻触继续" if Profile.touch_ui else ("A  继续" if game.controller.device>=0 else "Enter  继续")
+		var key:="轻触继续" if Profile.touch_hint else ("A  继续" if Profile.pad_hint else "Enter  继续")
 		readout_text(Vector2(size.x-220.,size.y-44.),166.,key,15,Color(MUTED,fade),regular,HORIZONTAL_ALIGNMENT_RIGHT)

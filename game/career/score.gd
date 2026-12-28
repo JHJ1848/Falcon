@@ -12,6 +12,7 @@ var cinema := false
 
 func _ready():
 	process_mode = PROCESS_MODE_ALWAYS
+	Profile.activity_changed.connect(_score_activity)
 	var args := OS.get_cmdline_user_args()
 	cinema = args.has("take") or args.has("--film") or args.has("--impact") or args.has("--verify-flight")
 	menu = _loop(preload("res://sounds/Tidewatch.ogg"))
@@ -51,8 +52,15 @@ func depart(clip:AudioStream,db:float):
 func _notification(what):
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
 		departure.stop()
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT: focused = false
-	if what == NOTIFICATION_APPLICATION_FOCUS_IN: focused = true
+
+func _score_activity(active:bool):
+	focused=active
+	if not active:
+		departure.stop()
+		hover.stop()
+	if Profile.touch_ui:
+		menu.stream_paused=not active
+		race.stream_paused=not active
 
 func _loop(audio:AudioStreamOggVorbis) -> AudioStreamPlayer:
 	var player := AudioStreamPlayer.new()

@@ -129,13 +129,7 @@ static func _material(tag: String, frame: int, zone: int, polish: float, livery:
 
 static func _grain_map() -> Texture2D:
 	if not _grain:
-		var noise := FastNoiseLite.new()
-		noise.seed = 302
-		noise.frequency = 0.19
-		noise.fractal_octaves = 3
-		var image := noise.get_seamless_image(256, 256)
-		image.generate_mipmaps()
-		_grain = ImageTexture.create_from_image(image)
+		_grain=ImageTexture.create_from_image(preload("res://menu/hangar/grain_skin.res"))
 	return _grain
 
 # Original cut stencils. Rasterise once per type and retain filtered mip levels

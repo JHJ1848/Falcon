@@ -231,7 +231,7 @@ func after(p,run,dt:float,metres:float):
 		var precise:bool=p.events[-1].perfect
 		if game.stage.event==Build.CROSSWIND and p.burn_command and p.engine.burner>.50:
 			run.relay_hits+=1
-			announce("加力过门    +%d"%run.add_points(180),Data.COLORS[1],1.1,"gate")
+			run.add_points(180,"加力过门",run.chain,run.Tally.Cue.PRECISE)
 		if b.has("gate"):
 			gate_until=p.clock+(5. if precise else 3.)
 			announce("穿门脉冲    +%d m/s"%roundi(b.stat("gate")),Data.COLORS[2],1.1,"gate")
@@ -265,8 +265,7 @@ func _intercept(p,run):
 		run.relay_hits+=1
 		p.add_energy(.12)
 		var elite:bool=game.stage.event==Build.ELITE
-		var pts:int=run.add_points(450 if elite else 320)
-		announce(("精英光环" if elite else "解密信号")+"    +%d"%pts,Data.COLORS[4 if elite else 3],1.15,"gate")
+		run.add_points(450 if elite else 320,"精英光环" if elite else "解密信号",run.chain,run.Tally.Cue.SURGE)
 
 func protect(p,contact)->bool:
 	# Never rewind the ledger, clock, fuel, cooldowns or RNG. The trace

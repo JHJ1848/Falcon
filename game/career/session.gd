@@ -57,6 +57,7 @@ func create_panel():
 
 func _ready():
 	classic=false
+	Profile.activity_changed.connect(_session_activity)
 	select_flight()
 	Course.setup(stage)
 	signals = Nav.new()
@@ -75,7 +76,7 @@ func _ready():
 	photo.game=self
 	panels.add_child(photo)
 	photo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	if not Input.get_connected_joypads().is_empty():controller.device=Input.get_connected_joypads()[0]
+	controller.device=Profile.input_source.pad_id
 	recording=preload("res://career/recording.gd").new()
 	panels.add_child(recording)
 	recording.attach(self)
@@ -118,6 +119,7 @@ func _begin_leg(perk:String,from_checkpoint:=false):
 	paused = false
 	shake = 0.
 	overlay.close_panel()
+	run.tally.reset()
 	if from_checkpoint:run.resume_at_gate(pilot)
 	else:run.begin(stage,self,perk)
 	if stage.relay and not demo:run.build.bay.apply(pilot)
@@ -128,10 +130,12 @@ func _begin_leg(perk:String,from_checkpoint:=false):
 			valley.add_child(expedition)
 			expedition.build(self)
 	if not stage.get("free",false) or Profile.operation>=0:expedition=null
+	valley.prepare_draw(cam)
 	if Profile.operation>=0 and not demo:
 		if not operation:
 			operation=preload("res://operations/operations.gd").new()
 			add_child(operation)
+		operation.tally=run.tally
 		operation.begin(self,Profile.operation)
 	airfield.begin(not (demo or from_checkpoint) and (stage.relay or _force_launch or not Profile.quick_start))
 	if stage.relay and not demo and Profile.quick_start and not _force_launch:airfield.fast_start()
@@ -251,21 +255,25 @@ func reset(auto:bool):
 		_settle(true,"安全返航")
 	_change_course(_new_route(stage.id,auto),"",auto)
 
+func _session_activity(active:bool):
+	if not is_node_ready() or leaving:return
+	if not Profile.isolated:Engine.max_fps=RenderQuality.frame_limit() if active else 10
+	lost_focus=not active
+	if active:return # Stay on the pause screen until the pilot explicitly resumes.
+	disarm_controls()
+	controller.reset()
+	if recording.active:recording.playing=false
+	if photo.active:photo._drag=0
+	if not paused and not overlay.visible and not pilot.failed and not pilot.victory:
+		action("pause")
+
 func _notification(what):
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready() and not Profile.isolated:
-		if is_instance_valid(overlay) and not paused and not overlay.visible and not pilot.failed and not pilot.victory:
-			action("pause")
-			lost_focus = true
-		Engine.max_fps = 10
-	elif what == NOTIFICATION_APPLICATION_FOCUS_IN and is_node_ready() and not Profile.isolated:
-		Engine.max_fps = RenderQuality.frame_limit()
-		lost_focus = false
-	elif what == NOTIFICATION_WM_CLOSE_REQUEST and is_node_ready() and not leaving:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and is_node_ready() and not leaving:
 		_keep_relay()
 
 func _muffle(stop:bool):
 	radio.pause(stop)
-	for p in soundstage.layers.values()+prop_sound.players+prop_sound.effects+[signals.readout,signals.ticks]:
+	for p in soundstage.layers.values()+prop_sound.players+prop_sound.effects+[signals.readout,signals.ticks]+signals.feedback:
 		p.stream_paused = stop
 	if stop: controller.reset()
 
@@ -324,8 +332,6 @@ func action(id:String):
 	# Ignore a repeated restart/demo key left down as the previous leg ends.
 	if supply and id!="finish":return
 	match id:
-		"assist":
-			if paused and not demo:pilot.computer.toggle()
 		"pause":
 			if pilot.failed or pilot.victory or paused or result_shown:return
 			paused = true
@@ -335,7 +341,7 @@ func action(id:String):
 			hud.queue_redraw()
 			overlay.show_pause()
 		"resume":
-			if not paused or supply or result_shown:return
+			if Profile.interrupted or not paused or supply or result_shown:return
 			overlay.close_panel()
 			paused = false
 			arm_controls()
@@ -368,7 +374,8 @@ func action(id:String):
 func _menu_key():
 	if result_shown:_menu("operations" if operation else "routes")
 	elif supply:action("finish")
-	elif paused:action("resume")
+	elif paused:
+		if not overlay.back():action("resume")
 	elif pilot.failed or pilot.victory:
 		if demo: _menu("routes")
 		else: _show_result()
@@ -378,9 +385,7 @@ func skills_available()->bool:
 	return super.skills_available() and not paused and not transition
 
 func _switch_driver():
-	if paused and overlay.buttons.has("assist"):
-		overlay.buttons.assist.pressed.emit()
-	elif not overlay.visible:
+	if not paused and not overlay.visible:
 		use_system(KEY_F1)
 
 func _unhandled_key_input(e):
@@ -435,6 +440,7 @@ func _unhandled_key_input(e):
 	get_viewport().set_input_as_handled()
 
 func _input(e):
+	observe_device(e)
 	if pilot and pilot.victory and not demo and not supply and not result_shown and not paused and not overlay.visible:
 		if (e is InputEventScreenTouch and e.pressed) or (e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT):
 			get_viewport().set_input_as_handled()
@@ -477,7 +483,7 @@ func _input(e):
 func _unhandled_input(e):
 	if leaving:return
 	if e is InputEventJoypadMotion:
-		if absf(e.axis_value)>.22:controller.device=e.device
+		if Profile.pad_hint:controller.device=Profile.input_source.pad_id
 	elif e is InputEventJoypadButton and e.pressed:
 		controller.device=e.device
 		match e.button_index:
@@ -508,8 +514,10 @@ func _unhandled_input(e):
 				elif (pilot.failed or pilot.victory) and not overlay.visible and not demo:_show_result()
 
 func _process(dt):
-	if leaving or paused or transition:return
+	if leaving or paused or transition or Profile.interrupted:return
 	if relay_drive and not pilot.failed and not pilot.victory:dt*=relay_drive.slow
+	run.tally.advance(dt)
+	if operation and pilot.victory and run.tally.age<1.5:hud.queue_redraw()
 	airfield.advance(dt)
 	if result_shown or supply:
 		if crash:
@@ -542,6 +550,7 @@ func _process(dt):
 	if relay_drive:relay_fx.sync(dt)
 	update_pose()
 	signals.update(self)
+	signals.confirm(run.tally)
 	if pilot.failed or pilot.victory:_finish_leg_once()
 	surface_fx.advance(dt)
 	soundstage.drive(pilot,dt,viewmode)

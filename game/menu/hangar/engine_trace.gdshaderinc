@@ -28,6 +28,9 @@ vec2 trace_interval(vec3 dir, vec2 screen, mat4 inverse_project) {
 	float first = max(0.,far_stop-min(min(entry.x,entry.y),entry.z));
 	float depth = textureLod(scene_depth,screen,0.).r;
 	if (depth>.000001) {
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+		depth = depth * 2.0 - 1.0; // OpenGL clip space
+#endif
 		vec4 eye = inverse_project*vec4(screen*2.-1.,depth,1.);
 		far_stop = min(far_stop,length(eye.xyz)/max(.000001,eye.w));
 	}

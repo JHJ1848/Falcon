@@ -34,6 +34,20 @@ func key(code:int,down:bool):
 	Input.parse_input_event(e)
 	Input.flush_buffered_events()
 
+func touch_editor(editor,at:Vector2,to:Vector2):
+	var down:=InputEventScreenTouch.new()
+	down.index=3
+	down.pressed=true
+	down.position=at
+	expect(editor.handle(down),"editor capture")
+	var move:=InputEventScreenDrag.new()
+	move.index=3
+	move.position=to
+	expect(editor.handle(move),"editor drag")
+	down.position=to
+	down.pressed=false
+	expect(editor.handle(down),"editor release")
+
 func _desktop():
 	var input=load("res://systems/flight_input.gd").new()
 	for mode in 3:
@@ -165,6 +179,35 @@ func _menu_response(menu):
 	menu.act("back")
 	menu.buttons.fly.grab_focus()
 
+func _preview(game,deck):
+	# Exercise the actual desktop bridge and viewport delivery, including an
+	# orientation change with unchanged resolution.
+	var layout=profile.Layout
+	layout.preview="iphone-island"
+	var layer:=CanvasLayer.new()
+	layer.layer=120
+	root.add_child(layer)
+	var glass=load(get_script().resource_path.get_base_dir()+"/preview_glass.gd").new()
+	layer.add_child(glass)
+	await process_frame
+	deck._process(0.)
+	var left:float=deck._bounds.position.x
+	key(KEY_F10,true)
+	key(KEY_F10,false)
+	await process_frame
+	deck._process(0.)
+	expect(deck._bounds.position.x<left,"switch cutout side")
+	for value in [KEY_F6,KEY_I,KEY_L,KEY_F7,KEY_F9]:key(value,true)
+	await process_frame
+	var cmd:Vector4=game.input_vector()
+	expect(deck._paths.size()==4 and cmd.x>.2 and cmd.y>.2 and cmd.z==1. and cmd.w==1.,"four preview contacts through root viewport")
+	for value in [KEY_F6,KEY_I,KEY_L,KEY_F7,KEY_F9]:key(value,false)
+	await process_frame
+	expect(deck._paths.is_empty() and not game.flight_input.touch_boost,"preview release")
+	layout.preview=""
+	layout.reverse=false
+	layer.queue_free()
+
 func _run():
 	profile=root.get_node("Profile")
 	if not profile.isolated:
@@ -174,6 +217,8 @@ func _run():
 	var store:=OS.get_user_data_dir().replace("\\","/")
 	if OS.has_feature("windows") or OS.has_feature("linux"):
 		expect(store.ends_with(("godot" if OS.has_feature("linux") else "Godot")+"/app_userdata/夜隼 · 裂谷穿行"),"legacy userdata path")
+	profile.interface_language=1
+	profile.apply_language()
 	profile.still=true
 	change_scene_to_file("res://menu/Menu.tscn")
 	await scene_changed
@@ -211,9 +256,11 @@ func _run():
 	expect(menu.board.hint.text.contains("LT"),"landing controls for gamepad")
 	menu.using_pad=false
 	profile.touch_ui=true
+	profile.input_source.init(true)
 	menu.act("mission6")
 	expect(menu.board.hint.text.contains("轻触拍摄"),"recon controls for touch")
 	profile.touch_ui=false
+	profile.input_source.init(false)
 	menu.using_pad=old_pad
 	menu.act("mission4")
 	menu.act("sector2")
@@ -224,13 +271,71 @@ func _run():
 	expect(menu.board.selected==selected and menu.buttons[menu.board.key_for(selected)].has_focus(),"route selection survives previews")
 	menu.act("back")
 	menu.act("settings")
+	menu.act("tab_sortie")
+	var physical:=InputEventJoypadButton.new()
+	physical.device=9
+	physical.pressed=true
+	physical.button_index=JOY_BUTTON_A
+	profile.input_source.observe(physical)
+	expect(menu.board.hints.liftoff.text.contains("LT") and menu.using_pad,"live settings gamepad hints")
+	profile.input_source.disconnect_pad(9,false,true)
+	expect(menu.board.hints.liftoff.text.contains("VR") and not menu.using_pad,"disconnect returns touch guide")
+	var pointer:=InputEventMouseButton.new()
+	pointer.pressed=true
+	pointer.button_index=MOUSE_BUTTON_LEFT
+	profile.input_source.observe(pointer)
+	expect(menu.board.hints.liftoff.text.contains("Ctrl"),"live keyboard hints")
+	menu.act("tab_display")
 	var path:="user://flight-test-"+str(Time.get_ticks_usec())+".cfg"
-	for layout in [2,1,0]:
+	for layout in [3,2,1,0]:
 		menu.buttons["hud_layout"+str(layout)].pressed.emit()
 		expect(profile.hud_layout==layout and profile.save_to(path),"choose HUD layout")
 		profile.hud_layout=99
 		profile.restore(path)
 		expect(profile.hud_layout==layout,"restore HUD layout")
+	menu.act("tab_instruments")
+	menu.act("hud_size2")
+	menu.act("hud_opacity0")
+	menu.act("sweep_toggle")
+	menu.act("custom_layout")
+	expect(menu.page=="touch_layout" and menu.board.boxes.size()==9,"open HUD editor")
+	# A native flip can change insets while the window stays the same size.
+	var old_touch:bool=profile.touch_ui
+	var screen=profile.Layout
+	profile.touch_ui=true
+	screen.preview="iphone-island"
+	await process_frame
+	var before:Rect2=menu.board.bounds
+	screen.reverse=true
+	await process_frame
+	expect(before.position.x>menu.board.bounds.position.x and menu.board.bounds==screen.safe(menu.size),"same-size landscape flip in editor")
+	screen.preview=""
+	screen.reverse=false
+	profile.touch_ui=old_touch
+	menu.layout()
+	menu.act("preset3")
+	menu.act("hand")
+	menu.act("float")
+	menu.act("gain+1")
+	var editor=menu.board
+	var start:Vector2=editor.boxes.ability0.get_center()
+	var point:=start+Vector2(12,32)
+	touch_editor(editor,start,point)
+	menu.act("alpha-1")
+	menu.act("save_layout")
+	expect(profile.touch_layout.preset==3 and profile.touch_layout.left and profile.touch_layout.floating and profile.touch_layout.gain>1.,"custom layout options")
+	expect(profile.touch_layout.controls.has("ability0") and profile.touch_layout.controls.ability0.x>=0. and profile.touch_layout.controls.ability0.w<.86,"drag and change a skill button")
+	profile.save_to(path)
+	profile.restore(path)
+	expect(not profile.sweep_toggle and profile.hud_size==2 and profile.hud_opacity==0 and profile.touch_layout.preset==3,"saved display and touch")
+	menu.act("custom_layout")
+	menu.act("reset_layout")
+	menu.act("back")
+	expect(profile.touch_layout.preset==3,"cancel retains layout")
+	menu.act("custom_layout")
+	menu.act("reset_layout")
+	menu.act("save_layout")
+	expect(profile.touch_layout.preset==2 and profile.touch_layout.controls.is_empty(),"reset saved")
 	menu.act("tab_flight")
 	var assist:bool=profile.assist
 	menu.buttons.assist.pressed.emit()
@@ -265,6 +370,28 @@ func _run():
 	profile.free_variant=0
 	profile.operation=-1
 	profile.quick_start=false
+	profile.manual=true
+	change_scene_to_file("res://Flight.tscn")
+	await scene_changed
+	var classic=current_scene
+	var controls=classic.touch_deck
+	controls._process(0.)
+	touch(controls,1,controls._zones.boost.get_center(),true)
+	tap(controls,"pause")
+	var paused_time:float=classic.airfield.time
+	classic._process(.1)
+	expect(classic.classic_paused and not classic.flight_input.touch_boost and classic.airfield.time==paused_time and not controls.visible and classic.classic_menu.buttons.has("guide"),"classic touch pause stays in flight")
+	classic.classic_menu.buttons.guide.pressed.emit()
+	expect(classic.classic_menu.buttons.has("settings") and not classic.classic_menu.buttons.has("assist"),"classic has shared reference")
+	classic.classic_menu.buttons.resume.pressed.emit()
+	controls._process(0.)
+	expect(classic.flight_input.enabled and controls._zones.has("boost") and not classic.flight_input.touch_boost,"classic resumes with no stuck thrust")
+	profile._activity(Node.NOTIFICATION_APPLICATION_PAUSED)
+	profile._activity(Node.NOTIFICATION_APPLICATION_RESUMED)
+	expect(classic.classic_paused and not classic.flight_input.enabled,"classic foreground awaits explicit resume")
+	classic.classic_menu.buttons.retry.pressed.emit()
+	expect(not classic.classic_paused and classic.flight_input.enabled,"classic reset from touch pause")
+	classic.release_scene()
 	change_scene_to_file("res://FreeFlight.tscn")
 	await scene_changed
 	var game=current_scene
@@ -274,9 +401,10 @@ func _run():
 	deck._process(0.)
 	var field=game.airfield
 	expect(deck.visible and field.on_ground() and game.pilot.speed==0.,"mobile runway")
-	expect(not deck._zones.has("cam") and deck._zones.has("assist"),"touch essentials")
+	expect(deck._zones.has("cam") and not deck._zones.has("assist"),"camera stays available, assist moves into tray")
+	expect(not deck._zones.has("sweep") and not deck._zones.has("ability0") and not deck._zones.has("skip"),"ground phase filters controls")
 	tap(deck,"tools")
-	expect(deck.drawer_visible() and deck._zones.has("cam"),"touch camera on demand")
+	expect(deck.drawer_visible() and deck._zones.has("assist"),"touch flight controls on demand")
 	tap(deck,"tools")
 	var thrust:Vector2=deck._zones.boost.get_center()
 	var center:Vector2=deck._base
@@ -305,8 +433,72 @@ func _run():
 	tap(deck,"tools")
 	expect(deck._zones.has("radio") and deck._zones.has("mark"),"exploration tools")
 	tap(deck,"tools")
-	tap(deck,"ability0")
+	deck._process(0.)
+	var sweep:Vector2=deck._zones.sweep.get_center()
+	touch(deck,1,thrust,true)
+	touch(deck,2,center,true)
+	drag(deck,2,center+Vector2(38,-43))
+	touch(deck,3,sweep,true)
+	touch(deck,4,deck._zones.ability0.get_center(),true)
+	drag(deck,1,sweep)
+	var cmd:Vector4=game.input_vector()
+	expect(cmd.w==1. and cmd.z==1. and cmd.x>.2 and cmd.y>.2 and game.pilot.skills.active==0,"four simultaneous fingers, throttle still captured over sweep")
+	touch(deck,3,center,false)
+	touch(deck,4,center,false)
+	expect(game.input_vector().z==1. and game.input_vector().w==1.,"sweep remains latched")
+	for n in 8:game._simulate(game.input_vector())
+	expect(game.pilot.fold>0. and game.pilot.fold<1.,"sweep uses physical actuator")
+	tap(deck,"sweep")
+	expect(game.input_vector().z==0. and game.input_vector().w==1.,"second tap reverses during travel")
+	touch(deck,2,center,false)
+	var cancel:=InputEventScreenTouch.new()
+	cancel.index=1
+	cancel.position=thrust
+	cancel.canceled=true
+	deck._input(cancel)
+	expect(not game.flight_input.touch_boost,"system cancellation releases only owner")
+	profile.touch_layout.floating=true
+	var edge:Vector2=deck._bounds.position+Vector2(9.,deck._bounds.size.y-12.)
+	touch(deck,7,edge,true)
+	expect(deck._bounds.encloses(Rect2(deck._base-deck._main.stick.size*.5,deck._main.stick.size)) and game.input_vector().x==0.,"floating stick stays inside safe area and starts at neutral")
+	drag(deck,7,edge+Vector2(40.,-40.))
+	expect(game.input_vector().x>.3 and game.input_vector().y>.3,"floating stick responds relative to first contact")
+	touch(deck,7,edge,false)
+	profile.touch_layout.floating=false
+	profile.sweep_toggle=false
+	touch(deck,1,sweep,true)
+	expect(game.input_vector().z==1.,"hold sweep")
+	touch(deck,1,thrust,false)
+	expect(game.input_vector().z==0.,"release hold off-zone")
+	profile.sweep_toggle=true
 	expect(game.pilot.skills.active==0,"ability")
+	touch(deck,1,thrust,true)
+	touch(deck,2,center,true)
+	tap(deck,"sweep")
+	profile.muted=false
+	profile._activity(Node.NOTIFICATION_APPLICATION_PAUSED)
+	profile._activity(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	profile.apply_audio()
+	expect(game.paused and game.lost_focus and not game.flight_input.touch_boost and deck._paths.is_empty(),"OS interruption releases touches and pauses")
+	profile._activity(Node.NOTIFICATION_APPLICATION_RESUMED)
+	game.action("resume")
+	expect(game.paused and AudioServer.is_bus_mute(0) and not game.flight_input.enabled,"still out of focus")
+	profile._activity(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
+	expect(game.paused and not AudioServer.is_bus_mute(0) and not game.flight_input.enabled,"foreground requires deliberate resume")
+	game.action("resume")
+	deck._process(0.)
+	expect(game.input_vector()==Vector4(0.,0.,1.,0.),"latched sweep preserved without phantom throttle")
+	tap(deck,"sweep")
+	profile.muted=true
+	profile._activity(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	profile._activity(Node.NOTIFICATION_APPLICATION_PAUSED)
+	profile._activity(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
+	profile._activity(Node.NOTIFICATION_APPLICATION_RESUMED)
+	expect(game.paused and AudioServer.is_bus_mute(0),"user mute survives reverse order")
+	profile.muted=false
+	profile.apply_audio()
+	game.action("resume")
+	deck._process(0.)
 	tap(deck,"return")
 	expect(field.guidance,"return guidance")
 	tap(deck,"gear")
@@ -318,6 +510,14 @@ func _run():
 	expect(game.paused and not game.flight_input.touch_boost and not deck.visible,"no stuck touch on pause")
 	var pause_menu=game.overlay
 	expect(pause_menu.buttons.resume.has_focus() and pause_menu.buttons.has("guide"),"compact pause actions")
+	expect(pause_menu.buttons.has("settings") and not pause_menu.buttons.has("assist"),"settings replace autopilot")
+	var old:int=profile.course_aids
+	pause_menu.buttons.settings.pressed.emit()
+	pause_menu.buttons.course_aids.pressed.emit()
+	expect(game.paused and profile.course_aids==(old+1)%4,"change navigation while paused")
+	for n in 3:pause_menu.buttons.course_aids.pressed.emit()
+	game._menu_key()
+	expect(game.paused and profile.course_aids==old and pause_menu.buttons.settings.has_focus(),"settings return to rail")
 	pause_menu.buttons.guide.pressed.emit()
 	expect(game.paused and pause_menu.buttons.fold.has_focus(),"expand control reference while paused")
 	pause_menu.buttons.fold.pressed.emit()
@@ -331,6 +531,9 @@ func _run():
 	tap(deck,"tools")
 	tap(deck,"review")
 	expect(game.recording.active,"replay")
+	profile._activity(Node.NOTIFICATION_APPLICATION_PAUSED)
+	profile._activity(Node.NOTIFICATION_APPLICATION_RESUMED)
+	expect(game.recording.active and not game.recording.playing and game.paused and not game.overlay.visible,"suspend stays in review")
 	tap(deck,"exit")
 	expect(game.flight_input.enabled and not game.recording.active,"return from replay")
 	tap(deck,"tools")
@@ -338,5 +541,9 @@ func _run():
 	expect(game.photo.active,"photo")
 	tap(deck,"exit")
 	expect(game.flight_input.enabled and not game.photo.active,"return from photo")
+	await _preview(game,deck)
+	game.pilot.failed=true
+	deck._process(0.)
+	expect(deck._zones.has("retry") and deck._zones.has("report") and not deck._zones.has("boost"),"touch crash offers recovery instead of keyboard shortcuts")
 	print("INPUT ",passed," passed, ",failed," failed")
 	game.close_player(int(failed>0))

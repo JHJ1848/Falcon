@@ -41,8 +41,8 @@ func _ready():
 	throttle.min_value=0
 	throttle.max_value=100
 	throttle.step=1.
-	throttle.tooltip_text="油门杆   /   W 增油   S 减油"
-	throttle.accessibility_name="油门百分比"
+	throttle.tooltip_text=L10n.ui("油门杆   /   W 增油   S 减油")
+	throttle.accessibility_name=L10n.ui("油门百分比")
 	throttle.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
 	var rail:=surface(Color("334857"),Color.TRANSPARENT,3,0)
 	rail.set_content_margin_all(2.)
@@ -60,9 +60,9 @@ func _ready():
 
 func _button(key:int,value:String,hint:String):
 	var b:=Button.new()
-	b.text=value
-	b.tooltip_text=hint
-	b.accessibility_name=hint
+	b.set_meta("shortcut",value)
+	b.tooltip_text=L10n.ui("返回主菜单" if Profile.touch_hint and key==KEY_ESCAPE else hint)
+	b.accessibility_name=b.tooltip_text
 	b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
 	b.add_theme_font_override("font",bold)
 	b.add_theme_font_size_override("font_size",16)
@@ -94,10 +94,12 @@ func _fit(widget:Control,x:float,y:float,w:float,h:float):
 
 func layout():
 	if not is_node_ready() and buttons.is_empty():return
-	var ratio=minf(size.x/1280.,size.y/720.)
+	var area:=Layout.safe(size)
+	var ratio=minf(area.size.x/1280.,area.size.y/720.)
 	if ratio<=0.:return
-	_width=size.x/ratio
-	_height=size.y/ratio
+	sheet.position=area.position
+	_width=area.size.x/ratio
+	_height=area.size.y/ratio
 	sheet.scale=Vector2.ONE*ratio
 	sheet.size=Vector2(_width,_height)
 	var build=bench.step_id>=0
@@ -115,17 +117,25 @@ func layout():
 	if not bench.manual or bench.filming:sheet.hide()
 	queue_redraw()
 
+func _caption(key:int,value:String):
+	if Profile.touch_hint and "   " in value:value=value.get_slice("   ",1)
+	L10n.assign(buttons[key],value)
+
+var _source:=-1
 func refresh():
+	if _source!=Profile.input_source.source:
+		_source=Profile.input_source.source
+		for key in buttons:_caption(key,buttons[key].get_meta("shortcut"))
 	var assemble=bench.step_id>=0
 	if _mode!=int(assemble):
 		_mode=int(assemble)
 		layout()
-	buttons[KEY_I].text="I   关机" if bench.start else "I   启动"
-	buttons[KEY_M].text="M   开启声音" if bench.mixer.muted or Profile.muted else "M   静音"
-	buttons[KEY_E].text="E   合拢" if bench.exploded else "E   展开"
-	buttons[KEY_X].text="X   外壳" if bench.unit.show_core else "X   剖视"
-	buttons[KEY_G].text="G   返回试车" if assemble else "G   装配"
-	buttons[KEY_TAB].text="Tab   累计装配" if bench.solo else "Tab   单件查看"
+	_caption(KEY_I,"I   关机" if bench.start else "I   启动")
+	_caption(KEY_M,"M   开启声音" if bench.mixer.muted or Profile.muted else "M   静音")
+	_caption(KEY_E,"E   合拢" if bench.exploded else "E   展开")
+	_caption(KEY_X,"X   外壳" if bench.unit.show_core else "X   剖视")
+	_caption(KEY_G,"G   返回试车" if assemble else "G   装配")
+	_caption(KEY_TAB,"Tab   累计装配" if bench.solo else "Tab   单件查看")
 	buttons[KEY_LEFT].disabled=bench.step_id<=0
 	buttons[KEY_RIGHT].disabled=bench.step_id==bench.steps.size()-1
 	_skin(KEY_I,not bench.start)
@@ -139,7 +149,7 @@ func refresh():
 	queue_redraw()
 
 func _line(x:float,y:float,text:String,pt:int,color:Color,font:Font,span:float=-1.,align:int=HORIZONTAL_ALIGNMENT_LEFT):
-	draw_string(font,Vector2(x,y),text,align,span,pt,color)
+	L10n.draw(self,font,Vector2(x,y),text,align,span,pt,color)
 
 func _bar(x:float,y:float,w:float,amount:float,tint:Color):
 	draw_rect(Rect2(x,y,w,3.),Color("334857"))
@@ -151,7 +161,7 @@ func _draw():
 	var w=_width
 	var h=_height
 	var bottom=h-207.
-	draw_set_transform(Vector2.ZERO,0.,sheet.scale)
+	draw_set_transform(sheet.position,0.,sheet.scale)
 	var build=bench.step_id>=0
 	var status=MODE.get(state.label,state.label)
 	if build:status="单件查看" if bench.solo else "逐步装配"
@@ -160,9 +170,9 @@ func _draw():
 	var accent=AMBER if state.burner>.07 else SKY
 	var xx:=154. if sheet.visible else 36.
 	_line(xx,59.,"动力试车",28,INK,bold)
-	_line(xx+156.,57.,state.data.id,22,SKY,gauge)
-	draw_circle(Vector2(xx+266.,49.),4.,accent)
-	_line(xx+280.,56.,status,17,accent,regular)
+	_line(xx+156.,57.,bench.model_id,18 if bench.stand else 22,SKY,gauge)
+	draw_circle(Vector2(xx+(308. if bench.stand else 266.),49.),4.,accent)
+	_line(xx+(322. if bench.stand else 280.),56.,status,17,accent,regular)
 	if build:_line(w-510.,56.,"当前模块     /     "+bench.steps[bench.step_id].module,18,SKY,bold,480.,HORIZONTAL_ALIGNMENT_RIGHT)
 	if bench.note_time>0:
 		_line(33.,111.,bench.note,17,AMBER,bold)
@@ -190,4 +200,4 @@ func _draw():
 		_line(x,bottom+34.,a[1],15,MUTED,gauge,spacing-28.,HORIZONTAL_ALIGNMENT_RIGHT)
 		_line(x,bottom+73.,("%.2f" if i==4 else "%.1f")%a[2],29,c,gauge)
 		if i>0 or not sheet.visible:_bar(x,bottom+92.,spacing-28.,a[2]/a[3],c)
-	if not sheet.visible:_line(48.,h-51.,"AX-72A     /     动力试车      %.2f s"%bench.elapsed,17,INK,gauge)
+	if not sheet.visible:_line(48.,h-51.,bench.model_id+"     /     动力试车      %.2f s"%bench.elapsed,17,INK,gauge)

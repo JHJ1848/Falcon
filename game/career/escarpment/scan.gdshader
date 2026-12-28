@@ -3,6 +3,8 @@ render_mode cull_back, diffuse_burley;
 
 // The scan atlas has a single set of original, non-tiled UVs. A second,
 // continuous world-space layer breaks up repeated outcrops along a ravine.
+
+#include "res://career/scenery/daylight.gdshaderinc"
 uniform sampler2D atlas : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D stone_data : filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D strata : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -40,13 +42,13 @@ void vertex() {
 
 void fragment() {
 	vec3 n = normalize(slope);
-	vec3 base = texture(atlas, UV).rgb;
+	vec3 base = terrain_scan(texture(atlas, UV).rgb);
 	vec4 maps = texture(stone_data, UV);
 	float cavity = maps.b;
 	float signal = dot(base, vec3(0.32, 0.51, 0.17)) * inverse_mean;
 	float detail = mix(0.74, 1.12, cavity) * clamp(signal, 0.19, 2.65);
 	vec2 face = vec2(point.z + point.x * 0.41, -point.y + 0.14 * point.x);
-	vec3 joint = texture(strata, face * (region == 1 ? 0.038 : 0.026)).rgb;
+	vec3 joint = terrain_scan(texture(strata, face * (region == 1 ? 0.038 : 0.026)).rgb);
 	float grain = clamp((joint.r - 0.148) * 1.1, -0.18, 0.27);
 	float deposits = n.y + 0.16 * (signal - 1.0) + 0.16 * (cavity - 0.53);
 	float rough = clamp(maps.r, 0.62, 0.98);
@@ -56,7 +58,7 @@ void fragment() {
 		float wet = 1.0 - smoothstep(0.25, 4.4, point.y + 0.8 * (signal - 1.0));
 		float moss = smoothstep(0.56, 0.91, deposits) * smoothstep(4.0, 17.0, point.y);
 		vec3 basalt = vec3(0.111, 0.114, 0.112) * detail * (1.0 + grain);
-		vec3 grass = texture(cover, point.xz * 0.056).rgb * vec3(0.39, 0.77, 1.68);
+		vec3 grass = terrain_scan(texture(cover, point.xz * 0.056).rgb) * vec3(0.39, 0.77, 1.68);
 		rock = mix(basalt, grass * (detail * 0.4 + 0.6), moss * 0.91) * (1.0 - 0.57 * wet);
 		rough = mix(rough, 0.37, wet);
 		gloss += 0.15 * wet;
@@ -69,14 +71,14 @@ void fragment() {
 		// irregular windblown dust extending up the sheltered toe.
 		vec2 uv = point.xz * 0.093;
 		vec2 uv2 = mat2(vec2(0.7071,0.7071),vec2(-0.7071,0.7071)) * uv * 0.338 + vec2(0.368,0.793);
-		vec3 silt = mix(texture(cover,uv).rgb, texture(cover,uv2).rgb, 0.44) * vec3(1.21,0.95,0.74);
+		vec3 silt = mix(terrain_scan(texture(cover,uv).rgb), terrain_scan(texture(cover,uv2).rgb), 0.44) * vec3(1.21,0.95,0.74);
 		float toe = 1.0 - smoothstep(0.28,0.63,local_height + 0.083 * (detail - 1.0) + 0.31 * grain);
 		float dust = max(0.72 * toe, 0.74 * smoothstep(0.66,0.96,deposits));
 		rock = mix(rock, silt * mix(1.0,detail,0.39), dust);
 		rough = mix(rough, 0.88, dust);
 	} else {
 		float snow = smoothstep(0.39, 0.64, deposits + clamp((point.y - 100.0) * 0.00052,-0.06,0.24));
-		float frost = clamp((texture(cover, point.xz * 0.0125).r - 0.25) * 1.52, -0.32, 0.34);
+		float frost = clamp((terrain_scan(texture(cover, point.xz * 0.0125).rgb).r - 0.25) * 1.52, -0.32, 0.34);
 		vec3 ice = vec3(0.673, 0.745, 0.82) + frost * vec3(0.91, 0.83, 0.72);
 		vec3 slate = vec3(0.092, 0.112, 0.145) * detail * clamp(0.79 + 1.53 * sqrt(joint.r), 0.78, 1.27);
 		rock = mix(slate, ice * (0.78 + 0.27 * cavity), snow);
@@ -84,7 +86,7 @@ void fragment() {
 		gloss = mix(0.27, 0.36, snow);
 	}
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
-	ALBEDO = rock * exposure;
+	ALBEDO = terrain_albedo(rock * exposure);
 	ROUGHNESS = rough;
 	SPECULAR = gloss;
 	AO = 0.39 + 0.61 * cavity;

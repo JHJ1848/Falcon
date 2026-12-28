@@ -1,0 +1,28 @@
+{
+  "id": "crew",
+  "title": "双座协同",
+  "group": "modes",
+  "tagline": "换席训练   /   海上接应",
+  "cover": "crew",
+  "model": "xf42",
+  "summary": "练习在两席之间交接。由青梭找出漂移的救生艇，再让赤翼护送救援机。把全队带回甲板，取得协同徽章。",
+  "includes": "两席交接   ·   双机调度   ·   独立训练纪录",
+  "reward": "协同徽章与最佳成绩。不会推进正式搜救剧情。",
+  "price": "免费扩展",
+  "license": "free",
+  "min_host": "1.0.0",
+  "save_version": 1,
+  "icon": "wings",
+  "kind": "mission",
+  "depends": ["wing"],
+  "gate": "carrier",
+  "released": true,
+  "versions": [
+    {
+      "version": "1.0.0",
+      "files": ["crew.pck"],
+      "entry": "res://packs/crew/r1/Main.tscn",
+      "config": "res://packs/crew/r1/brief.json"
+    }
+  ]
+}

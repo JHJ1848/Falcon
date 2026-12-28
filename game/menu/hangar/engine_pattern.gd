@@ -1,8 +1,10 @@
 extends RefCounted
 const Assembly=preload("res://menu/hangar/assembly.gd")
 ## The same mounting flange serves a short annular AX-72A, long convergent /
-## divergent AX-91R and flattened, shielded AX-80S. All dimensions are metres.
+## divergent AX-91R and low-signature, shielded AX-80S. All dimensions are metres.
 const Tool = preload("res://menu/hangar/engine_turning.gd")
+const Chamber = preload("res://menu/hangar/ax80.gd")
+const VX_LAG := .10
 const AXIS := 1.468
 const PETALS := [[18,18,20,20,22], [14,16,16,18,20,22], [12,12,14,14,16,18,20]]
 const LENGTHS := [[.90,.99,1.06,1.12,1.18], [1.12,1.19,1.26,1.33,1.39,1.44], [.83,.91,.97,1.04,1.10,1.146,1.208]]
@@ -21,6 +23,8 @@ var chevron:float
 var front_count:int
 var rear_count:int
 var machines := {}
+# Only retain one fully cut grade per airframe. Materials and poses stay local.
+static var _cuts:Dictionary={}
 
 func _init(airframe:int, grade:int, jobs:=Assembly.new()) -> void:
 	frame = airframe
@@ -30,11 +34,14 @@ func _init(airframe:int, grade:int, jobs:=Assembly.new()) -> void:
 	hinge_z = 5.225+.022*(level-1)
 	hinge_r = .835+.008*(level-1)
 	lip = [.608,.586,.672][frame]+.022*(level-1)
-	aspect = Vector2(1.15+.006*(level-1),.771-.016*(level-1)) if frame==2 else Vector2.ONE
+	aspect = Vector2(1.073+.0015*(level-1),.943+.001*(level-1)) if frame==2 else Vector2.ONE
 	chevron = [.012,.022,.101][frame]+[0.,.005,.021,.050,.091,.103,.116][level-1]
 	front_count = [20,24,18][frame]+(level-1)*2
 	rear_count = [30,34,28][frame]+(level-1)*2
 	# One immutable mesh per distinct moving subassembly, instanced on both engines.
+	if _cuts.has(frame) and _cuts[frame].grade==level:
+		machines=_cuts[frame].meshes
+		return
 	var operations := {
 		"mount":_mount, "shroud":_shroud, "heat_sink":_heat_sink, "inner":_mixing_duct, "rack":_rack, "flange":_flange,
 		"slide":_slide, "trunnion":_trunnion, "jack":_jack, "rod":_rod,
@@ -44,6 +51,20 @@ func _init(airframe:int, grade:int, jobs:=Assembly.new()) -> void:
 	}
 	for label in operations:
 		jobs.add(_mill.bind(label,operations[label]))
+	jobs.add(_retain)
+
+func _retain():
+	_cuts[frame]={"grade":level,"meshes":machines}
+
+# Local clear semi-axes and the axial station of the leaf crown.
+# The recessed floating seal and cooling gap do not carry hot gas.
+func discharge(angle:float) -> Vector3:
+	var vertical := angle*(1.-VX_LAG) if frame==2 else angle
+	var pivot := hinge_r+.045
+	var tip := lip+.009*level-pivot
+	return Vector3(aspect.x*(pivot+tip*cos(angle)+reach*sin(angle)-.071),
+			aspect.y*(pivot+tip*cos(vertical)+reach*sin(vertical)-.071),
+			hinge_z+reach*cos(angle)-tip*sin(angle))
 
 func _mill(label:String,operation:Callable) -> void:
 	machines[label]=operation.call()
@@ -52,7 +73,10 @@ func _mill(label:String,operation:Callable) -> void:
 # curved edge of the skin, before that plane. The duct wall returns inwards.
 func _mount() -> ArrayMesh:
 	var t := Tool.new()
-	t.band(4.62,.852,4.735,.914,Tool.CASE)
+	if frame==2:
+		Chamber.fairing(t,0)
+	else:
+		t.band(4.62,.852,4.735,.914,Tool.CASE)
 	t.band(4.735,.914,4.771,.921,Tool.STEEL)
 	t.band(4.771,.921,4.935,.901,Tool.BLUED,.16,96,Vector2.ONE,aspect)
 	t.band(4.935,.901,4.962,.867,Tool.TI,.15,96,aspect,aspect)
@@ -64,6 +88,9 @@ func _mount() -> ArrayMesh:
 
 func _mixing_duct() -> ArrayMesh:
 	var t := Tool.new()
+	if frame==2:
+		Chamber.liner(t,aspect,level,0)
+		return t.finish()
 	# One lip stays on the engine and a second one travels over it on the
 	# cartridge. The overlap reveals a real insulated channel during exchange.
 	t.turn([Vector2(4.927,.717),Vector2(5.363,.717),Vector2(5.372,.684),
@@ -89,6 +116,7 @@ func _rack() -> ArrayMesh:
 
 func _flange() -> ArrayMesh:
 	var t := Tool.new()
+	t.section = aspect
 	var z := hinge_z
 	var r := hinge_r
 	t.turn([Vector2(4.942,.749),Vector2(4.942,.891),Vector2(4.966,.902),
@@ -108,6 +136,7 @@ func _flange() -> ArrayMesh:
 
 func _slide() -> ArrayMesh:
 	var t := Tool.new()
+	t.section = aspect
 	var z := hinge_z-.175
 	var r := hinge_r+.079
 	t.turn([Vector2(z-.055,r-.034),Vector2(z-.050,r-.005),Vector2(z-.037,r+.006),
@@ -245,13 +274,17 @@ func _bucket(seal:bool) -> ArrayMesh:
 		# Split-film cooling: lift the liner from the rear to form a slot.
 		_sheet(t,.46,.954,-.91,.91,-.031,.015,Tool.BLUED,Tool.CERAMIC,.59)
 		_sheet(t,.431,.47,-.91,.91,-.015,.031,Tool.NICKEL,Tool.BLUED,.57)
-	if level==5:
+	if level>=5:
 		for side in [-1.,1.]:
 			var off:float = .465*side
 			_sheet(t,.706,.966,off-.177,off+.177,.038,.022,Tool.TILE,Tool.NICKEL,.38)
 			for k in 4:
 				var point := _point(.728+k*.043,off,.039,false)
 				t.pin(point-Vector3(.003,0.,0.),point+Vector3(.001,0.,0.),.006,Tool.SOOT,8,.24)
+	if frame==2 and level>=6:
+		_sheet(t,.16,.52,-.152,.152,.071,.029,Tool.TI,Tool.COLD,.33)
+		if level>=7:
+			_sheet(t,.58,.874,-.091,.091,.063,.024,Tool.BRASS,Tool.STEEL,.51)
 	return t.finish()
 
 func anchor() -> Vector3:
@@ -437,6 +470,8 @@ func _cowl_point(z:float, angle:float, lift:=0.) -> Vector3:
 	var run:=smoothstep(-1.13,.91,z)
 	var aft:=smoothstep(3.19,4.58,z)
 	var depth:=lerpf(lerpf(.63,.855,run),.951,aft)
+	if frame==2:
+		depth += .096*smoothstep(.85,3.78,z)*(1.-smoothstep(4.24,4.79,z))
 	var beam:=lerpf(lerpf(.736,1.017,run),.945,aft)
 	var shape:float=lerpf([.955,1.126,.79][frame],1.,aft)
 	var blade:=sin(angle)

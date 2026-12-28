@@ -1,6 +1,7 @@
 extends RefCounted
 ## A supply stop projects costs without changing the sortie. Only the final
 ## launch order debits parts or commits an airframe, fuel or repair.
+const Icons=preload("res://airfields/maintenance.gd")
 const F=preload("res://career/relay/finish.gd")
 const Build=preload("res://career/relay/loadout.gd")
 const TILES=[preload("res://menu/thumbs/air_0_0.webp"),preload("res://menu/thumbs/air_1_0.webp"),preload("res://menu/thumbs/air_2_0.webp")]
@@ -15,6 +16,7 @@ var bay
 var build
 var hints:=[]
 var confirm:=false
+var indicators:=PackedVector2Array()
 
 func setup(panel):
 	c=panel
@@ -28,6 +30,8 @@ func setup(panel):
 			sig.connect(c.queue_redraw)
 	c._button("fuel",Rect2(80,583,194,52))
 	c._button("repair",Rect2(286,583,194,52))
+	for id in ["fuel","repair"]:
+		c.controls[id].draw.connect(_order.bind(id))
 	c._button("deploy",Rect2(957,579,243,60))
 	c.controls.deploy.add_theme_stylebox_override("normal",c.overlay.surface(Color("10564f"),F.MINT,6))
 	c.controls.deploy.add_theme_font_size_override("font_size",21)
@@ -44,7 +48,9 @@ func show():
 	for i in 3:
 		c._caption_button("tail%d"%i,"",Profile.owned[i])
 		hints.append(bay.links(i,build))
-		c.controls["tail%d"%i].accessibility_name=CODES[i]+" "+Profile.catalog[i].name
+		c.controls["tail%d"%i].accessibility_name=L10n.ui(CODES[i]+" "+Profile.catalog[i].name)
+	indicators.clear()
+	for i in 3:indicators.append(Vector2(bay.reserve(i),1.-bay.damage(i)))
 	c.controls.build.position.x=493.
 	c.controls.finish.position.x=703.
 	refresh()
@@ -60,10 +66,42 @@ func refresh():
 	var can:bool=build.parts>bay.cost()
 	c._caption_button("fuel","取消补油   +1" if bay.service else "补油 52%   −1",bay.service or (can and bay.tanks[i]<.998))
 	c._caption_button("repair","取消维修   +1" if bay.repair else "全机维修   −1",bay.repair or (can and bay.wear[i]>.001))
+	for key in ["fuel","repair"]:
+		var button:Button=c.controls[key]
+		button.tooltip_text=button.accessibility_name
+		button.text=""
+		button.queue_redraw()
 	c._caption_button("build","构筑图谱")
 	c._caption_button("finish","确认返航" if confirm else "返航结算")
 	c._caption_button("deploy","部署    "+CODES[i])
 	c.queue_redraw()
+
+func animate(dt:float):
+	var changed:=false
+	for i in 3:
+		var value:=Vector2(bay.reserve(i),1.-bay.damage(i))
+		if indicators[i]!=value:
+			indicators[i]=value if Profile.still else indicators[i].move_toward(value,dt*2.6)
+			changed=true
+	if changed:
+		c.controls.repair.queue_redraw()
+		c.controls.fuel.queue_redraw()
+		c.queue_redraw()
+
+func _order(key:String):
+	var b:Button=c.controls[key]
+	if not b.visible or c.phase!=c.SERVICE or indicators.is_empty():return
+	var n:=0 if key=="fuel" else 1
+	var ink:Color=F.MUTED if b.disabled else [F.CYAN,F.MINT][n]
+	var ordered:bool=bay.service if n==0 else bay.repair
+	var ratio:float=indicators[bay.selection][n]
+	Icons.symbol(b,n,Vector2(25,26),.87,ink,ratio)
+	var gain:float=minf(.52,1.-bay.tanks[bay.selection]) if n==0 else bay.wear[bay.selection]
+	var caption:=L10n.ui("取消") if ordered else "+%d%%"%roundi(gain*100.)
+	F.text(b,c.bold,50,25,78,caption,16,ink)
+	b.draw_rect(Rect2(50,33,80,4),F.STEEL)
+	b.draw_rect(Rect2(50,33,80*ratio,4),ink)
+	F.text(b,c.bold,135,32,43,"+1" if ordered else "−1",17,F.MINT if ordered else F.MUTED,HORIZONTAL_ALIGNMENT_RIGHT)
 
 func action(key:String):
 	if key=="finish" and confirm:
@@ -124,7 +162,7 @@ func paint():
 	if (spec.front or build.contract) and Profile.dynamic_weather:weather=c.game.relay_fx.Weather.WEATHER[spec.region]
 	F.shell(c,Rect2(LEFT,96,1120,46),Color("122c3c"),F.STEEL,8.)
 	F.text(c,c.bold,98,127,362,"%s     %.1f km     %s"%[spec.area,spec.length*.001,weather],20,F.CYAN)
-	F.text(c,c.regular,456,126,719,"%s%s     /     %s      侧风 %.1f m/s"%["高危  " if build.contract else "",Build.EVENTS[spec.event],Build.objective(spec),wind],17,F.WARM if build.contract else F.INK,HORIZONTAL_ALIGNMENT_RIGHT)
+	F.text(c,c.regular,456,126,719,"%s     /     %s      侧风 %.1f m/s"%[("高危  " if build.contract else "")+Build.EVENTS[spec.event],Build.objective(spec),wind],17,F.WARM if build.contract else F.INK,HORIZONTAL_ALIGNMENT_RIGHT)
 	for i in 3:tile(i)
 	var i:int=bay.selection
 	var extra:PackedStringArray=hints[i]
@@ -136,8 +174,8 @@ func paint():
 	F.text(c,c.regular,82,554,581,line,16,F.WARM if insufficient else F.MUTED)
 	F.text(c,c.regular,648,554,550,"本次整备    燃油 +%d%%    /    损耗 %d%%"%[roundi(100.*(bay.reserve(i)-bay.tanks[i])),roundi(bay.damage(i)*100.)],16,F.CYAN,HORIZONTAL_ALIGNMENT_RIGHT)
 	var legend:="1 – 3   选机      F   补油      M   维修      B   构筑      空格   部署"
-	if Profile.touch_ui:legend="轻触机型切换    部署时扣除零件"
-	if c.game.controller.device>=0:legend="左右   选机      上下   选择操作      X   补油      Y   维修      A   确认"
+	if Profile.touch_hint:legend="轻触机型切换    部署时扣除零件"
+	if Profile.pad_hint:legend="左右   选机      上下   选择操作      X   补油      Y   维修      A   确认"
 	F.text(c,c.regular,82,669,1115,"再次确认将结束本次接力，结算已完成的航段" if confirm else legend,16,F.WARM if confirm else F.MUTED,HORIZONTAL_ALIGNMENT_CENTER)
 
 func tile(i:int):
@@ -160,8 +198,8 @@ func tile(i:int):
 		for n in 2:
 			var ratio:float=bay.reserve(i) if n==0 else 1.-bay.damage(i)
 			var y:=397.+44.*n
-			F.text(c,c.regular,x+18,y,90,["燃油","机况"][n],16,F.INK)
+			Icons.symbol(c,n,Vector2(x+30,y-7),.71,[F.CYAN,F.MINT][n],indicators[i][n])
 			F.text(c,c.bold,x+92,y,249,("%.0f kg    "%(bay.aircraft[i].fuel*ratio) if not n else "")+"%d%%"%roundi(ratio*100.),17,ink,HORIZONTAL_ALIGNMENT_RIGHT)
 			c.draw_rect(Rect2(x+18,y+9,324,5),F.STEEL)
-			c.draw_rect(Rect2(x+18,y+9,324.*ratio,5),F.WARM if ratio<.26 else [F.CYAN,F.MINT][n])
+			c.draw_rect(Rect2(x+18,y+9,324.*indicators[i][n],5),F.WARM if ratio<.26 else [F.CYAN,F.MINT][n])
 	else:F.text(c,c.regular,x+12,422,336,"在机库购入后可部署",17,F.MUTED,HORIZONTAL_ALIGNMENT_CENTER)

@@ -188,13 +188,13 @@ func replan() -> void:
 	desk.cue(Desk.RELEASE, -17.)
 
 func tab(index: int) -> void:
-	var clips := [Desk.MODULE[0], Desk.COUPLE, SEQUENCE, Desk.DETENT, Desk.STAGE]
-	desk.cue(clips[index], [-16., -16., -14., -18., -19.][index])
+	var clips := [Desk.MODULE[0], Desk.COUPLE, SEQUENCE, Desk.DETENT, Desk.STAGE, Desk.SCAN, Desk.SOFTWARE]
+	desk.cue(clips[index], [-16., -16., -14., -18., -19., -17., -17.][index])
 
 func preset(key: String) -> void:
 	match key:
 		"steering_mode": desk.cue(Desk.CLAMPS, -14.)
-		"guides", "hud_layout": desk.cue(Desk.SCAN, -16.)
+		"guides", "course_aids", "hud_layout", "hud_size", "hud_opacity", "interface_language", "subtitle_language", "voice_language": desk.cue(Desk.SCAN, -16.)
 		"grade": desk.cue(Desk.SWATCH, -17.)
 		"fps_cap": desk.cue(Desk.DRUM, -15.)
 		"resolution": desk.cue(Desk.BRACE, -16.)

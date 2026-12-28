@@ -59,7 +59,7 @@ func evaluate(game, dt: float, shutter := false) -> void:
 	lock = minf(HOLD, lock + dt) if valid else 0.
 	ready = lock >= HOLD
 	if valid:
-		hint = ("轻触拍摄" if Profile.touch_ui else "K / R3   拍摄") if ready else "保持取景…"
+		hint = ("轻触拍摄" if Profile.touch_hint else ("R3   拍摄" if Profile.pad_hint else "K   拍摄")) if ready else "保持取景…"
 	var framing := 1. - clampf(angle/ANGLE, 0., 1.)
 	var range_quality := 1. - clampf(absf(distance-485.)/565., 0., 1.)
 	var stable := 1. - clampf(absf(pilot.bank)/.7, 0., 1.)

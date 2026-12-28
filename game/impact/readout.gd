@@ -14,8 +14,8 @@ func _ready():
 
 func _action(x:float,y:float,glyph:Texture2D,key:String,title:String):
 	draw_texture_rect(glyph,Rect2(x,y+14.,22,22),false,Color("91eaff"))
-	draw_string(font,Vector2(x+28.,y+31.),key,HORIZONTAL_ALIGNMENT_LEFT,44,15,amber)
-	draw_string(font,Vector2(x+31.+maxf(14.,font.get_string_size(key,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x),y+31.),title,HORIZONTAL_ALIGNMENT_LEFT,56,16)
+	L10n.draw(self,font,Vector2(x+28.,y+31.),key,HORIZONTAL_ALIGNMENT_LEFT,44,15,amber)
+	L10n.draw(self,font,Vector2(x+31.+maxf(14.,font.get_string_size(L10n.ui(key),HORIZONTAL_ALIGNMENT_LEFT,-1,15).x),y+31.),title,HORIZONTAL_ALIGNMENT_LEFT,56,16)
 
 func _draw():
 	if not is_instance_valid(crash):return
@@ -41,14 +41,15 @@ func _draw():
 			var tag=Vector2(start.x-(109 if side<0 else 0),start.y-21)
 			if weight>.14:
 				draw_style_box(plate,Rect2(tag,Vector2(109,42)))
-				draw_string(font,tag+Vector2(0,28),crash.contact.name,HORIZONTAL_ALIGNMENT_CENTER,109,17,amber)
+				L10n.draw(self,font,tag+Vector2(0,28),crash.contact.name,HORIZONTAL_ALIGNMENT_CENTER,109,17,amber)
 		draw_style_box(plate,Rect2(38,35,139,49))
 		draw_texture_rect(preload("res://menu/icons/target.svg"),Rect2(56,48,22,22),false,amber)
-		draw_string(font,Vector2(87,66),"%.2f×"%crash.rate,HORIZONTAL_ALIGNMENT_LEFT,75,18,amber)
+		L10n.draw(self,font,Vector2(87,66),"%.2f×"%crash.rate,HORIZONTAL_ALIGNMENT_LEFT,75,18,amber)
 	elif t<crash.BURST+.14:
 		var power=1.-smoothstep(0.,.14,t-crash.BURST)
 		draw_rect(Rect2(0,0,w,h),Color(1.,.82,.61,power*.26))
-	var pad=crash.game.controller.device>=0
+	if Profile.touch_ui:return # The touch deck owns the recovery controls.
+	var pad=Profile.pad_hint
 	if not crash.game.classic:
 		var recover:bool=crash.game.can_recover()
 		if t>=6.2 or t<(.43 if recover else crash.BURST+.4):return

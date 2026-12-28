@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled;
+#include "res://career/scenery/daylight.gdshaderinc"
 
 uniform int region;
 uniform float station_phase;
@@ -77,7 +78,7 @@ void fragment(){
 	vec3 face=escarpment(q,w);
 	vec3 block=economy?face:escarpment(coarse,w);
 	float overlap=smoothstep(-.25,.27,ridge)*.64+.12;
-	vec3 stone=mix(face,block,overlap)*max(.28,1.01+.34*ridge-.54*cracks);
+	vec3 stone=mix(terrain_scan(face),terrain_scan(block),overlap)*max(.28,1.01+.34*ridge-.54*cracks);
 	float fleck=region==2?clamp((face.r-.014)*8.5,-.11,.22):face.r-.21;
 	float variation=region==2?clamp((block.r-.014)*9.,-.125,.24):block.r-.19;
 
@@ -87,6 +88,8 @@ void fragment(){
 	vec2 second=mat2(vec2(.7071,.7071),vec2(-.7071,.7071))*uv*.338+vec2(.368,.793);
 	vec3 dust=region==1?sample_scatter(floor_map,uv):texture(floor_map,uv).rgb;
 	vec3 fines=region==1?sample_scatter(floor_map,second):texture(floor_map,second).rgb;
+	dust=terrain_scan(dust);
+	fines=terrain_scan(fines);
 	vec3 weathered=mix(dust,fines,.2+.49*fy.r);
 	float apron=smoothstep(.58,.94,n.y+fleck*.42-.14*cracks);
 	float channel=UV.x-14.*sin(.018*pos.z)-26.*sin(.0068*pos.z)-2.5*sin(.062*pos.z);
@@ -170,7 +173,7 @@ void fragment(){
 		spec=mix(.24,.39,wet);
 		cover=grass;
 	}
-	ALBEDO=paint*mix(.63,1.,UV.y);
+	ALBEDO=terrain_albedo(paint*mix(.63,1.,UV.y));
 	if(range<640.){
 		vec2 a=texture(detail,q.zy).rg*2.-1.;
 		vec2 b=texture(detail,q.xz).rg*2.-1.;

@@ -80,7 +80,7 @@ func begin():
 	final=false
 	flare=false
 	_next_probe=field.time
-	p.throttle_trim=-1.
+	if p.computer.enabled:p.throttle_trim=-1.
 	p.computer.pullup=0.
 	var a:=Vector2(p.actual.x,p.actual.z)
 	var f:=Vector2(sin(p.yaw),-cos(p.yaw))
@@ -113,7 +113,7 @@ func begin():
 	var distance_xz:=0.
 	for i in range(1,path.size()):distance_xz+=path[i-1].distance_to(path[i])
 	var need:float=(p.actual.y-runway.y-175.)/.34+910.-distance_xz
-	if need>0.:
+	if need>0. and not direct:
 		var holding:=PackedVector3Array([_point(a)])
 		var turns:=maxi(1,ceili(need/(TAU*r)))
 		var radius:=maxf(r,need/(TAU*minf(4.,turns)))
@@ -186,7 +186,7 @@ func inputs(p,cmd:Vector4,_dt:float)->Vector4:
 			field.game.radio.say("waveoff",true)
 			field.tip("未放轮  /  复飞后重新按 I",4.)
 			field.guidance=false
-			p.throttle_trim=-1.
+			p.throttle_trim=field._return_trim
 			p.gamma=maxf(.09,p.gamma)
 			field.game.flight_input.pointer=Vector2(0.,.26)
 			return cmd

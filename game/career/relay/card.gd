@@ -3,6 +3,12 @@ extends Button
 ## are drawn on separate depth planes inside a single canvas item.
 const Data=preload("res://career/relay/catalog.gd")
 const F=preload("res://career/relay/finish.gd")
+const Badge=preload("res://systems/skill_badge.gd")
+const SKILL_LINKS={
+	"surge":[0,1],"delay":[0,1],"reserve":[1],"phoenix":[0,1],
+	"chrono":[0,1],"cryobank":[0],"divejet":[1],"eclipse":[1]}
+static var _star:=PackedVector2Array([Vector2(0,-8),Vector2(2.15,-2.55),Vector2(7.6,-2.4),Vector2(3.35,1.15),
+	Vector2(4.7,6.47),Vector2(0,3.54),Vector2(-4.7,6.47),Vector2(-3.35,1.15),Vector2(-7.6,-2.4),Vector2(-2.15,-2.55)])
 const BOX=Vector2(324.,414.)
 const CENTER=BOX*.5
 const HUB=Vector2(162.,130.)
@@ -29,6 +35,16 @@ var intro:=0.
 var delay:=0.
 var keeper:Button
 var locked:=false
+var _inset:=Node2D.new()
+var _icons:Array[Badge]=[]
+var _linked:Array=[]
+var _result:=""
+var _part:=""
+var _peek:=false
+var _consumed:=false
+var _hold:=0.
+var _look:=0.
+var _expanded:=false
 var _particles:=PackedVector3Array()
 var _preview_size:=18
 var _action_size:=15
@@ -55,15 +71,32 @@ func attach(panel,i:int):
 		keeper.add_theme_stylebox_override(key,StyleBoxEmpty.new())
 	add_child(keeper)
 	keeper.pressed.connect(host.pin.bind(i))
-	pressed.connect(host.select.bind(i))
+	add_child(_inset)
+	for index in 2:
+		var badge=Badge.mount(_inset,0,index,Rect2(0,0,52,52),"",0)
+		badge.hide()
+		badge.watch(false)
+		_icons.append(badge)
+	pressed.connect(_commit)
 	keeper.mouse_entered.connect(host.highlight.bind(i))
 	mouse_entered.connect(host.highlight.bind(i))
 	focus_entered.connect(host.focus_card.bind(i))
 	gui_input.connect(_pointer)
-	button_down.connect(queue_redraw)
+	button_down.connect(_begin)
 	button_up.connect(queue_redraw)
 	for n in 27:
 		_particles.append(Vector3(fmod(1.61*n+.19*slot,1.),fmod(.713*n,1.),.37+.17*(n%4)))
+
+func _begin():
+	_consumed=false
+	_hold=0.
+	queue_redraw()
+
+func _commit():
+	if _consumed:
+		_consumed=false
+		return
+	host.select(slot)
 
 func _pointer(event:InputEvent):
 	if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_RIGHT:
@@ -75,7 +108,7 @@ func _pointer(event:InputEvent):
 		if host.aim!=slot:host.highlight(slot)
 
 func _fit(face:Font,value:String,width:float,pt:int)->int:
-	while pt>13 and face.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,pt).x>width:
+	while pt>13 and face.get_string_size(L10n.ui(value),HORIZONTAL_ALIGNMENT_LEFT,-1,pt).x>width:
 		pt-=1
 	return pt
 
@@ -84,6 +117,23 @@ func fill(key:String,stagger:float):
 	record=Data.CARDS[id]
 	var b=host.build
 	var target:String=b.copies() if id=="copy" else id
+	_part=target
+	_result=Data.recipe(target)
+	_linked=SKILL_LINKS.get(target,[])
+	_inset.hide()
+	_expanded=false
+	_peek=false
+	_consumed=false
+	_hold=0.
+	_look=0.
+	var frame:int=host.game.airframe
+	for i in _icons.size():
+		var badge:=_icons[i]
+		badge.visible=i<_linked.size()
+		if not badge.visible:continue
+		var index:int=_linked[i]
+		badge.equip(2*frame+index,Badge.grade(frame,index),"" if Profile.touch_ui else "QE"[index])
+		badge.place(Rect2(247.,208.-(_linked.size()-i)*53.,52.,52.))
 	var stat:Array=Data.CARDS[target]
 	level=b.level(target)
 	maximum=Data.maximum(target)
@@ -111,7 +161,7 @@ func fill(key:String,stagger:float):
 	_preview_size=_fit(host.bold,preview,159.,18)
 	_action_size=_fit(host.regular,action,279.,15)
 	_link_size=_fit(host.bold,link,228.,15)
-	accessibility_name="%s %s %s %s %s %s"%[Data.RARITY[rank],label,hint,preview,action,link]
+	accessibility_name="  ".join([L10n.ui(Data.RARITY[rank]),L10n.ui(label),L10n.ui(hint),L10n.ui(preview),L10n.ui(action),L10n.ui(link)])
 	intro=0.
 	delay=stagger
 	cursor=Vector2.ZERO
@@ -120,11 +170,27 @@ func fill(key:String,stagger:float):
 
 func set_pin(value:bool):
 	locked=value
-	keeper.accessibility_name="解锁" if locked else "锁定后刷新保留"
+	keeper.accessibility_name=L10n.ui("解锁" if locked else "锁定后刷新保留")
 	queue_redraw()
 
 func step(dt:float,fast:bool):
 	var active:bool=(host.aim==slot or keeper.is_hovered()) and host.can_choose()
+	if button_pressed and host.can_choose():
+		_hold+=dt
+		if _hold>=.39 and not _consumed:
+			host.focus_card(slot)
+			_peek=true
+			_consumed=true
+	else:_hold=0.
+	if host.aim!=slot:_peek=false
+	var examine:bool=not Profile.touch_hint and (is_hovered() or (has_focus() and active and (Profile.pad_hint or host.keyboard_focus)))
+	_look=(_look+dt) if examine else 0.
+	var expanded:bool=host.can_choose() and (_peek or _look>.19)
+	if _expanded!=expanded:
+		_expanded=expanded
+		queue_redraw()
+	for badge in _icons:
+		if badge.visible:badge.highlight(active)
 	var before:=focus
 	if Profile.still:focus=float(active)
 	else:focus=lerpf(focus,float(active),1.-exp(-dt*23.))
@@ -136,7 +202,9 @@ func _draw():
 	if id.is_empty():return
 	var calm:bool=Profile.still
 	var u:=clampf((intro-delay)/(.39 if rank>=4 else .29),0.,1.)
-	if u<=0.:return
+	if u<=0.:
+		_inset.hide()
+		return
 	var reveal:=1.-pow(1.-u,3.)
 	var chosen:bool=host.chosen==slot
 	var press:float=0. if calm else float(button_pressed)*.035
@@ -154,6 +222,8 @@ func _draw():
 	var transform_plate:=Transform2D(Vector2(scale_x*size_gain,.041*lean.x),
 		Vector2(.014*lean.y,size_gain*(1.-.009*absf(lean.y))),Vector2.ZERO)
 	transform_plate.origin=center-transform_plate.basis_xform(CENTER)
+	_inset.visible=reveal>=.32 and not _linked.is_empty()
+	if _inset.visible:_inset.transform=transform_plate
 	draw_set_transform_matrix(transform_plate)
 	_frame(chosen,lean)
 	if reveal<.32:
@@ -221,6 +291,9 @@ func _mechanism(lean:Vector2):
 	var at:=HUB+lean*9.
 	at.y+=sin(phase*2.5+slot*PI*.33)*2.6
 	var width:=263.+focus*12.
+	if not _linked.is_empty():
+		width-=45.
+		at.x-=21.
 	F.part(self,id,at+Vector2(0,9),width,Color(.0,.02,.04,.59))
 	F.part(self,id,at,width)
 	# Height sweep is short and translucent so it never masks the part.
@@ -239,30 +312,65 @@ func _type():
 	var accent:Color=Color("ffb465") if rank==5 else tint
 	F.shell(self,Rect2(19.,15.,31.,26.),Color(tint,.1),Color(tint,.56),5.)
 	F.text(self,host.gauge,20,34,29,str(slot+1),17,tint,HORIZONTAL_ALIGNMENT_CENTER)
-	F.text(self,bold,59,33,56,Data.RARITY[rank],16,accent)
 	for k in rank+1:
-		var at:=Vector2(101.+k*8.,32.)
-		draw_line(at,at+Vector2(4.,-9.),accent,3.,true)
-	F.text(self,body,161,33,93,Data.SCHOOLS[record[Data.SCHOOL]],15,F.MUTED,HORIZONTAL_ALIGNMENT_RIGHT)
+		var at:=Vector2(68.+k*19.,27.)
+		var star:=Transform2D(0.,at)*_star
+		draw_colored_polygon(star,accent)
+		draw_polyline(star,Color(accent,.43),1.,true)
+	F.text(self,body,177,33,79,Data.SCHOOLS[record[Data.SCHOOL]],14,F.MUTED,HORIZONTAL_ALIGNMENT_RIGHT)
 	var color:=F.WARM if locked else (F.INK if keeper.is_hovered() else F.MUTED)
 	if locked or keeper.is_hovered():
 		F.shell(self,Rect2(266,12,35,32),Color(color,.14),Color(color,.63),5.)
 	F.lock(self,Vector2(283.,27.),locked,color)
 	draw_line(Vector2(21.,219.),Vector2(303.,219.),Color(tint,.3))
 	draw_line(Vector2(21.,219.),Vector2(62.,219.),tint,2.)
-	F.text(self,bold,23,254,201,label,25,F.INK)
+	F.text(self,bold,23,256,218,label,24,F.INK)
 	if id in Data.ONCE:
-		F.text(self,bold,199,252,100,"即时" if id=="copy" else "单段",15,F.WARM,HORIZONTAL_ALIGNMENT_RIGHT)
+		F.text(self,bold,235,254,64,"即时" if id=="copy" else "单段",15,F.WARM,HORIZONTAL_ALIGNMENT_RIGHT)
+	else:F.pips(self,Vector2(301.-maximum*18.,245),tint,level,maximum,true)
+	F.text(self,body,23,296,121,hint,16,F.MUTED)
+	F.text(self,bold,137,297,164,preview,_preview_size,accent,HORIZONTAL_ALIGNMENT_RIGHT)
+	if _expanded:
+		F.text(self,body,23,338,281,action,_action_size,F.INK)
+		F.shell(self,Rect2(20.,354.,284.,40.),Color(tint,.12),Color(tint,.3),7.)
+		F.text(self,bold,29,380,266,link,_link_size,accent,HORIZONTAL_ALIGNMENT_CENTER)
+		return
+	F.shell(self,Rect2(20.,322.,284.,70.),Color(tint,.145 if fusion else .057),Color(tint,.63 if fusion else .21),8.)
+	if not _result.is_empty():
+		_recipe(accent)
+	elif id=="copy":
+		F.part(self,_part,Vector2(62,357),69.)
+		F.text(self,bold,104,364,184,Data.CARDS[_part][Data.NAME],18,accent)
+	elif _part in Data.INTERFACES:
+		draw_texture_rect(preload("res://menu/icons/chip.svg"),Rect2(34,338,37,37),false,accent)
+		F.text(self,body,79,363,218,forecast,_link_size,F.INK,HORIZONTAL_ALIGNMENT_CENTER)
+	elif maximum==1 or _part in Data.ONCE:
+		F.text(self,body,23,363,278,action,_action_size,F.INK,HORIZONTAL_ALIGNMENT_CENTER)
 	else:
-		F.text(self,host.gauge,190,244,108,"LV. %02d"%int(level+1),16,accent,HORIZONTAL_ALIGNMENT_RIGHT)
-		F.pips(self,Vector2(302.-maximum*18.,252),tint,level,maximum,true)
-	F.text(self,body,23,291,126,hint,15,F.MUTED)
-	F.text(self,bold,137,292,163,preview,_preview_size,accent,HORIZONTAL_ALIGNMENT_RIGHT)
-	F.text(self,body,23,329,281,action,_action_size,F.INK)
-	F.shell(self,Rect2(20.,354.,284.,40.),Color(tint,.165 if fusion else .067),Color(tint,.48 if fusion else .18),7.)
-	for i in 2:
-		draw_arc(Vector2(39.+8.*i,374.),5.,0.,TAU,13,accent,1.55,true)
-	F.text(self,bold,62,380,230,link,_link_size,accent if fusion or breakthrough else F.MUTED)
+		var width:=266./maximum
+		for i in maximum:
+			var x:=29.+i*width
+			var tone:=accent if i==level else (F.INK if i<level else F.MUTED)
+			if i==level:draw_rect(Rect2(x,331.,width,51.),Color(accent,.13))
+			draw_line(Vector2(x+6.,375.),Vector2(x+width-6.,375.),tone,2.)
+			F.text(self,bold,x,362,width,Data.formatted(_part,i+1),17,tone,HORIZONTAL_ALIGNMENT_CENTER)
+
+func _recipe(accent:Color):
+	var hidden:bool=_result==Data.SECRET and host.build.elites==0
+	for i in 3:
+		var key:String=Data.RECIPES[_result][i]
+		var at:=Vector2(55.+56.*i,356.)
+		var have:bool=host.build.has(key) or key==_part
+		var tone:=accent if key==_part else (F.MINT if have else Color(F.MUTED,.39))
+		draw_arc(at,22.,0.,TAU,28,tone,1.3,true)
+		draw_line(at+Vector2(22.,0.),at+Vector2(33.,0.),tone,1.5,true)
+		F.part(self,key,at,51.,Color.WHITE if have else Color(.7,.79,.9,.45))
+		if have:draw_texture_rect(preload("res://menu/icons/check.svg"),Rect2(at+Vector2(10.,6.),Vector2.ONE*19.),false,tone)
+	draw_texture_rect(preload("res://menu/icons/arrow.svg"),Rect2(202.,345.,22.,22.),false,accent)
+	if hidden:draw_texture_rect(preload("res://menu/icons/lock.svg"),Rect2(246.,339.,34.,34.),false,F.WARM)
+	else:
+		F.glow(self,host.light,Vector2(264,357),Vector2(92.,81.),Color(accent,.32 if fusion else .14))
+		F.part(self,_result,Vector2(264,357),75.,Color.WHITE if fusion or host.build.has(_result) else Color(.8,.85,1.,.72))
 
 func _shine(chosen:bool):
 	var travel:=fmod(tick*(.32+.16*focus)+.31*slot,1.)

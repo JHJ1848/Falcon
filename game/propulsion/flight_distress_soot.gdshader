@@ -45,6 +45,9 @@ void fragment() {
 	float back = mid+chord;
 	if (!economy) {
 		float raw = textureLod(scene_depth,SCREEN_UV,0.0).r;
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+		raw = raw * 2.0 - 1.0; // OpenGL clip space
+#endif
 		vec4 hit = INV_PROJECTION_MATRIX*vec4(SCREEN_UV*2.0-1.0,raw,1.0);
 		float metres = length((MODEL_MATRIX*vec4(ray,0.0)).xyz);
 		back = min(back,length(hit.xyz)/max(hit.w*metres,0.000001));

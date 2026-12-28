@@ -79,19 +79,23 @@ func band(z0:float, r0:float, z1:float, r1:float, finish_id:int, load:float=0.,
 		var j := start+((i+1)%sides)*2
 		_quad(k,j,j+1,k+1)
 
+# Outer mating rings may follow the exit profile. Cylinders and the
+# rotating assembly always keep their own circular cross sections.
+var section := Vector2.ONE
+
 func turn(points:Array, finish_id:int, load:float=0., sides:int=80) -> void:
 	for i in range(1,points.size()):
 		var p:Vector2 = points[i-1]
 		var q:Vector2 = points[i]
-		band(p.x,p.y,q.x,q.y,finish_id,load,sides)
+		band(p.x,p.y,q.x,q.y,finish_id,load,sides,section,section)
 
 # Raised land with bevels. The two exposed faces carry different finishes.
 func land(z:float, r:float, width:float, rise:float, finish_id:int, load:float=0.,
 		edge:int=HONED, sides:int=80) -> void:
 	var bevel := minf(width*.24,absf(rise)*.72)
-	band(z,r,z+bevel,r+rise,edge,load,sides)
-	band(z+bevel,r+rise,z+width-bevel,r+rise,finish_id,load,sides)
-	band(z+width-bevel,r+rise,z+width,r,edge,load,sides)
+	band(z,r,z+bevel,r+rise,edge,load,sides,section,section)
+	band(z+bevel,r+rise,z+width-bevel,r+rise,finish_id,load,sides,section,section)
+	band(z+width-bevel,r+rise,z+width,r,edge,load,sides,section,section)
 
 # Captive hinge pins, hydraulic rods and cooling passages, with the tangent
 # axis chosen from the least-aligned component. Closed on both ends.

@@ -25,9 +25,6 @@ func open() -> void:
 	coat.shader=SURVEY
 	coat.render_priority=5
 	_reduced=Profile.low_fx()
-	if not _reduced:
-		spark=_emitter(false)
-		vapour=_emitter(true)
 	lamp=OmniLight3D.new()
 	lamp.omni_range=2.75
 	lamp.light_energy=0.
@@ -74,6 +71,11 @@ func select(rig:Node3D, units:Array, frame:int, slot:int) -> void:
 
 func step(dt:float, charge:float, fitting:float, point:Vector3, signal_test, soft:bool) -> void:
 	age+=dt
+	# Thumbnails never fit equipment. In an active bay prime one emitter
+	# at a time, after the first frame, with a synchronous skip safeguard.
+	if not _reduced and (age>.14 or fitting>=0.):
+		if not spark:spark=_emitter(false)
+		if not vapour and (age>.31 or fitting>=.45):vapour=_emitter(true)
 	var pulse:float=smoothstep(.74,.795,fitting)*(1.-smoothstep(.8,.93,fitting))
 	lamp.position=point+Vector3.UP*.55
 	lamp.light_energy=0. if soft else pulse*2.7

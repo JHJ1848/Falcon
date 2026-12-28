@@ -301,7 +301,7 @@ func _catapult() -> void:
 	_vents.multimesh = group
 	_vents.material_override = _mist
 	_vents.extra_cull_margin = 9.
-	_vents.visible = false
+	_vents.visible = true
 	_view_limit(_vents,421.,false)
 	add_child(_vents)
 
@@ -475,7 +475,9 @@ func _launch(dt: float, jet: Vector3, speed: float, thrust: float, wind: Vector3
 	var prev := _raised
 	_raised = move_toward(_raised,target,dt*(.83 if target>.5 else .51))
 	if _raised!=prev:_update_deflector()
-	_vents.visible = _clock-_last_vent < 2.4
+	# Untouched slots carry time -100 and collapse to a point. Submit the
+	# empty manifold during setup so it is ready for the first catapult stroke.
+	_vents.visible = _first or _clock-_last_vent < 2.4
 	if _vents.visible:
 		_mist.set_shader_parameter("clock",_clock)
 		_mist.set_shader_parameter("wind",Vector2(wind.x,wind.z))

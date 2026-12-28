@@ -46,7 +46,7 @@ var award:=0
 var sortie_time:=0.
 var _departure_yaw:=0.
 var _fuel:=0.
-var _used:=0.
+var _return_trim:=0.
 var _lift_time:=-99.
 var _shuttle_time:=-99.
 var _gear_time:=-99.
@@ -59,7 +59,11 @@ var _skip:Dictionary
 var _braking:=false
 var _wind:=Vector3.ZERO
 var _warn_at:=0.
-var _temp:=0.
+var _arrival_fuel:=0.
+var _arrival_charge:=0.
+var _arrival_heat:=0.
+var checked:=false
+const LOCK=preload("res://sounds/feedback/latch.wav")
 
 func build(session):
 	game=session
@@ -114,7 +118,6 @@ func begin(full:bool):
 	impact_bank=0.
 	sortie_time=0.
 	_fuel=p.engine.fuel_kg
-	_used=p.engine.used
 	phase=Phase.FLIGHT
 	enroute=true
 	game.radio.reset()
@@ -126,6 +129,7 @@ func begin(full:bool):
 	_skip={"at":p.actual,"speed":p.speed,"heading":p.heading,"yaw":p.yaw,"gamma":p.gamma,"d":p.d}
 	phase=Phase.HOLD
 	enroute=false
+	p.throttle_trim=0.
 	p.engine.prime(0.)
 	p.speed=0.
 	p.yaw=0.
@@ -161,9 +165,8 @@ func fast_start():
 	p.yaw=_skip.yaw
 	p.gamma=_skip.gamma
 	p.heading=_skip.heading
+	p.throttle_trim=-1.
 	p.engine.prime(.72)
-	p.engine.fuel_kg=_fuel
-	p.engine.used=_used
 	_sync(p)
 	begin(false)
 	game.flight_input.pointer=Vector2.ZERO
@@ -196,11 +199,12 @@ func set_guidance(on:bool):
 	guidance=on
 	if on:
 		hint_until=0.
+		_return_trim=game.pilot.throttle_trim
 		recovery.begin()
 		game.flight_input.pointer=Vector2.ZERO
 		game.radio.say("inbound" if Profile.operation<0 else "divert")
 	else:
-		game.pilot.throttle_trim=-1.
+		game.pilot.throttle_trim=_return_trim
 		tip("进近引导关闭")
 
 func command(key:int)->bool:
@@ -211,10 +215,14 @@ func command(key:int)->bool:
 			if phase!=Phase.HOLD:return false
 			fast_start()
 		KEY_U:
-			if phase!=Phase.PARKED:return false
+			if phase!=Phase.PARKED or Profile.operation>=0:return false
 			phase=Phase.SERVICE
+			_arrival_fuel=p.engine.fuel_kg
+			_arrival_charge=p.energy
+			_arrival_heat=p.systems.heat
 			refuel=0.
-			game.radio.say("supply")
+			checked=false
+			hint_until=0.
 		KEY_I:
 			if not can_return() or phase!=Phase.FLIGHT:return false
 			if p.systems.trick>=0:tip("先退出特技")
@@ -237,12 +245,9 @@ func _sync(p):
 	p.vel=Vector2(p.heading.x,p.heading.y)*p.speed
 	p.roll=p.bank
 
-func _power(p,dt:float,lever:float,reheat:bool):
-	p.burn_command=reheat
-	p.engine.step(dt,lever,reheat,true)
-	if not enroute:
-		p.engine.fuel_kg=_fuel
-		p.engine.used=_used
+func _ground_power(p,dt:float,demand:float,braked:bool):
+	p.spool(dt,demand,braked)
+	p.systems.update_thermal(p,dt)
 	thrust=clampf((p.engine.n1-.25)/.75,0.,1.)
 
 func _wheels(p,dt:float,weight:float):
@@ -267,7 +272,8 @@ func _wheels(p,dt:float,weight:float):
 
 func _roll(p,dt:float,cmd:Vector4):
 	var demand:=cmd.w if not _braking else 0.
-	_power(p,dt,demand,demand>.92)
+	_ground_power(p,dt,demand,_braking)
+	demand=p.engine.demand
 	if region==0:
 		if demand>.62 and thrust>.91 and not catapult:
 			_shuttle_time=time
@@ -281,15 +287,16 @@ func _roll(p,dt:float,cmd:Vector4):
 		_wheels(p,dt,1.)
 		return
 	var friction:float=.008*p.speed+1.08+15.8*brake
-	var drive:float=thrust*([12.5,13.4,11.9][frame]+3.1*p.engine.burner)
-	drive*=p.engine.spool_gain*(.945 if region==2 else 1.)
-	if region==0:
-		# The shuttle is latched at military power, then mechanically committed.
-		drive=14.+9.*thrust*.98
+	var drive:float=p.specific_thrust()*(.945 if region==2 else 1.)
+	if catapult:
+		# A committed shuttle cannot be cancelled by lifting the finger.
+		# It adds finite work over the track and releases at the bow.
+		var travel:float=start_z-(p.actual.z-position.z)
+		drive+=8.4*(1.-smoothstep(199.,215.,travel))
 		friction=.4
-	elif demand<.1:friction+=2.6
-	p.acceleration=drive-friction-.00014*p.speed*p.speed
-	p.speed=clampf(p.speed+p.acceleration*dt,0.,p._cruise)
+	var prior:float=p.speed
+	p.speed=maxf(0.,p.speed+dt*(drive-friction-.00014*p.speed*p.speed))
+	p.acceleration=(p.speed-prior)/dt
 	var assist:bool=p.computer.enabled or expedite
 	var side:float=p.actual.x-position.x
 	steering=move_toward(steering,cmd.x,dt*3.) if region!=0 else 0.
@@ -305,16 +312,18 @@ func _roll(p,dt:float,cmd:Vector4):
 	var pull:=maxf(0.,cmd.y)
 	var pitch:=.19*sqrt(pull) if vr else 0.
 	pitch_up=move_toward(pitch_up,pitch,dt*(.37 if region==0 else .248))
-	var lift:=smoothstep(.54,1.13,p.speed/rotate_speed)*(.46+3.2*pitch_up)
+	var lift:float=(p.speed/rotate_speed)**2*(.37+.21*flaps+6.15*pitch_up)
 	_wheels(p,dt,1.-clampf(lift,0.,1.))
 	if absf(side)>width-2.45 or left<5.:
 		_fail("冲出跑道" if region!=0 else "未能离舰")
 		return
-	if vr and pitch_up>.066 and (region!=0 or p.actual.z-position.z<=-93.):
+	if vr and p.speed>=rotate_speed and lift>=1. and pitch_up>.066 and (region!=0 or p.actual.z-position.z<=-93.):
 		phase=Phase.CLIMB
 		_lift_time=time
 		p.gamma=pitch_up*.74
 		p.alpha=pitch_up-p.gamma
+		p.heading=Vector3(sin(p.yaw)*cos(p.gamma),sin(p.gamma),-cos(p.yaw)*cos(p.gamma))
+		_sync(p)
 		game.controller.tone=.52
 	elif p.speed<.01 and demand<.1 and not catapult:
 		phase=Phase.HOLD
@@ -322,6 +331,10 @@ func _roll(p,dt:float,cmd:Vector4):
 
 func _climb(p,dt:float,cmd:Vector4):
 	var age:=time-_lift_time
+	p._propulsion(dt,0. if _braking else cmd.w)
+	p.systems.update_thermal(p,dt)
+	p.check_stall()
+	thrust=clampf((p.engine.n1-.25)/.75,0.,1.)
 	var goal:=Course.guide(0.)
 	# The runway is outside the timed section. Blend into the very first
 	# course tangent without moving the aircraft at the timing line.
@@ -346,17 +359,21 @@ func _climb(p,dt:float,cmd:Vector4):
 	if age<.82:
 		pitch=maxf(pitch,.094+cmd.y*.05)
 	elif assist and clearance<3.5:pitch=maxf(pitch,.04)
+	if p.stalling:
+		pitch=deg_to_rad(-15.)
+		game.radio.say("stall",false,6.)
 	var turn:=clampf(wrapf(heading-p.yaw,-PI,PI)*2.9,-.46,.46)
 	p.yaw=wrapf(p.yaw+turn*dt,-PI,PI)
-	p.gamma=move_toward(p.gamma,pitch,dt*.38)
+	var prior:float=p.gamma
+	p.gamma=move_toward(p.gamma,pitch,dt*(.55 if p.stalling else .38))
+	p._pitch_rate=(p.gamma-prior)/dt
 	p.alpha=lerpf(p.alpha,.035,1.-exp(-dt*4.))
+	var bank_before:float=p.bank
 	p.bank=move_toward(p.bank,turn*1.23,dt*1.4)
+	p.roll_rate=(p.bank-bank_before)/dt
 	p.elevator=lerpf(p.elevator,-.05,1.-exp(-dt*3.))
 	p.heading=Vector3(sin(p.yaw)*cos(p.gamma),sin(p.gamma),-cos(p.yaw)*cos(p.gamma))
 	p.gforce=1.+.74*exp(-age*3.4)-.28*exp(-pow((age-.49)*4.,2.))
-	_power(p,dt,lerpf(.72,1.,cmd.w*smoothstep(50.,200.,far)),cmd.w>.92 and far>200.)
-	p.acceleration=clampf((p._cruise-p.speed)*1.88,-11.,15.+14.*thrust)
-	p.speed+=p.acceleration*dt
 	p.actual+=p.heading*p.speed*dt
 	p.actual+=_wind*dt*(.13 if assist else .6)*smoothstep(0.,2.,age)
 	if clearance>4. and gear_target>0.:
@@ -373,10 +390,7 @@ func _climb(p,dt:float,cmd:Vector4):
 	enroute=true
 	expedite=false
 	phase=Phase.FLIGHT
-	p.engine.fuel_kg=_fuel
-	p.engine.used=_used
 	p.clock=0.
-	p._burn=0.
 	game.route_started()
 
 func _fail(reason:String):
@@ -432,16 +446,29 @@ func _step(dt:float,cmd:Vector4)->bool:
 				if game.contact.touches_world(p,game.valley):p.failed=true
 		Phase.LANDING:_rollout(p,dt,cmd)
 		Phase.PARKED,Phase.SERVICE:
-			_power(p,dt,0.,false)
+			_ground_power(p,dt,0.,true)
 			_wheels(p,dt,1.)
 			if phase==Phase.SERVICE:
-				refuel=minf(1.,refuel+dt/3.5)
-				p.engine.fuel_kg=lerpf(_temp,_fuel,refuel)
-				if refuel>=1.:
-					phase=Phase.PARKED
-					game.call_deferred("rearm")
+				_service(p,dt)
 		_:return false
 	return true
+
+# All five indicators use the simulation clock. Top off the tank through
+# dispatch so the idling engines cannot invalidate the final inspection.
+func _service(p,dt:float):
+	refuel=minf(1.,refuel+dt/3.5)
+	p.engine.fuel_kg=lerpf(_arrival_fuel,_fuel,smoothstep(0.,.59,refuel))
+	p.energy=maxf(p.energy,lerpf(_arrival_charge,1.,smoothstep(.21,.74,refuel)))
+	var sys=p.systems
+	sys.service(refuel,_arrival_heat)
+	if not checked and refuel>=.88:
+		checked=sys.undamaged() and not sys.thermal_lock and sys.heat<.01 and p.energy>=.999 and p.engine.fuel_kg>=_fuel*.999
+		if checked:
+			game.radio.say("supply")
+			ScoreAudio.depart(LOCK,-11.)
+	if refuel>=1. and checked:
+		phase=Phase.PARKED
+		game.call_deferred("rearm")
 
 func check_landing(p,dt:float):
 	if game.demo or p.failed or phase!=Phase.FLIGHT:return
@@ -477,7 +504,7 @@ func check_landing(p,dt:float):
 
 func _rollout(p,dt:float,cmd:Vector4):
 	p.clock+=dt
-	_power(p,dt,0.,false)
+	_ground_power(p,dt,0.,true)
 	var q:Vector3=p.actual-position
 	if region==0 and q.z>=_arrest_at:cable=true
 	var stop:=23. if cable else (1.74+10.8*brake+minf(2.1,p.speed*.026))
@@ -499,7 +526,6 @@ func _rollout(p,dt:float,cmd:Vector4):
 	p.acceleration=0.
 	p.heading=Vector3.BACK
 	p.yaw=PI
-	_temp=p.engine.fuel_kg
 	game.radio.say("landed")
 	if Profile.operation==3:game.operation.landed(impact_sink,impact_bank)
 	elif Profile.operation<0:

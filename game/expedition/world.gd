@@ -104,6 +104,7 @@ func _index(part:MeshInstance3D,pose:Transform3D):
 	multi.set_instance_transform(0,pose)
 	var piece:=MultiMeshInstance3D.new()
 	piece.multimesh=multi
+	game.valley.stage_remote(part.material_override,part.mesh)
 	piece.name="Remote"+String(part.name)
 	piece.material_override=part.material_override
 	piece.visibility_range_end=3300. if game.valley.economy else 4640.

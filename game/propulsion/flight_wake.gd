@@ -32,6 +32,7 @@ var _wind: Vector3
 var _flare := 0.
 var _surge_at := -INF
 var _surge_travel := 0.
+var _prime := true
 
 func setup(frame: int, level: int, budget: bool, wingman: bool = false) -> void:
 	if not _stream:
@@ -52,13 +53,13 @@ func setup(frame: int, level: int, budget: bool, wingman: bool = false) -> void:
 		_air.resize(SLOTS)
 	reset()
 	frame = clampi(frame, 0, 2)
-	var grade := clampf((level - 1) * .25, 0., 1.)
-	# NF round, KX narrow/long, VX flattened low-observable outlets.
+	var grade := clampf((level - 1) / float(4+frame), 0., 1.)
+	# NF round, KX narrow/long, VX shielded low-observable outlets.
 	# Radius, entrainment rate, ellipticity, vortex rotation.
 	var section: Vector4 = [
 		Vector4(.81, 1.72, .07, 9.4),
 		Vector4(.73, 1.41, .03, 11.2),
-		Vector4(.89, 1.84, .37, 7.7)
+		Vector4(.89, 1.84, .126, 7.7)
 	][frame]
 	section.x *= 1. + .09 * grade
 	section.y *= 1. - .24 * grade
@@ -94,6 +95,16 @@ func reset() -> void:
 
 func feed(stamp: float, ports: PackedVector3Array, power: Vector2, speed: float,
 		wet: float, pulse: float, heat: float, airborne: bool, lod: float) -> void:
+	# The two strips share one shader. Prime with an empty, transparent station
+	# on deck without inserting any artificial samples into the physics ring.
+	if _prime and _stream and not airborne and ports.size() == 2 and lod > .46 and DisplayServer.get_name() != "headless":
+		_prime = false
+		_stream.position = ports[0]
+		_surface.set_shader_parameter(&"ring", Vector2i(0,1))
+		_surface.set_shader_parameter(&"opacity", 0.)
+		_stream.show()
+		RenderingServer.frame_post_draw.connect(_end_prime, CONNECT_ONE_SHOT)
+		return
 	if not _stream or not airborne or speed < 56. or ports.size() < 2 or not is_finite(stamp) \
 			or not ports[0].is_finite() or not ports[1].is_finite():
 		if _count:
@@ -151,6 +162,10 @@ func feed(stamp: float, ports: PackedVector3Array, power: Vector2, speed: float,
 	_flare = pulse
 	_stream.position = center
 	_present(lod)
+
+func _end_prime() -> void:
+	if not _count and _stream:
+		_stream.hide()
 
 func _push(a: Vector3, b: Vector3, power: Vector2, state: Vector4) -> void:
 	_head = (_head + 1) % SLOTS

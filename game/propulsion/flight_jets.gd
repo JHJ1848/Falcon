@@ -43,7 +43,7 @@ var _speed: float
 var relay_span:=1.
 var relay_vector:=0.
 
-func setup(frame: int, level: int, budget: bool, wingman: bool = false) -> void:
+func setup(frame: int, level: int, budget: bool, wingman: bool = false, stand:=false) -> void:
 	name = "FlightJets"
 	add_to_group(&"propulsion_effects")
 	burn = Burn.new(frame, level)
@@ -52,6 +52,7 @@ func setup(frame: int, level: int, budget: bool, wingman: bool = false) -> void:
 	if not _box:
 		_box = BoxMesh.new()
 	for side: float in [-1., 1.]:
+		if stand and side>0.:continue
 		var suffix := "L" if side < 0. else "R"
 		var ship := get_parent()
 		for part in ["Fan", "Nozzle"]:
@@ -65,7 +66,7 @@ func setup(frame: int, level: int, budget: bool, wingman: bool = false) -> void:
 		var unit := Channel.new()
 		unit.nozzle.name = "Iris" + suffix
 		add_child(unit.nozzle)
-		unit.nozzle.position.x = side * float(SPEC.data.axis_x_m)
+		unit.nozzle.position.x = 0. if stand else side * float(SPEC.data.axis_x_m)
 		unit.nozzle.setup(frame, level, side, _budget)
 		unit.seed = side * 1.43 + frame * .24 + (3.9 if wingman else 0.)
 		unit.fire = _material(FLEET if _budget else JET, unit.seed, 2)
@@ -91,6 +92,7 @@ func setup(frame: int, level: int, budget: bool, wingman: bool = false) -> void:
 		channels.append(unit)
 		fuel.append(unit.fire)
 	add_child(wake)
+	if stand: return
 	wake.setup(frame, level, budget, wingman)
 	if not wingman:
 		distress = Distress.new()
@@ -181,7 +183,7 @@ func history(stamp: float, fan: Vector4, thermal: Vector4, speed: float,
 	_update_ports(0.)
 
 func _update_ports(pixels: float) -> void:
-	for i in 2:
+	for i in channels.size():
 		var u := channels[i]
 		var angles: Vector2 = burn.steering[i]
 		if relay_vector>0.:
@@ -196,6 +198,7 @@ func _update_ports(pixels: float) -> void:
 		ports[i] = global_transform * lip
 		if pixels > 0. and (visible or not _wingman):
 			_display(i, u, axis, lip, wet, pixels)
+	if channels.size()==1:return
 	wake.feed(burn.time, ports, burn.power, burn.speed, burn.wet, burn.kick, burn.overload, _aloft, pixels)
 	if distress:
 		distress.feed(burn.time, ports[0], burn.damage, burn.power.x, burn.speed, burn.hot.x, pixels)

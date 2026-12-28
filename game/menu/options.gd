@@ -1,7 +1,7 @@
 extends Control
 
-const TABS=["tab_display","tab_flight","tab_audio","tab_performance","tab_sortie"]
-const PRESETS=["steering_mode","graphics","guides","hud_layout","grade","fps_cap","resolution"]
+const TABS=["tab_display","tab_flight","tab_audio","tab_performance","tab_sortie","tab_instruments","tab_language"]
+const PRESETS=["steering_mode","graphics","guides","course_aids","hud_layout","grade","fps_cap","resolution","hud_size","hud_opacity","interface_language","voice_language","subtitle_language"]
 const ROW_TOP=114
 const ROW_HEIGHT=89
 var hub
@@ -11,6 +11,7 @@ var initial:String
 var rows:Array=[]
 var sliders:Dictionary={}
 var readouts:Dictionary={}
+var hints:={}
 var low_fx=false
 var stepping:=false
 
@@ -20,25 +21,25 @@ func setup(menu,category:int):
 	low_fx=OS.get_cmdline_user_args().has("--low-fx")
 	panel=hub.glass(self,175,55,930,610,32,Color(.014,.04,.066,.86))
 	hub.label(panel,35,21,215,54,"系统设置",30,hub.INK,hub.bold)
-	hub.label(panel,273,28,275,41,["画面与显示","飞行与操控","声音与音量","性能与帧率","起降与模拟"][tab],21,hub.INK,hub.bold)
-	hub.label(panel,571,27,242,43,"轻触左侧分类切换" if Profile.touch_ui else ("LB / RB    切换分类" if hub.using_pad else "Q / E    切换分类"),15,hub.MUTED,hub.regular,HORIZONTAL_ALIGNMENT_RIGHT)
+	hub.label(panel,273,28,275,41,["画面与显示","飞行与操控","声音与音量","性能与帧率","起降与模拟","HUD 与触控","语言与无线电"][tab],21,hub.INK,hub.bold)
+	hints.category=hub.label(panel,571,27,242,43,"",15,hub.MUTED,hub.regular,HORIZONTAL_ALIGNMENT_RIGHT)
 	hub.key_button(panel,"back",848,25,48,48,"","cross",false,18,"关闭",24)
 	hub.line(panel,34,91,862,1,Color(1,1,1,.2))
 	hub.line(panel,240,115,1,457,Color(1,1,1,.15))
 	for i in TABS.size():
-		var section=hub.key_button(panel,TABS[i],31,121+i*73,177,55,["画面","飞行","声音","性能","起降"][i],["full","control","volume","tune","launch"][i],i==tab,18,"",12)
+		var section=hub.key_button(panel,TABS[i],31,106+i*60,177,51,["画面","飞行","声音","性能","起降","HUD / 触控","语言"][i],["full","control","volume","tune","launch","director","cell"][i],i==tab,18,"",12)
 		section.get_child(0).material.set_shader_parameter("borderless",i!=tab)
-	hub.key_button(panel,"quit",31,516,177,55,"退出游戏","off",false,17,"",18)
+	hub.key_button(panel,"quit",31,531,177,51,"退出游戏","off",false,17,"",18)
 	match tab:
 		0:
 			var quality_hint="启动时已锁定节能模式" if low_fx else "调整画质与渲染负载"
 			choice("graphics","画质",quality_hint,["节能","均衡","精细"],0 if low_fx else Profile.graphics,low_fx)
-			var panel_hint:String=["保留关键读数","巡航隐藏读数","仪表常驻"][Profile.hud_layout]
-			panel_hint+="    ·    "+("轻触更多" if Profile.touch_ui else ("L3 侧栏" if hub.using_pad else "F4 / 中键 侧栏"))
-			choice("hud_layout","飞行仪表",panel_hint,["精简","沉浸","完整"],Profile.hud_layout)
+			var panel_hint:String=["保留关键读数","巡航自动淡出","扩展飞行读数","保留操作与字幕"][Profile.hud_layout]
+			panel_hint+="    ·    "+("轻触更多" if Profile.touch_hint else ("L3 侧栏" if hub.using_pad else "F4 / 中键 侧栏"))
+			choice("hud_layout","飞行仪表",panel_hint,["标准","极简","专业","关闭"],Profile.hud_layout)
 			choice("guides","标记显示","调节信标与地标的显示强度",["极简","写实","醒目"],Profile.guides)
 			choice("grade","画面色调","调整飞行场景的色彩风格",["原色","电影","通透"],Profile.grade)
-			if not OS.has_feature("android"):toggle("full","全屏显示","F11    切换全屏与窗口",get_window().mode==Window.MODE_FULLSCREEN)
+			if not Profile.touch_ui:toggle("full","全屏显示","F11    切换全屏与窗口",get_window().mode==Window.MODE_FULLSCREEN)
 			toggle("motion","背景演示","主菜单视频与机库自动旋转",not Profile.still)
 			initial="hud_layout"+str(Profile.hud_layout) if low_fx else "graphics"+str(Profile.graphics)
 		1:
@@ -48,7 +49,7 @@ func setup(menu,category:int):
 			toggle("sway","转弯镜头倾斜","镜头随战机侧倾",Profile.sway)
 			toggle("shake","镜头震动","飞行震动与边缘光效动画",Profile.shake)
 			toggle("invert_y","反转垂直输入","对调抬升与下降操作",Profile.invert_y)
-			toggle("assist","起飞时辅助驾驶","轻触右侧档位开关" if Profile.touch_ui else "F1 切换自动 / 手动档",Profile.assist)
+			toggle("assist","起飞时辅助驾驶","更多 · 飞控切换驾驶模式" if Profile.touch_ui else "F1 切换自动 / 手动档",Profile.assist)
 			initial="steering_mode"+str(Profile.steering_mode)
 		2:
 			toggle("sound","游戏声音","控制全部游戏声音",not Profile.muted)
@@ -67,14 +68,43 @@ func setup(menu,category:int):
 			toggle("quick_start","快速起飞","直接进入航线，接力与复飞始终跳过滑跑",Profile.quick_start)
 			toggle("advanced","进阶操控","手动管理着陆构型、刹车与燃油",Profile.advanced)
 			toggle("dynamic_weather","动态天气","自由探索中的昼夜、云雾与侧风",Profile.dynamic_weather)
-			hub.label(panel,273,411,604,32,"左杆操纵，按住推力滑跑，达到 VR 后上推拉起。" if Profile.touch_ui else "I   进近引导      L   起落架      N   襟翼      Ctrl   制动",16,hub.SKY,hub.bold)
-			hub.label(panel,273,460,604,32,"轻触进近引导返航，放下起落架与襟翼，停稳后补给。" if Profile.touch_ui else "F2   自由摄影      F3   回放      U   停稳后补给",16,hub.MUTED)
+			hints.liftoff=hub.label(panel,273,411,604,32,"",16,hub.SKY,hub.bold)
+			hints.recovery=hub.label(panel,273,460,604,32,"",16,hub.MUTED)
 			hub.label(panel,273,509,604,32,"进阶模式与辅助驾驶可分别开关。",15,hub.MUTED)
 			initial="quick_start"
+		5:
+			choice("hud_size","仪表尺寸","中央姿态仪与读数",["80%","100%","118%"],Profile.hud_size)
+			choice("hud_opacity","仪表透明度","数值越高，仪表越清晰",["60%","80%","100%"],Profile.hud_opacity)
+			toggle("sweep_toggle","轻触收翼","关闭后需长按，空格操作不变",Profile.sweep_toggle)
+			var y:=row("触控布局","移动按钮、调节大小与灵敏度")
+			rows.append([hub.key_button(panel,"custom_layout",557,y,337,55,"编辑触控布局","tune",false,18,"",12)])
+			choice("course_aids","航线引导","视觉参考，不影响过门判定",["关闭","中心线","参考环","两者"],Profile.course_aids)
+			initial="hud_size"+str(Profile.hud_size)
+		6:
+			choice("interface_language","界面语言","更改后立即生效",["跟随系统","简体中文","English"],Profile.interface_language)
+			choice("voice_language","语音语言","塔台、僚机与机载告警",["跟随界面","中文","English"],Profile.voice_language)
+			choice("subtitle_language","无线电字幕","字幕可与语音分别设置",["跟随界面","中文","English","关闭"],Profile.subtitle_language)
+			initial="interface_language"+str(Profile.interface_language)
+	refresh_hints()
 	wire_focus()
 
+func refresh_hints():
+	if hints.has("category"):
+		var category_hint:="轻触左侧分类切换" if Profile.touch_hint else ("LB / RB    切换分类" if hub.using_pad else "Q / E    切换分类")
+		L10n.assign(hints.category,Profile.binding_hint(category_hint))
+	if hints.has("liftoff"):
+		var launch:="I   进近引导      L   起落架      N   襟翼      Ctrl   制动"
+		if Profile.touch_hint:launch="按住推力，达到 VR 后下拉摇杆抬轮。" if Profile.invert_y else "按住推力，达到 VR 后上推摇杆抬轮。"
+		elif Profile.pad_hint:launch="十字键    ↑ 进近    ↓ 起落架    ← 襟翼     LT 制动"
+		L10n.assign(hints.liftoff,Profile.binding_hint(launch))
+	if hints.has("recovery"):
+		var parked:="F2   自由摄影      F3   回放      U   停稳后补给"
+		if Profile.touch_hint:parked="轻触进近引导返航，放下起落架与襟翼，停稳后补给。"
+		elif Profile.pad_hint:parked="Y  重新起飞    ·    A  补给    ·    R3  拍摄"
+		L10n.assign(hints.recovery,Profile.binding_hint(parked))
+
 func row(title:String,description:String,warning=false)->int:
-	var dense := tab == 1 or (tab == 0 and not OS.has_feature("android"))
+	var dense := tab == 1 or (tab == 0 and not Profile.touch_ui)
 	var y=ROW_TOP+rows.size()*(78 if dense else ROW_HEIGHT)
 	if not rows.is_empty():hub.line(panel,273,y-(8 if dense else 10),621,1,Color(1,1,1,.12))
 	hub.label(panel,273,y+2,249,33,title,19,hub.INK,hub.bold)
@@ -84,10 +114,11 @@ func row(title:String,description:String,warning=false)->int:
 func choice(id:String,title:String,description:String,values:Array,selected:int,locked=false):
 	var y=row(title,description,locked)
 	var opts=[]
+	var step:=345./values.size()
 	for i in values.size():
-		var b=hub.key_button(panel,id+str(i),557+115*i,y,107,50,values[i],"",i==selected,17,"",11)
+		var b=hub.key_button(panel,id+str(i),557+step*i,y,step-7.,50,values[i],"",i==selected,16 if values.size()>3 else 17,"",11)
 		b.get_child(0).material.set_shader_parameter("borderless",i!=selected)
-		b.accessibility_name=title+"，"+values[i]+("，已选" if i==selected else "")
+		b.accessibility_name=L10n.ui(title+"，"+values[i]+("，已选" if i==selected else ""))
 		if locked:hub.disable(b)
 		opts.append(b)
 	rows.append(opts)
@@ -98,7 +129,7 @@ func toggle(id:String,title:String,description:String,enabled:bool):
 	# Keep the full action target. The handle position and text both convey state.
 	var b=hub.key_button(panel,id,733,y,161,50,"","",false,17,"",11)
 	b.get_child(0).material.set_shader_parameter("borderless",true)
-	b.accessibility_name=title+"，"+state
+	b.accessibility_name=L10n.ui(title+"，"+state)
 	hub.label(b,4,0,72,50,"开启" if enabled else "关闭",16,hub.INK if enabled else hub.MUTED,hub.bold,HORIZONTAL_ALIGNMENT_RIGHT)
 	var track=hub.box(b,Panel.new(),91,12,54,26)
 	var tint:Color=hub.SKY if enabled else Color(hub.MUTED,.28)
@@ -111,14 +142,14 @@ func volume(id:String,title:String,level:int):
 	var y=row(title,"")
 	var minus=hub.key_button(panel,id+"_less",557,y,49,49,"−","",false,23,"降低"+title,24)
 	var plus=hub.key_button(panel,id+"_more",845,y,49,49,"+","",false,23,"提高"+title,24)
-	minus.accessibility_name=minus.tooltip_text
-	plus.accessibility_name=plus.tooltip_text
+	minus.accessibility_name=L10n.ui(minus.tooltip_text)
+	plus.accessibility_name=L10n.ui(plus.tooltip_text)
 	var slider=HSlider.new()
 	hub.box(panel,slider,622,y,206,49)
 	slider.mouse_filter=Control.MOUSE_FILTER_STOP
 	slider.focus_mode=Control.FOCUS_ALL
 	slider.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
-	slider.accessibility_name=title
+	slider.accessibility_name=L10n.ui(title)
 	slider.min_value=0
 	slider.max_value=10
 	slider.step=1
@@ -150,7 +181,9 @@ func change_level(amount:float,id:String):
 	Profile.persist()
 
 func wire_focus():
-	var tabs=[hub.buttons.tab_display,hub.buttons.tab_flight,hub.buttons.tab_audio,hub.buttons.tab_performance,hub.buttons.tab_sortie,hub.buttons.quit]
+	var tabs:Array=[]
+	for id in TABS:tabs.append(hub.buttons[id])
+	tabs.append(hub.buttons.quit)
 	var start=1 if tab==0 and low_fx else 0
 	var close=hub.buttons.back
 	for i in tabs.size():
@@ -174,6 +207,9 @@ func cycle(delta:int):
 	hub.act(TABS[posmod(tab+delta,TABS.size())])
 
 func select_option(id:String):
+	if id=="custom_layout":
+		hub.show_page("touch_layout")
+		return
 	if id in TABS:
 		hub.option_group=TABS.find(id)
 		if hub.option_group!=tab:hub.menu_audio.tab(hub.option_group)
@@ -188,7 +224,7 @@ func select_option(id:String):
 		return
 	var focus=id
 	match id:
-		"advanced","dynamic_weather","quick_start","assist","shake","ghost","sway","invert_y","music","vsync","fps_meter":
+		"advanced","dynamic_weather","quick_start","assist","shake","ghost","sway","invert_y","music","vsync","fps_meter","sweep_toggle":
 			Profile.set(id,not Profile.get(id))
 			if id=="music":Profile.apply_audio()
 			if id=="vsync":RenderQuality.apply_preset()
@@ -205,6 +241,7 @@ func select_option(id:String):
 				return
 			if Profile.get(key)!=id.right(1).to_int():hub.menu_audio.preset(key)
 			Profile.set(key,id.right(1).to_int())
+			if key.ends_with("_language"):Profile.apply_language()
 			if key in ["graphics","resolution"]:RenderQuality.apply_preset()
 	Profile.persist()
 	hub.show_page("settings",focus)

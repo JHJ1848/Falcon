@@ -81,9 +81,10 @@ func setup(panel):
 	for btn in controls.values():btn.hide()
 
 func fit(view:Vector2):
-	var factor:=maxf(.01,minf(view.x/SIZE.x,view.y/SIZE.y))
+	var area:=preload("res://systems/hud_layout.gd").safe(view)
+	var factor:=maxf(.01,minf(area.size.x/SIZE.x,area.size.y/SIZE.y))
 	scale=Vector2.ONE*factor
-	position=((view-SIZE*factor)*.5).round()
+	position=(area.get_center()-SIZE*factor*.5).round()
 	filter.position=-position/factor-Vector2.ONE
 	filter.size=view/factor+Vector2.ONE*2.
 
@@ -118,8 +119,8 @@ func _caption_button(key:String,value:String,enabled:=true):
 	var b:Button=controls[key]
 	b.show()
 	b.disabled=not enabled
-	b.text=value
-	b.accessibility_name=value
+	L10n.assign(b,value)
+	b.accessibility_name=L10n.ui(value)
 
 func _hide_actions():
 	for button in controls.values():button.hide()
@@ -213,7 +214,11 @@ func _offers(restored:bool,rolling:=false):
 	if not restored:sound("roll" if rolling else "appear")
 	queue_redraw()
 
+var _device:=-1
+var keyboard_focus:=false
+
 func _buttons():
+	_device=Profile.input_source.source
 	var next:=build.next_stage
 	var available:=build.parts-(Build.STAKE if build.wager else 0)
 	_title="航段 %02d   /   强化选择"%build.banked
@@ -226,13 +231,13 @@ func _buttons():
 	_nav="下段  /  %s    %.2f km      %s    ·    %s"%[next.area,next.length*.001,Build.EVENTS[next.event],Build.objective(next)]
 	if wind>0.:_nav+="     侧风 %.1f m/s"%wind
 	if (next.front or build.wager) and Profile.dynamic_weather:_nav+="   "+str(game.relay_fx.Weather.WEATHER[next.region])
-	var key:="" if Profile.touch_ui else "R   "
+	var key:="" if Profile.touch_hint else (Profile.input_source.cap("X")+"   " if Profile.pad_hint else "R   ")
 	var price:="免费 ×%d"%build.free_rolls if build.free_rolls>0 else "−%d"%build.roll_cost()
 	_caption_button("roll",key+"刷新   "+price,build.can_roll())
-	_caption_button("salvage",("" if Profile.touch_ui else "X   ")+"拆解   +%d"%Build.SALVAGE)
+	_caption_button("salvage",("X   " if not Profile.touch_hint and not Profile.pad_hint else "")+"拆解   +%d"%Build.SALVAGE)
 	_caption_button("bet","撤销合约   +2" if build.wager else "高危合约   2 → 6",build.wager or available>=Build.STAKE)
 	controls.bet.add_theme_color_override("font_color",F.WARM if build.wager else F.INK)
-	_caption_button("build",("" if Profile.touch_ui else "B   ")+"构筑图谱")
+	_caption_button("build",("" if Profile.touch_hint else (Profile.input_source.cap("RB")+"   " if Profile.pad_hint else "B   "))+"构筑图谱")
 	_caption_button("finish","返航结算")
 	for i in 3:cards[i].set_pin(build.locked==i)
 	queue_redraw()
@@ -344,8 +349,14 @@ func _process(dt:float):
 	total+=dt
 	if not cheap and total-dt<.26:
 		lens.set_shader_parameter(&"amount",1. if Profile.still else smoothstep(-.06,.22,total))
-	if phase in [SERVICE,CHART]:return
+	if phase==SERVICE:
+		service.animate(dt)
+		return
+	if phase==CHART:return
 	if phase==OFFERS:
+		if _device!=Profile.input_source.source:
+			_buttons()
+			queue_redraw()
 		if _entry_cue>=0. and elapsed>=_entry_cue:
 			_entry_cue=-1.
 			sound("beam",.88 if _entry_grade==5 else 1.04,-4.)
@@ -379,6 +390,7 @@ func _focus_action():
 	elif aim>=0:select(aim)
 
 func _navigate(x:int,y:int):
+	keyboard_focus=true
 	if phase==CHART:
 		chart.move(x,y)
 		return
@@ -417,6 +429,7 @@ func handle(e:InputEvent)->bool:
 		if phase==CHART and e.pressed:chart.point(get_local_mouse_position())
 		return false
 	if e is InputEventMouseMotion:
+		keyboard_focus=false
 		if phase==CHART:chart.point(get_local_mouse_position())
 		return false
 	if e is InputEventJoypadMotion:return true
@@ -471,9 +484,9 @@ func _draw():
 	if phase==CHART:
 		F.shell(self,base,Color("071421ec"),Color("456073"),15.)
 		chart.paint()
-		var help:="轻触部件查看效果" if Profile.touch_ui else "方向键查看    Tab 切换    Esc 返回"
-		if game.controller.device>=0:help="方向键查看    RB 切换    B 返回"
-		F.text(self,regular,84,668,480,help,16,F.MUTED)
+		var help:="轻触部件查看效果" if Profile.touch_hint else "方向键查看    Tab 切换    Esc 返回"
+		if Profile.pad_hint:help="方向键查看    RB 切换    B 返回"
+		F.text(self,regular,84,668,480,Profile.binding_hint(help),16,F.MUTED)
 		return
 	if phase==FUSION:
 		_assembly()
@@ -483,8 +496,8 @@ func _draw():
 		_obtain()
 		return
 	var legend:="1  2  3    选择      右键 / L    锁定一张      空格    跳过      Esc    返航"
-	if Profile.touch_ui:legend="轻触卡片选择    点击锁形图标可在刷新时保留一张"
-	if game.controller.device>=0:legend="方向键选择     A 确认     Y 锁定     X 刷新     LB 合约     RB 图谱     B 返航"
+	if Profile.touch_hint:legend="轻触选择    长按查看详情    点击锁形图标保留"
+	if Profile.pad_hint:legend="方向键选择     A 确认     Y 锁定     X 刷新     LB 合约     RB 图谱     B 返航"
 	if _until>0.:legend=_notice
 	F.text(self,regular,91,675,1098,legend,16,F.CYAN if _until>0. else F.MUTED,HORIZONTAL_ALIGNMENT_CENTER)
 

@@ -39,18 +39,61 @@ var steps=BUILD.data
 var step_id=-1
 var solo=false
 var parts={}
+const Jets=preload("res://propulsion/flight_jets.gd")
+var stand:Jets
+var model_id:="AX-72A"
+var hidden_ax72: Array=[]
+
+func _attach_ax80():
+	var level:int=Profile.levels[2][0]
+	model_id="AX-80S  •  L%d"%level
+	var inspection_light:=OmniLight3D.new()
+	inspection_light.omni_range=4.6
+	inspection_light.light_color=Color("dae8ff")
+	inspection_light.light_energy=.64
+	inspection_light.position.z=9.33
+	add_child(inspection_light)
+	var carrier:Node3D=unit.modules[6][0]
+	hidden_ax72=carrier.find_children("*","MeshInstance3D",true,false)
+	steps=steps.duplicate(true)
+	stand=Jets.new()
+	carrier.add_child(stand)
+	stand.position.z=-float(Shaft.SPEC.data.inlet_z_m)
+	stand.setup(2,level,Profile.low_fx(),false,true)
+	var leaves:int=stand.channels[0].nozzle._kit.form.count
+	steps[17].zh="%d 组矢量调节片"%leaves
+	steps[17].en="%d vectoring petals"%leaves
+	steps[17].objects.resize(leaves)
+	_refresh_module()
+
+func _refresh_module():
+	# The replacement rides the real M07 rail when the stages separate.
+	# During guided assembly the fixed structure and moving leaves are
+	# inspected independently. No AX-72 hardware may reappear underneath.
+	for part in hidden_ax72:part.hide()
+	stand.visible=step_id<0 or (step_id>=16 and (not solo or step_id<=17))
+	var nozzle=stand.channels[0].nozzle
+	nozzle.set_instance_shader_parameter(&"assembly_step",1. if step_id==16 else (2. if step_id==17 and solo else 0.))
+
 func inspect(idx:int,isolate:bool=false):
 	step_id=idx
 	solo=isolate
 	note_time=0.
 	unit.set_core(false)
 	for part in parts.values():part.visible=idx==-1
+	if stand:_refresh_module()
 	if idx==-1:
 		view(1)
 		return
 	var bounds=AABB()
 	var first=true
 	for i in range(idx if solo else 0,idx+1):
+		if stand and steps[i].module=="M07":
+			var nozzle=stand.channels[0].nozzle
+			var hull:AABB=nozzle.global_transform*nozzle.custom_aabb
+			bounds=hull if first else bounds.merge(hull)
+			first=false
+			continue
 		for tag in steps[i].objects:
 			var node=parts[tag]
 			node.visible=true
@@ -72,6 +115,7 @@ func _ready():
 	if filming or smoke or tour:
 		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_NO_FOCUS,true)
 	manual=not filming and not tour
+	Profile.activity_changed.connect(_bench_activity)
 	if not filming and not smoke and not tour and not Profile.isolated:Engine.max_fps=RenderQuality.frame_limit()
 	get_tree().auto_accept_quit=false
 	get_window().min_size=Vector2i(800,450)
@@ -122,7 +166,8 @@ func _ready():
 	wall.material_override=ShaderMaterial.new()
 	wall.material_override.shader=preload("res://propulsion/cyclorama.gdshader")
 	cam.add_child(wall)
-	add_burner()
+	if Profile.active==2 and not testmode:_attach_ax80()
+	else:add_burner()
 	var layer=CanvasLayer.new()
 	add_child(layer)
 	panel.bench=self
@@ -222,13 +267,13 @@ func shutdown(status:=0):
 func _notification(what):
 	if what==NOTIFICATION_WM_GO_BACK_REQUEST and is_node_ready():key(KEY_ESCAPE)
 	if what==NOTIFICATION_WM_CLOSE_REQUEST and is_inside_tree():shutdown()
-	if not is_node_ready() or Profile.isolated:return
-	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
+
+func _bench_activity(active:bool):
+	if not is_node_ready():return
+	if not active:
 		drag=false
 		panel.burning=false
-		Engine.max_fps=10
-	elif what==NOTIFICATION_APPLICATION_FOCUS_IN:
-		Engine.max_fps=RenderQuality.frame_limit()
+	if not Profile.isolated:Engine.max_fps=RenderQuality.frame_limit() if active else 10
 
 func _input(e):
 	if not manual or testmode or busy:return
@@ -274,12 +319,12 @@ func update_model(dt):
 	unit.pose(state,amount)
 	mixer.carriage(amount)
 	var jet:float=state.plume()
-	heat.visible=jet>.055 and amount<.001
-	heat.material_override.set_shader_parameter("throttle",jet)
-	heat.material_override.set_shader_parameter("stamp",elapsed)
-	trail.visible=heat.visible
-	trail.material_override.set_shader_parameter("power",jet)
-	trail.material_override.set_shader_parameter("stamp",elapsed)
+	if stand:
+		if stand.visible:
+			var fan:=Vector4(jet if amount<.001 else 0.,state.n1,state.n2,state.actuator)
+			var levels:=Vector4(state.burner,0.,0.,state.temp)
+			stand.fly(elapsed,cam,fan,levels,state.low_phase,0.,false,Vector4(0.,0.,1.,0.))
+	else:_ax72_plume(jet)
 	var center=Vector3(0.,0.,target)
 	var factor=maxf(1.,1.76/get_viewport().get_visible_rect().size.aspect())
 	cam.position=center+Vector3(-cos(yaw)*cos(elev),sin(elev),sin(yaw)*cos(elev))*(dist+amount*2.2)*factor
@@ -287,6 +332,15 @@ func update_model(dt):
 	cam.v_offset=-.035*dist
 	mixer.drive(state,dt,sin(yaw))
 	panel.refresh()
+
+func _ax72_plume(jet:float):
+	heat.visible=jet>.055 and amount<.001
+	heat.material_override.set_shader_parameter("throttle",jet)
+	heat.material_override.set_shader_parameter("stamp",elapsed)
+	trail.visible=heat.visible
+	trail.material_override.set_shader_parameter("power",jet)
+	trail.material_override.set_shader_parameter("stamp",elapsed)
+
 func sequence(t):
 	# Mechanical inspection, cold start, dry and reheat, shutdown.
 	exploded=t>=.60 and t<2.63

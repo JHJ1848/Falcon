@@ -46,7 +46,7 @@ func advance(dt:float):
 	var p = game.pilot
 	var height:float=p.actual.y-game.airfield.deck_height(p.actual)
 	if game.airfield.on_ground():height=0.
-	display.sample(p,height,game.run)
+	display.sample(p,height,game.run,game.ship.global_basis.orthonormalized())
 	display.navigation(game)
 	combiner.set_shader_parameter("vertical", global_basis.transposed() * Vector3.UP)
 	atlas.render_target_update_mode = SubViewport.UPDATE_ONCE
