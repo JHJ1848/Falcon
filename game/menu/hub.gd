@@ -1062,6 +1062,7 @@ func launch_operation(id:int,variant:int):
 
 func navigate(target,mission:=-1):
 	var feature:="missions" if mission>=0 else ("exploration" if target=="FreeFlight" else ("relay" if Profile.stage_id==9 else "career"))
+	if target=="Shadow":feature="career"
 	if target!="Bench" and Updates.blocks(feature):
 		show_page("updates")
 		return
@@ -1174,6 +1175,17 @@ func act(id:String):
 		buttons[id].grab_focus()
 		board.preview(id.right(1).to_int())
 		return
+	if page=="routes" and id=="headstart":
+		board.timing(true)
+		return
+	if page=="routes" and id in ["rival0","rival1","rival2"]:
+		board.choose_rival(id.right(1).to_int())
+		buttons.fly.grab_focus()
+		return
+	if page=="routes" and id=="shadow":
+		buttons.shadow.grab_focus()
+		board.preview(ROUTES.SHADOW)
+		return
 	if page=="routes" and (id.begins_with("stage") or id in ["relay","classic"]):
 		var route=9 if id=="relay" else (-1 if id=="classic" else id.trim_prefix("stage").to_int())
 		buttons[id].grab_focus()
@@ -1235,6 +1247,9 @@ func act(id:String):
 				_:show_page("home",page)
 		"fly":
 			var route=board.selected if page=="routes" else Profile.selected
+			if route==ROUTES.SHADOW:
+				navigate("Shadow")
+				return
 			if legacy_review:Profile.stage_id=-1
 			elif not Profile.choose_stage(route):
 				hangar_audio.denied()
@@ -1323,6 +1338,8 @@ func _input(e):
 		if get_viewport().gui_get_focus_owner()!=buttons.back:
 			get_viewport().set_input_as_handled()
 			if page=="explore":act("launch")
+			elif board.selected==ROUTES.SHADOW and get_viewport().gui_get_focus_owner()==buttons.headstart:act("headstart")
+			elif get_viewport().gui_get_focus_owner() in board.rivals:get_viewport().gui_get_focus_owner().pressed.emit()
 			elif not buttons.fly.disabled:act("fly")
 			else:hangar_audio.denied()
 			return

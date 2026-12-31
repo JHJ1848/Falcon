@@ -375,6 +375,20 @@ func settle_operation(id:int,uid:String,won:bool,score:int,seconds:=0.,distance:
 	return _credit_once("sortie:"+uid,summary)
 
 
+# Separate challenge economy. No campaign medals, course unlocks or best trails.
+func settle_shadow(uid:String,completed:bool,won:bool,tier:int,seconds:float,distance:float,qualifying_time:=0.)->Dictionary:
+	uid=uid.strip_edges()
+	if not _sortie_open(uid) or tier<0 or tier>3:return _no_payment()
+	var valid:=completed and is_finite(seconds) and seconds>=10. and seconds<=180.
+	var success:=valid and won
+	# Beating an intentionally slow previous lap alone never earns a premium.
+	var qualified:=success and is_finite(qualifying_time) and qualifying_time>0. and roundi(seconds*120.)<roundi(qualifying_time*120.)
+	var cr:int=([490,690,920,310][tier] if qualified else (110 if valid else 0))
+	var points:int=[36,48,60,24][tier] if qualified else (9 if valid else 0)
+	logbook.award(points)
+	logbook.log_flight(active,"追影归航",success,_clean_float(seconds),_clean_float(distance),cr,points)
+	return _credit_once("sortie:"+uid,{"won":success,"reward":cr,"xp":points,"duplicate":false})
+
 func record_landing(uid:String,region:int,distance:float,seconds:float,clean:=false)->Dictionary:
 	uid=uid.strip_edges()
 	if region<0 or region>2 or _clean_float(distance)<1200. or _clean_float(seconds)<=0. or not _sortie_open(uid):

@@ -36,6 +36,12 @@ var _blend:=Vector2.ZERO
 var _clearance:=0.
 var _next_scan:=-1.
 var scan_range:=0.
+# Optional course supplied by an activity. It is sampled at the same
+# lookahead distances as the normal flight director, never during free flight.
+var alternate_guide:Callable
+
+func _guide(d:float)->Vector3:
+	return alternate_guide.call(d) if alternate_guide.is_valid() else Course.guide(d)
 
 func configure(active:bool,software:Array,skills):
 	enabled=active
@@ -111,7 +117,7 @@ func _terrain(p,dt:float,lead:float)->float:
 		_clearance=0.
 		for i in n:
 			var d:=minf(Course.END,p.d+lead*(1.+.66*i)+scan_range*.085*i)
-			var point:=Course.guide(d)
+			var point:=_guide(d)
 			if n==1 and point.y>=Course.altitude(d)-10.:break
 			point.x+=_trim.x*9.
 			var terrain_y:float=terrain.ground_y(point+side*signf(p.bank))+drop
@@ -132,9 +138,9 @@ func direct(p,stick:Vector2,dt:float)->Vector2:
 	var limit:float=turn_limit(level)*relay_authority*p.skills.vector_gain()
 	var lead:=clampf(speed*(.22+.037*level)+speed*speed*.00040,28.,167.)
 	var d:float=p.d
-	var here:=Course.guide(d)
-	var ahead:=Course.guide(d+lead)
-	var next:=Course.guide(d+lead*2.)
+	var here:=_guide(d)
+	var ahead:=_guide(d+lead)
+	var next:=_guide(d+lead*2.)
 	var slope:Vector3=(ahead-here)/lead
 	var curve:Vector3=(next-2.*ahead+here)/(lead*lead)
 	# Tangent and curvature feed-forward plus a bounded cross-track PD

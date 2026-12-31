@@ -156,7 +156,7 @@ func _runway(p,f,mid:float,y:float):
 	elif climb:
 		action="起落架已收起" if f.gear<.02 else "正爬升   ·   自动收轮"
 		u=1.-f.gear
-		sub="过线开始计时" if p.navigating else "飞越起点，进入空域"
+		sub="过线开始计时" if p.navigating and not game.stage.get("launch_timed",false) else "飞越起点，进入空域"
 		if p.throttle_trim==0. and p.engine.demand<.16:sub="保持推力以爬升"
 	elif f.vr:
 		color=AMBER

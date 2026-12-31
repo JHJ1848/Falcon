@@ -934,5 +934,19 @@
     "role": "机载 · 拉起！拉起！",
     "game_asset": "airfields/radio/zh/pull.wav",
     "sample_rate": 24000
+  },
+  {
+    "source": "ChatGPT Sound",
+    "title": "Rival turbine loop",
+    "role": "影机近场发动机，动态空间混音",
+    "game_asset": "shadow/Turbofan.ogg",
+    "sample_rate": 48000
+  },
+  {
+    "source": "ChatGPT Sound",
+    "title": "Boost pressure release",
+    "role": "增压过热泄压单次触发",
+    "game_asset": "shadow/Pressure.ogg",
+    "sample_rate": 48000
   }
 ]
