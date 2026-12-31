@@ -222,6 +222,16 @@ func _message(value:String, y:float, color:Color = INK, font_size:int = 16, opac
 	draw_style_box(fade_chip, Rect2(x, y, width, 40))
 	_text(x, y + 26., width, value, font_size, Color(color, opacity), bold, HORIZONTAL_ALIGNMENT_CENTER)
 
+func _airspace_prompt(p) -> String:
+	var zone = p.airspace
+	if not zone.warning:return ""
+	if zone.turn==0:return "已转向空域内侧"
+	var turn: String = "左转" if zone.turn < 0 else "右转"
+	if zone.recovering:return "越界保护    " + turn
+	if is_finite(zone.seconds_left) and zone.seconds_left<11.:
+		return ("空域边界    %.1f 秒    " % zone.seconds_left) + turn
+	return ("空域边界    %d m    " % maxi(0,roundi(zone.distance_m))) + turn
+
 func _plan(p,stage:Dictionary,run,height:float)->String:
 	var pad:bool=Profile.pad_hint
 	var recover:String=game.flight_input.rotate_hint()+"   紧急拉起"
@@ -229,10 +239,11 @@ func _plan(p,stage:Dictionary,run,height:float)->String:
 	if p.computer.pullup>0.:return "地形保护   ↑   自动拉起"
 	if p.stalling:return "失速    ·    放低机头，恢复油门"
 	if height<5.5:return recover+"    近地警告"
+	if p.airspace.warning:return _airspace_prompt(p)
 	if p.clock-run.last_dive<1.26:
 		return recover if height<15. else "低空挑战完成    ·    抵达终点另奖 180 CR"
 	if immersive:return ""
-	if p.clock<(2.2 if compact else 3.1) and stage.id==0:
+	if game.viewmode!=4 and p.clock<(2.2 if compact else 3.1) and stage.id==0:
 		if pad:return "左摇杆微调    LB 手动接管" if p.computer.enabled else "左摇杆转向    RT 加力"
 		return game.flight_input.hint(p.computer.enabled)
 	if Profile.guides>0 and p.actual.distance_to(p.destination)<550.:
@@ -243,7 +254,7 @@ func _plan(p,stage:Dictionary,run,height:float)->String:
 func _prompts(p, stage:Dictionary, run, height:float):
 	var message:=_plan(p,stage,run,height)
 	if not message.is_empty():
-		var accent:=WARN if height<5.5 or (not game.demo and p.stalling) else AMBER if message.contains("双标") else INK
+		var accent:=WARN if height<5.5 or (not game.demo and p.stalling) else AMBER if message.contains("双标") or (not game.demo and p.airspace.warning) else INK
 		_message(message,prompt_y(),accent)
 	if run.notice!="" and run.notice_age<1.5 and not (flight_compact and game.operation):
 		var offset:=119.

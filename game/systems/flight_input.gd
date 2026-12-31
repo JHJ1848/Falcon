@@ -81,6 +81,11 @@ func set_flying(on:bool):
 		Input.mouse_mode=Input.MOUSE_MODE_CAPTURED if Profile.steering_mode==Profile.Steering.DIRECT else Input.MOUSE_MODE_CONFINED
 		_captured=true
 
+func clear_pointer():
+	pointer=Vector2.ZERO
+	boost=false
+	_dragging=false
+
 func handle(event:InputEvent):
 	if not enabled:return
 	var scheme:int=Profile.steering_mode
@@ -129,15 +134,16 @@ func _wasd()->Vector2:
 	return Vector2(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),
 		int(Input.is_key_pressed(KEY_W))-int(Input.is_key_pressed(KEY_S)))
 
-func glance(cam:Camera3D,mode:int,at:Vector3,terrain,dt:float)->Basis:
+func glance(cam:Camera3D,mode:int,at:Vector3,terrain,dt:float,survey:=false,focus:=0.)->Basis:
 	var target:=Vector2.ZERO
 	if enabled:
 		target=touch_look
 		if Profile.steering_mode==Profile.Steering.DIRECT or Input.is_key_pressed(KEY_ALT):target+=_wasd()
+	if focus>0.:target=target.lerp(Vector2(0.,-1.),focus)
 	look=look.lerp(target,1.-exp(-minf(dt,.1)*9.5))
 	if look.length_squared()<.000001:return Basis.IDENTITY
-	var yaw:float=-look.x*deg_to_rad(48. if mode==4 else 33.)
-	var pitch:float=look.y*deg_to_rad(23. if mode==4 else 14.)
+	var yaw:float=-look.x*deg_to_rad(104. if survey else 48. if mode==4 else 33.)
+	var pitch:float=look.y*deg_to_rad(78. if survey else lerpf(28.,30.5,focus) if mode==4 else 14.)
 	var offset:=Basis(Vector3.UP,yaw)*Basis(Vector3.RIGHT,pitch)
 	# Orbit the chase camera around the jet. On fixed mounts only the
 	# viewing direction moves. Neither transform feeds the flight integrator.

@@ -1,0 +1,4 @@
+# Optical envelope matched to the aperture of the public trainer.
+# Local X right, +Y forward, +Z up. One closed boundary for the clear layer.
+units("mm")
+Bubble = sphere(1,segs=80) | scale(674,1440,746) | move(0,-74,-191) | smooth(68)

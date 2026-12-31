@@ -111,6 +111,8 @@ func paint(hud):
 	var block:Array=deck.score_exclusions() if is_instance_valid(deck) else []
 	var origin:=anchor(hud.size,g.viewmode==4,block,is_instance_valid(deck) and deck.drawer_visible())
 	if not origin.is_finite():return
+	if g.viewmode==4 and not Profile.touch_ui and not g.flight_display.drawer_open:
+		origin=Vector2(hud.size.x-137.,108.)
 	var fade:=smoothstep(1.,LIFE,age)
 	var strength:float=1.-fade
 	var bump:=sin(attack*PI)*exp(-attack*1.66)

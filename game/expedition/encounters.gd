@@ -40,6 +40,9 @@ var _last:=-1
 var _uid:=""
 var _before:=Vector3.ZERO
 var _side:=1.
+var _route_sign:=1
+var _route_angle:=0.
+var _route_radius:=600.
 var _arc:=0.
 var _lost:=0.
 var _quality:=0.
@@ -52,6 +55,7 @@ var _airborne:=false
 var _landing:=Vector3.ZERO
 var _read_after:=0.
 var _rafts:=[false,false]
+var _raft_base:Array[Vector3]=[Vector3.ZERO,Vector3.ZERO]
 var _balloon_altitude:=368.
 var _tangent:=false
 
@@ -104,6 +108,9 @@ func _accept():
 	state=LIVE
 	_before=pos
 	_side=1. if pos.z>=_origin.z else -1.
+	_route_angle=_rng.randf_range(-PI,PI)
+	_route_radius=_rng.randf_range(500.,720.)
+	_route_sign=_pick_route_sign()
 	fraction=0.
 	stage=0
 	tries=0
@@ -122,7 +129,8 @@ func _accept():
 				# both end points stay clear of the helideck and jacket.
 				var bow:=1. if i==0 else -1.
 				var point:=Vector3(_rng.randf_range(-177.,-151.),.65,bow*_rng.randf_range(202.,285.))
-				_objects[i].position=_origin+point
+				_raft_base[i]=_origin+point
+				_objects[i].position=_raft_base[i]
 				_status_light(_objects[i],false)
 				_objects[i].show()
 			stage=_closer_raft(pos)
@@ -132,6 +140,19 @@ func _accept():
 			_objects[0].show()
 	_update_instruction(pos)
 	world.chime(1.14)
+
+func _pick_route_sign()->int:
+	var route:=1 if _rng.randf()<.5 else -1
+	var wind:Vector2=Vector2(world.wind.x,world.wind.z)
+	if id==1:
+		# Start at a new point on the array, then prefer the into-wind turn.
+		var tangent:=Vector2(-sin(_route_angle),cos(_route_angle))
+		var along:=wind.dot(tangent)
+		if absf(along)>1.2:route=-1 if along>0. else 1
+	elif id in [2,4] and absf(world.wind.z)>1.2:
+		# Enter the straight course into the prevailing wind.
+		route=1 if world.wind.z>0. else -1
+	return route
 
 func key():
 	if state==LIVE:
@@ -237,7 +258,8 @@ func _closer_raft(pos:Vector3)->int:
 func _rescue(pos:Vector3,speed:float):
 	for i in 2:
 		var boat:=_objects[i]
-		boat.position.y=.65+.28*sin(_elapsed*2.36+3.*i)
+		var drift:=Vector3(world.wind.x*.72+4.2*sin(_elapsed*.29+2.1*i),0.,world.wind.z*.72+6.1*sin(_elapsed*.21+2.7*i))
+		boat.position=_raft_base[i]+drift+Vector3.UP*(.65+.28*sin(_elapsed*2.36+3.*i))
 		boat.rotation=Vector3(.075*sin(_elapsed*2.1),i*1.36,.06*cos(_elapsed*3.))
 		if _rafts[i] or speed>OBSERVATION_SPEED or pos.y>110.:continue
 		var off:=boat.position-pos
@@ -257,24 +279,28 @@ func _orbit(local:Vector3,prev:Vector3,dt:float):
 	var cur:=Vector2(local.x,local.z)
 	var old:=Vector2(prev.x,prev.z)
 	var radius:=cur.length()
+	var turn:=old.angle_to(cur)
 	# A straight fly-by changes the bearing too. Only integrate the arc
-	# while flying roughly tangent to the array, in either direction.
+	# while flying roughly tangent to the array and along the displayed route.
 	_tangent=absf(cur.normalized().dot((cur-old).normalized()))<.73
 	if _tangent and radius>=240. and radius<=960. and local.y>=70. and local.y<=405.:
-		_arc+=old.angle_to(cur)
+		var route_turn:=turn*_route_sign
+		_arc=maxf(0.,_arc+route_turn)
 		_lost=0.
-		_quality+=absf(old.angle_to(cur))*(1.-absf(radius-600.)/360.)/ORBIT_ANGLE
+		_quality=maxf(0.,_quality+route_turn*(1.-absf(radius-600.)/360.)/ORBIT_ANGLE)
 	else:
 		_lost+=dt
 		if _lost>.65:
 			_arc=move_toward(_arc,0.,dt*.53)
 			_quality=move_toward(_quality,0.,dt*.24)
-	fraction=minf(1.,absf(_arc)/ORBIT_ANGLE)
+	fraction=minf(1.,_arc/ORBIT_ANGLE)
 	if fraction>=1.:_conclude(true,"")
 
 func _inspect(local:Vector3,prev:Vector3):
 	if absf(local.x)<=39. and absf(local.z)<=Sites.RUN_HALF and local.y>=3. and local.y<=70.:
 		if stage==0:
+			# Wind selects the recommended threshold in nav_point(), but both
+			# runway directions remain valid for pilots approaching from either end.
 			stage=1
 			_side=1. if local.z<=prev.z else -1.
 		var along:float=(prev.z-local.z)*_side
@@ -394,11 +420,11 @@ func nav_point()->Vector3:
 	if state==OFFER:return world.anchor(id%2)
 	match id:
 		0:return _objects[stage].position+Vector3.UP*59.
-		1:return _origin+Vector3.UP*170.
+		1:return _origin+Vector3(cos(_route_angle)*_route_radius,170.,sin(_route_angle)*_route_radius)
 		2,4:
 			var p:Vector3=world.game.pilot.actual-_origin
 			var alt:=34. if id==2 else 17.
-			var side:float=_side if stage==1 else (1. if p.z>=0. else -1.)
+			var side:float=_side if stage==1 else float(_route_sign)
 			var end:float=APPROACH[id]
 			# From abeam, aim outside the rock wall first. The cue then walks
 			# to the mouth and through to the far threshold.
@@ -432,7 +458,7 @@ func _update_instruction(pos:Vector3):
 func readout()->String:
 	match id:
 		0:return "%d / 2"%roundi(fraction*2.)
-		1:return "%d° / 120°"%roundi(fraction*120.)
+		1:return "%s %d° / 120°"%["↻" if _route_sign>0 else "↺",roundi(fraction*120.)]
 		2:return "%d / 300 m"%roundi(fraction*CHECK_LENGTH)
 		3:return "%d / 3 箱"%(CAST_LIMIT-tries)
 		4:return "%d / 210 m"%roundi(fraction*210.)

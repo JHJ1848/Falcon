@@ -173,6 +173,15 @@ void fragment(){
 		spec=mix(.24,.39,wet);
 		cover=grass;
 	}
+	// Distant slopes need features wider than a single rock scan.
+	float shoulder=smoothstep(2150.,3450.,abs(pos.x));
+	if(shoulder>0.0){
+		vec3 strata=texture(joints,pos.xz*.00036+vec2(.33,.18)).rgb;
+		float drainage=texture(joints,pos.xz*.0015+strata.gb*.11).r;
+		float exposure=clamp(.52*strata.r+.34*drainage+.14*strata.g,0.,1.);
+		vec3 tint=mix(vec3(.59,.62,.64),vec3(1.2,1.13,1.04),smoothstep(.23,.74,exposure));
+		paint*=mix(vec3(1.),tint,shoulder);
+	}
 	ALBEDO=terrain_albedo(paint*mix(.63,1.,UV.y));
 	if(range<640.){
 		vec2 a=texture(detail,q.zy).rg*2.-1.;

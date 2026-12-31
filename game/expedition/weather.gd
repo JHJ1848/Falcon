@@ -94,7 +94,7 @@ func _create():
 	hull.material=_air
 	# Keep one layer clear of the two short low-pass approaches and the
 	# departure corridor. No cloud affects the historic race variants.
-	var cells:=[Vector3(50.,327.,1770.),Vector3(-303.,525.,4260.),
+	var cells:=[Vector3(1320.,327.,1770.),Vector3(-303.,525.,4260.),
 		Vector3(489.,436.,5700.),Vector3(-206.,386.,8020.),Vector3(-1260.,662.,5660.)]
 	for i in (4 if _low else cells.size()):
 		var offset:Vector3=cells[i]
@@ -201,8 +201,11 @@ func advance(dt:float):
 		_sky.set_shader_parameter("solar",solar)
 		_sky.set_shader_parameter("front",activation)
 		_air.set_shader_parameter("lighting",solar if elevation>=0. else -solar)
-		_air.set_shader_parameter("high_tint",Vector3(.166,.247,.36).lerp(Vector3(1.12,.94,.86),daylight))
-		_air.set_shader_parameter("low_tint",Vector3(.035,.06,.12).lerp(Vector3(.31,.408,.492),daylight))
+		var haze:=Vector3(fog.r,fog.g,fog.b)
+		var cloud_base:=Vector3(.12,.17,.24).lerp(haze,daylight)
+		cloud_base=cloud_base.lerp(cloud_base*Vector3(1.13,.88,.76),dusk*daylight*.55)
+		_air.set_shader_parameter("high_tint",cloud_base*1.17)
+		_air.set_shader_parameter("low_tint",cloud_base*.72)
 		_air.set_shader_parameter("daylight",daylight)
 		_air.set_shader_parameter("humidity",activation)
 	_air.set_shader_parameter("advection",-_flow*.00044)

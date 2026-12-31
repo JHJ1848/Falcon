@@ -180,6 +180,11 @@ func _layout():
 				var radio=game.expedition.encounters
 				if radio.state!=radio.IDLE or radio.selected>=0:_tool("radio","投放" if radio.state==radio.LIVE and radio.id==3 else "呼叫",KEY_J)
 			elif game.operation and Profile.operation==Catalog.RECON:_tool("recon","拍摄",KEY_K)
+			elif game.operation and Profile.operation==Catalog.SHADOW:
+				var intel=game.operation.intel
+				if not intel.exiting:_tool("recon","拍摄",KEY_K)
+				if intel.exiting or game.operation.camera.site==0:
+					_tool("mark","换出口" if intel.exiting else "换目标",KEY_G)
 			if Profile.operation==Catalog.AEROBATICS:_tricks()
 	elif f.phase==Field.Phase.PARKED and not _drawer:_tool("fuel","补给",KEY_U)
 	if _drawer:
@@ -191,6 +196,9 @@ func _layout():
 			_tool("review","回放",KEY_F3)
 			_tool("photo","摄影",KEY_F2)
 			_tool("cabin","座舱",KEY_TAB,game.viewmode==4)
+			if game.viewmode==4 and is_instance_valid(game.deck):
+				_tool("hmd","视像",KEY_F7,game.deck.sensor_mode>0)
+				_tool("pcd","仪表",KEY_F9,game.deck.inspecting)
 		else:_tool("retry","重飞",KEY_R)
 		if f.phase==Field.Phase.FLIGHT:
 			_tool("gear","起落架",KEY_L,f.gear_target>.5)
@@ -237,6 +245,8 @@ func _key(code:int):
 func _capture(at:Vector2,index:int)->String:
 	for id in _zones:
 		if _zones[id].has_point(at):return id
+	if _mode=="flight" and not game.classic and game.viewmode==4 and is_instance_valid(game.deck) and game.deck.inspecting:
+		if game.deck.press_at(at):return "avionics"
 	if _mode=="photo":return "orbit"
 	if _mode!="flight":return ""
 	var pad:Rect2=_main.stick

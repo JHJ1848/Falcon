@@ -1,0 +1,48 @@
+{
+  "license": "https://docs.ambientcg.com/license/",
+  "author": "ambientCG / Lennart Demes",
+  "items": [
+    {
+      "file": "resin_normal.jpg",
+      "channel": "NormalGL",
+      "link": "https://ambientcg.com/view?id=Plastic012B",
+      "source": "https://ambientcg.com/get?file=Plastic012B_1K-JPG.zip",
+      "sha256": "ec17d7f07c57c2bcc855157396c6200e5da9451d97e0790a85a3e8a1d4668ff2"
+    },
+    {
+      "file": "resin_rough.jpg",
+      "channel": "Roughness",
+      "link": "https://ambientcg.com/view?id=Plastic012B",
+      "source": "https://ambientcg.com/get?file=Plastic012B_1K-JPG.zip",
+      "sha256": "a8460082c37bcafc76e712b6548312b7a1c21f8abb293b7eb402dcc5b69deb00"
+    },
+    {
+      "file": "alloy_normal.jpg",
+      "channel": "NormalGL",
+      "link": "https://ambientcg.com/view?id=Metal049A",
+      "source": "https://ambientcg.com/get?file=Metal049A_1K-JPG.zip",
+      "sha256": "ba911be8181c6df93dd19830f49dcaa09e73f09a3465125f081625ef9db45510"
+    },
+    {
+      "file": "alloy_rough.jpg",
+      "channel": "Roughness",
+      "link": "https://ambientcg.com/view?id=Metal049A",
+      "source": "https://ambientcg.com/get?file=Metal049A_1K-JPG.zip",
+      "sha256": "2a515232677e0bb8ba1f5b376d9c7650af04210cdf16a314adbec5c47cf101d2"
+    },
+    {
+      "file": "touch_mask.jpg",
+      "channel": "Opacity",
+      "link": "https://ambientcg.com/view?id=Fingerprints006",
+      "source": "https://ambientcg.com/get?file=Fingerprints006_1K-JPG.zip",
+      "sha256": "cb5c2fc695383f01d916a19ac560c35ded8e78b36b3ca9a7f7cebd058c4a56af"
+    },
+    {
+      "file": "touch_normal.jpg",
+      "channel": "NormalGL",
+      "link": "https://ambientcg.com/view?id=Fingerprints006",
+      "source": "https://ambientcg.com/get?file=Fingerprints006_1K-JPG.zip",
+      "sha256": "d5a530556f6055ba38533a6164fc29ff29e2ad4727e0e5b713d3b3156b5b424d"
+    }
+  ]
+}

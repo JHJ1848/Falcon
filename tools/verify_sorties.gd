@@ -17,14 +17,14 @@ func check(ok:bool,message:String):
 		failures+=1
 		print("FAIL  ",message)
 
-func _scene(id:int,mission:int,free:bool,quick:=false,frame:=-1):
+func _scene(id:int,mission:int,free:bool,quick:=false,frame:=-1,assisted:=true):
 	profile.active=id/3 if frame<0 else frame
 	profile.free_variant=id
 	profile.operation=mission
 	profile.stage_id=id
 	profile.manual=true
 	profile.quick_start=quick
-	profile.assist=true
+	profile.assist=assisted
 	profile.advanced=args.has("--advanced")
 	var path:="res://FreeFlight.tscn" if free else "res://Career.tscn"
 	change_scene_to_file(path)
@@ -178,6 +178,13 @@ func _incident(g):
 		if bounds.has_point(c.point):print("   at ",bounds," rock=",obstacle.is_rock)
 
 func _systems():
+	# Event runway guidance recommends an entry without excluding the other end.
+	for direction:float in [-1.,1.]:
+		var event=load("res://expedition/encounters.gd").new()
+		for metres in 305:
+			var z:float=(239.-metres)*direction
+			event._inspect(Vector3(0.,36.,z),Vector3(0.,36.,z+direction))
+		check(event.fraction==1. and event._side==direction,"inspect in both directions")
 	var g=await _scene(0,2,true)
 	var a=g.airfield
 	var p=g.pilot
@@ -206,6 +213,31 @@ func _systems():
 	g.viewmode=4
 	g.update_pose()
 	check(g.deck.visible and g.deck.display.taxi and g.deck.display.track.is_finite(),"cockpit on apron")
+	var selector:=InputEventKey.new()
+	selector.pressed=true
+	selector.keycode=KEY_F6
+	for mode in [0,1,0]:
+		if profile.cockpit_mode!=mode:root.push_input(selector,true)
+		g.update_pose()
+		check(g.deck.mode==mode and g.deck.has_node("Collimator")==bool(mode),"combiner follows setting")
+		check(2*g.deck.atlas.size.x==5*g.deck.atlas.size.y,"continuous panoramic surface")
+		g.flight_input.look=Vector2(.37,0.)
+		g.flight_input.touch_look=g.flight_input.look
+		g.update_pose()
+		var v=g.deck.visor
+		var local:Vector2=v._screen(v._nose)
+		var expected:Vector2=g.cam.unproject_position(g.cam.global_position-g.ship.global_basis.z*500.)
+		var projected:Vector2=v.get_viewport_rect().size*.5+local*v._scale
+		check(projected.distance_to(expected)<.5,"nose projects at the camera ray")
+		if mode==0:
+			check(v._face>8. and v._face<25. and absf(g.deck.display.heading)<.1,"visor bearing independent of panel heading")
+			g.flight_input.look=Vector2(0.,-1.)
+			g.flight_input.touch_look=g.flight_input.look
+			g.update_pose()
+			check(not v.visible,"head down clears the panel")
+		g.flight_input.look=Vector2.ZERO
+		g.flight_input.touch_look=Vector2.ZERO
+		g.update_pose()
 	g.photo.open()
 	toggle.echo=false
 	root.push_input(toggle,true)
@@ -445,7 +477,7 @@ func _deployment():
 	var hub=current_scene
 	check(hub.page=="home" and hub.buttons.has("operations"),"mission entry on home")
 	hub.act("operations")
-	for i in 7:
+	for i in preload("res://operations/catalog.gd").TITLES.size():
 		hub.act("mission"+str(i))
 		check(hub.board.selected==i and hub.board.goal.text!="","select mission "+str(i))
 	hub.act("mission1")
@@ -524,6 +556,65 @@ func _departures():
 					if g.pilot.failed or not g.airfield.on_ground():break
 				check(g.pilot.failed and not g.airfield.enroute and g.pilot.speed>10.,label+" committed shuttle alone")
 
+# Replay real control inputs from the runway. Never warp the player, mutate
+# the camera lock or award credit by calling settlement helpers.
+func _missions():
+	const Missions=preload("res://operations/catalog.gd")
+	for region in 3:
+		for mission in [Missions.PURSUIT,Missions.SHADOW]:
+			var g=await _scene(region*3,mission,true,false,-1,false)
+			var p=g.pilot
+			var op=g.operation
+			g.viewmode=4
+			if not _launch(g):continue
+			g.use_system(KEY_T)
+			var stick:=Vector4.ZERO
+			var shots:=0
+			var ridge:bool=region==1
+			for k in 11000:
+				if k%12==0:
+					g.airfield.advance(.1)
+					g.update_pose()
+					if mission==Missions.PURSUIT:
+						if op.target.is_finite() and k%24==0:
+							var dir:Vector3=(op.target-p.actual).normalized()
+							var yaw:=wrapf(atan2(dir.x,-dir.z)-p.yaw,-PI,PI)
+							stick=Vector4(clampf(yaw*3.7,-.92,.92),clampf(dir.y*1.1,-.5,.5),0.,0.)
+					else:
+						stick=_scout_stick(g,ridge)
+						if not op.intel.exiting and op.camera.ready and op.camera.distance<850.:
+							op.command(KEY_K)
+							shots+=1
+							if shots==2 and ridge:op.command(KEY_G)
+				g._simulate(stick)
+				if p.failed or p.victory:break
+			print("MISSION ",region,"/",mission,"  t=",snappedf(p.clock,.01),"  ",g.report)
+			check(p.victory and g.report.get("won",false) and g.report.get("reward",0)>0,"complete and receive credit")
+			if mission==Missions.SHADOW:check(shots==2 and op.intel.completed==int(ridge),"two photos and correct corridor")
+
+func _scout_stick(g,ridge:bool)->Vector4:
+	var p=g.pilot
+	var op=g.operation
+	var d:float=-p.actual.z
+	var goal:Vector3=g.Course.center(d+390.)
+	var altitude:float=(82. if ridge else 110.)+g.valley.ground_y(goal)
+	if op.intel.exiting:
+		goal=op.target
+		altitude=goal.y
+		if ridge:
+			# In the canyon, clear the bridge and stay in the valley before climbing.
+			if d<4970.:
+				goal=g.Course.center(d+350.)
+				altitude=165. if d<4350. else (g.valley.ground_y(goal)+79. if d<4750. else 430.)
+			else:
+				altitude=510.
+				for ahead in range(90,571,45):
+					altitude=maxf(altitude,g.valley.ground_y(p.actual+p.heading*ahead)+116.)
+		if op.intel.crossing.is_finite() and absf(p.actual.z-goal.z)<115.:goal=g.Course.center(d+395.)
+	var yaw:=wrapf(atan2(goal.x-p.actual.x,p.actual.z-goal.z)-p.yaw,-PI,PI)
+	var climb:=clampf((altitude-p.actual.y)/162.,-.43,.62 if op.intel.exiting and ridge else .45)
+	return Vector4(clampf(yaw*4.,-.84,.84),climb,0.,0.)
+
 func _suite():
 	profile=root.get_node("Profile")
 	if not profile.isolated or not args.has("--career-sim"):
@@ -537,6 +628,9 @@ func _suite():
 	if args.has("--all"):ids=range(9)
 	for token in args:
 		if token.begins_with("--variant="):ids=[token.trim_prefix("--variant=").to_int()]
+	if args.has("--missions"):
+		await _missions()
+		ids.clear()
 	if args.has("--departures"):
 		await _departures()
 		ids.clear()

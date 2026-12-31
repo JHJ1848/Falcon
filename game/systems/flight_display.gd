@@ -105,12 +105,13 @@ func _skills():
 	if badges.is_empty():return
 	var offset:=smoothstep(0.,1.,slide)
 	var live:bool=game.skills_available() and not Profile.hud_off
+	if game.viewmode==4 and Profile.steering_mode==Profile.Steering.DIRECT and not drawer_open and slide<=.01:live=false
 	for slot in 2:
 		var badge:=badges[slot]
 		badge.visible=live
 		if not live:continue
 		badge.live(game.pilot,game.airframe,slot,"QE"[slot])
-		var small:=Vector2(size.x-147.+slot*60.,size.y-163.)
+		var small:=Vector2(size.x-147.+slot*60.,size.y*.565 if game.viewmode==4 else size.y-163.)
 		var console:=Vector2(size.x-198.,size.y*.5+86.+slot*43.)
 		var d:=lerpf(54.,42.,offset)
 		var opacity:=Profile.hud_alpha
@@ -181,14 +182,14 @@ func _draw():
 		var pos:Vector3=game.run.marks[game.run.target].pos
 		if not game.cam.is_position_behind(pos):goal=game.cam.unproject_position(pos)
 	if game.airfield and game.airfield.phase==game.airfield.Phase.FLIGHT:
-		director.paint(self,game.pilot,goal)
+		if game.viewmode!=4:director.paint(self,game.pilot,goal)
 		_endurance(game.pilot)
 	if Profile.touch_ui:return
 	_pointer()
 	var offset:=smoothstep(0.,1.,slide)
 	if compact and game.airfield and game.airfield.phase==game.airfield.Phase.FLIGHT:_flight_data(game.pilot)
 	if slide<.01:_transients(game.pilot)
-	if not immersive or slide>0. or time<5.:
+	if slide>0. or (game.viewmode!=4 and (not immersive or time<5.)):
 		var tab:=Vector2(size.x-20.-offset*216.,size.y*.5)
 		wash(Rect2(tab-Vector2(26,19),Vector2(46,38)),true,.56)
 		var dir:=1. if drawer_open else -1.
@@ -236,6 +237,9 @@ func _transients(p):
 	var x:=size.x-180.
 	if time<_mode_until and _mode_until-time<=1.9:
 		readout_text(Vector2(x,y),148,(Profile.input_source.cap("LB") if Profile.pad_hint else "F1")+("   自动" if _auto else "   手动"),15,PHOSPHOR if _auto else AMBER,bold,HORIZONTAL_ALIGNMENT_RIGHT)
+		y+=28.
+	if "holding_pitch" in p and p.holding_pitch:
+		readout_text(Vector2(x,y),148,"俯仰保持   %+.1f°" % rad_to_deg(p.gamma),15,PHOSPHOR,bold,HORIZONTAL_ALIGNMENT_RIGHT)
 		y+=28.
 	if game.airframe==0 and (p.fold>.001 or p.request.z>.001):
 		draw_set_transform(Vector2(size.x-110.,y-62.))
@@ -419,6 +423,7 @@ func _endurance(p):
 	if not e.applied:return
 	var eco:bool=p.skills.active==Abilities.ECONOMY
 	var warning:bool=e.alert!=0
+	if game.viewmode==4 and not (warning or eco or drawer_open or Profile.touch_ui):return
 	if immersive and not warning and not eco and not drawer_open and (game.classic or not game.stage.relay):return
 	var ink:Color=(WARN if e.alert>=3 else AMBER) if warning else (PHOSPHOR if eco else SKY)
 	var kg:float=2.*p.engine.fuel_kg

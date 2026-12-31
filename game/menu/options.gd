@@ -1,7 +1,7 @@
 extends Control
 
 const TABS=["tab_display","tab_flight","tab_audio","tab_performance","tab_sortie","tab_instruments","tab_language"]
-const PRESETS=["steering_mode","graphics","guides","course_aids","hud_layout","grade","fps_cap","resolution","hud_size","hud_opacity","interface_language","voice_language","subtitle_language"]
+const PRESETS=["cockpit_mode","steering_mode","graphics","guides","course_aids","hud_layout","grade","fps_cap","resolution","hud_size","hud_opacity","interface_language","voice_language","subtitle_language"]
 const ROW_TOP=114
 const ROW_HEIGHT=89
 var hub
@@ -62,15 +62,17 @@ func setup(menu,category:int):
 			choice("resolution","3D 渲染比例","仪表与菜单保持原始清晰度",["70%","85%","100%"],Profile.resolution)
 			toggle("vsync","垂直同步","减少画面撕裂，受屏幕刷新率限制",Profile.vsync)
 			toggle("fps_meter","显示实时帧率","在生涯与自由飞行中显示",Profile.fps_meter)
-			hub.label(panel,273,489,620,40,"主菜单跟随帧率上限，切至后台会自动降低负载。",15,hub.MUTED)
+			toggle("speed_lens","速度镜头","加速时拓宽视野，轻微模糊边缘",Profile.speed_lens)
+			hub.label(panel,273,547,620,40,"主菜单跟随帧率上限，切至后台会自动降低负载。",15,hub.MUTED)
 			initial="fps_cap"+str(Profile.fps_cap)
 		4:
 			toggle("quick_start","快速起飞","直接进入航线，接力与复飞始终跳过滑跑",Profile.quick_start)
 			toggle("advanced","进阶操控","手动管理着陆构型、刹车与燃油",Profile.advanced)
 			toggle("dynamic_weather","动态天气","自由探索中的昼夜、云雾与侧风",Profile.dynamic_weather)
-			hints.liftoff=hub.label(panel,273,411,604,32,"",16,hub.SKY,hub.bold)
-			hints.recovery=hub.label(panel,273,460,604,32,"",16,hub.MUTED)
-			hub.label(panel,273,509,604,32,"进阶模式与辅助驾驶可分别开关。",15,hub.MUTED)
+			toggle("hold_pitch","手动俯仰保持","手动档松杆后保持当前爬升或下降角",Profile.hold_pitch)
+			hints.liftoff=hub.label(panel,273,473,604,32,"",16,hub.SKY,hub.bold)
+			hints.recovery=hub.label(panel,273,509,604,32,"",16,hub.MUTED)
+			hub.label(panel,273,545,604,32,"进阶模式与辅助驾驶可分别开关。",15,hub.MUTED)
 			initial="quick_start"
 		5:
 			choice("hud_size","仪表尺寸","中央姿态仪与读数",["80%","100%","118%"],Profile.hud_size)
@@ -79,6 +81,7 @@ func setup(menu,category:int):
 			var y:=row("触控布局","移动按钮、调节大小与灵敏度")
 			rows.append([hub.key_button(panel,"custom_layout",557,y,337,55,"编辑触控布局","tune",false,18,"",12)])
 			choice("course_aids","航线引导","视觉参考，不影响过门判定",["关闭","中心线","参考环","两者"],Profile.course_aids)
+			choice("cockpit_mode","座舱显示","Tab 进入座舱，F6 切换显示",["全景头显","组合平显"],Profile.cockpit_mode)
 			initial="hud_size"+str(Profile.hud_size)
 		6:
 			choice("interface_language","界面语言","更改后立即生效",["跟随系统","简体中文","English"],Profile.interface_language)
@@ -104,7 +107,7 @@ func refresh_hints():
 		L10n.assign(hints.recovery,Profile.binding_hint(parked))
 
 func row(title:String,description:String,warning=false)->int:
-	var dense := tab == 1 or (tab == 0 and not Profile.touch_ui)
+	var dense := tab in [1,5] or (tab == 0 and not Profile.touch_ui)
 	var y=ROW_TOP+rows.size()*(78 if dense else ROW_HEIGHT)
 	if not rows.is_empty():hub.line(panel,273,y-(8 if dense else 10),621,1,Color(1,1,1,.12))
 	hub.label(panel,273,y+2,249,33,title,19,hub.INK,hub.bold)
@@ -224,7 +227,7 @@ func select_option(id:String):
 		return
 	var focus=id
 	match id:
-		"advanced","dynamic_weather","quick_start","assist","shake","ghost","sway","invert_y","music","vsync","fps_meter","sweep_toggle":
+		"advanced","dynamic_weather","quick_start","assist","shake","speed_lens","hold_pitch","ghost","sway","invert_y","music","vsync","fps_meter","sweep_toggle":
 			Profile.set(id,not Profile.get(id))
 			if id=="music":Profile.apply_audio()
 			if id=="vsync":RenderQuality.apply_preset()

@@ -180,8 +180,8 @@ func period() -> void:
 
 func mission(index: int) -> void:
 	# Same order as operations/catalog.gd, including ghost and recon.
-	var clips := [TERRAIN, Desk.BRACE, Desk.TRIM, Desk.CLAMPS, Desk.COUPLE, SEQUENCE, Desk.SCAN]
-	var levels := [-14., -16., -17.5, -14., -16., -14., -15.]
+	var clips := [TERRAIN, Desk.BRACE, Desk.TRIM, Desk.CLAMPS, Desk.COUPLE, SEQUENCE, Desk.SCAN, Desk.COUPLE, Desk.SCAN]
+	var levels := [-14., -16., -17.5, -14., -16., -14., -15., -15., -16.]
 	desk.cue(clips[index], levels[index])
 
 func replan() -> void:

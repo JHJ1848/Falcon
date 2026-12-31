@@ -20,6 +20,7 @@
 !/tools/job.py
 !/tools/verify_career.py
 !/tools/ship_career.py
+!/tools/cockpit/
 !/tools/airfields/
 !/tools/operations/
 !/tools/expedition/

@@ -28,6 +28,7 @@ class Session extends RefCounted:
 	var hud: Control
 	var airfield := valley
 	var airframe := 0
+	var stage := {"weather":0}
 	var paused := false
 	var signals: Object
 	var radio: Object
@@ -239,6 +240,34 @@ func _run() -> void:
 		_step(.4)
 		task.command(KEY_K)
 	_result(true)
+
+	# A complete exposure set is cargo, not immediate success.
+	for exit_id in 2:
+		_begin(Catalog.SHADOW)
+		if exit_id==1:task.command(KEY_G) # Ignored until airborne.
+		for i in 2:
+			mock.cam.position = Vector3(0.,70.,-500.-2000.*i)
+			mock.pilot.actual = mock.cam.position
+			_step(.4)
+			task.command(KEY_K)
+		_expect(mock.count==0 and task.intel.exiting,"must extract")
+		task.command(KEY_K)
+		_expect(mock.count==0 and task.camera.site==2,"no duplicate shutter")
+		if exit_id==1:task.command(KEY_G)
+		mock.pilot.actual=task.intel.exits[exit_id]
+		_step(.05)
+		_result(true)
+	_begin(Catalog.SHADOW)
+	_step(.05)
+	task.command(KEY_G)
+	_expect(task.camera.sites.front().title=="大桥","player-selected order")
+	mock.pilot.actual=Vector3(0,310.,-1000.)
+	for i in 110:_step(.1)
+	_result(false)
+	_begin(Catalog.SHADOW)
+	_expect(task.intel.exposure==0. and not task.intel.exiting,"fresh sortie")
+	_step(166.)
+	_result(false)
 
 	mock.signals = null
 	mock.radio = null

@@ -1,0 +1,93 @@
+{
+  "license": "https://polyhaven.com/license",
+  "resolution": "1k",
+  "items": [
+    {
+      "file": "weave_albedo.jpg",
+      "channel": "Diffuse",
+      "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/stretch_poplin/stretch_poplin_diff_1k.jpg",
+      "authors": {
+        "colormass": "Photography",
+        "Rico Cilliers": "Processing"
+      },
+      "sha256": "43d1fa852fea75ef9ccb0832f70df3d717190263f3048c4d26a8ec764af49640"
+    },
+    {
+      "file": "weave_arm.jpg",
+      "channel": "arm",
+      "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/stretch_poplin/stretch_poplin_arm_1k.jpg",
+      "authors": {
+        "colormass": "Photography",
+        "Rico Cilliers": "Processing"
+      },
+      "sha256": "4204b396e92e6115a517f32bdc1879b51d81e97b9f7b35472425989ecc28c66d"
+    },
+    {
+      "file": "weave_normal.jpg",
+      "channel": "nor_gl",
+      "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/stretch_poplin/stretch_poplin_nor_gl_1k.jpg",
+      "authors": {
+        "colormass": "Photography",
+        "Rico Cilliers": "Processing"
+      },
+      "sha256": "a94ae78f3e4726bc6ce7d4eee75dc6c54af270579ab26405a972814789fbe4cf"
+    },
+    {
+      "file": "knit_albedo.jpg",
+      "channel": "Diffuse",
+      "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/cotton_jersey/cotton_jersey_diff_1k.jpg",
+      "authors": {
+        "colormass": "Photography",
+        "Rico Cilliers": "Processing"
+      },
+      "sha256": "0f1b790e4087223275aaa6fdffdd46a556a26d2af72cd811acf72ba9c21ec1f6"
+    },
+    {
+      "file": "knit_arm.jpg",
+      "channel": "arm",
+      "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/cotton_jersey/cotton_jersey_arm_1k.jpg",
+      "authors": {
+        "colormass": "Photography",
+        "Rico Cilliers": "Processing"
+      },
+      "sha256": "c3d38c2d862df80f0133f895bb7142978f097d69b4507374d5a8eafd6e088d71"
+    },
+    {
+      "file": "knit_normal.jpg",
+      "channel": "nor_gl",
+      "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/cotton_jersey/cotton_jersey_nor_gl_1k.jpg",
+      "authors": {
+        "colormass": "Photography",
+        "Rico Cilliers": "Processing"
+      },
+      "sha256": "9b79709806511b62567fb007ff61009c3b194bb0d0821fbaee3faf1b2bff0318"
+    },
+    {
+      "file": "hide_albedo.jpg",
+      "channel": "Diffuse",
+      "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/leather_white/leather_white_diff_1k.jpg",
+      "authors": {
+        "Rob Tuytel": "All"
+      },
+      "sha256": "4d916dfe89c9d2b88bf52e0c70c6a9798a5c29c8c2fcb6ba1ab7b7ded9ef3ed5"
+    },
+    {
+      "file": "hide_arm.jpg",
+      "channel": "arm",
+      "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/leather_white/leather_white_arm_1k.jpg",
+      "authors": {
+        "Rob Tuytel": "All"
+      },
+      "sha256": "e5fdcd8010a5a881229ec06fbc116974bdedd36464d20c6bef20ad4d42259542"
+    },
+    {
+      "file": "hide_normal.jpg",
+      "channel": "nor_gl",
+      "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/leather_white/leather_white_nor_gl_1k.jpg",
+      "authors": {
+        "Rob Tuytel": "All"
+      },
+      "sha256": "51bdac4b76da70dc54c288cffea4ecaf837ebb6ed9264664bf5c9a1fc79aa074"
+    }
+  ]
+}

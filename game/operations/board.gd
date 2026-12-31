@@ -31,11 +31,11 @@ func setup(menu) -> void:
 	variant = clampi(Profile.free_variant, 0, 8)
 	initial = "mission" + str(selected)
 	for i in Catalog.TITLES.size():
-		var b: Button = hub.key_button(self, "mission" + str(i), 46, 134 + i*78, 216, 56,
+		var b: Button = hub.key_button(self, "mission" + str(i), 46, 122 + i*62, 216, 49,
 			Catalog.TITLES[i], Catalog.GLYPHS[i], false, 18)
 		modes.append(b)
 		if Profile.logbook.operation(i).wins > 0:
-			hub.icon(b, "check", 172, 18, 20, 20, hub.SKY)
+			hub.icon(b, "check", 174, 15, 19, 19, hub.SKY)
 		b.focus_entered.connect(_select.bind(i))
 	# Keep the horizon clear. Only the chosen objective and its controls
 	# occupy the lower part of the photograph.

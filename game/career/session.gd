@@ -21,6 +21,8 @@ var overlay
 var signals
 var surface_fx
 var deck
+var cockpit_aviation:=true
+var speed_lens = preload("res://career/speed_lens.gd").new()
 var photo
 const MOUNTS=[0,4,1,2,3]
 const AIRCRAFT_LAYER:=Landscape.AIRCRAFT_LAYER
@@ -101,6 +103,7 @@ func build_space():
 		world.glow_enabled = false
 
 func _begin_leg(perk:String,from_checkpoint:=false):
+	speed_lens.clear()
 	jets.reset()
 	if wash:wash.hide()
 	if crash:
@@ -272,6 +275,7 @@ func _notification(what):
 		_keep_relay()
 
 func _muffle(stop:bool):
+	if stop:speed_lens.clear()
 	radio.pause(stop)
 	for p in soundstage.layers.values()+prop_sound.players+prop_sound.effects+[signals.readout,signals.ticks]+signals.feedback:
 		p.stream_paused = stop
@@ -419,6 +423,25 @@ func _unhandled_key_input(e):
 			if not overlay.visible and not pilot.failed:cycle_camera()
 		KEY_TAB:
 			if not overlay.visible and not pilot.failed:viewmode=0 if viewmode==4 else 4
+		KEY_F7,KEY_F8,KEY_F9,KEY_F10:
+			if viewmode!=4 or paused or overlay.visible or pilot.failed or pilot.victory:return
+			if e.keycode==KEY_F7 and Profile.cockpit_mode!=0:
+				Profile.cockpit_mode=0
+				Profile.persist()
+			if not is_instance_valid(deck) or deck.mode!=Profile.cockpit_mode or not deck.visible:update_pose()
+			if not is_instance_valid(deck):return
+			match e.keycode:
+				KEY_F7:deck.cycle_sensor()
+				KEY_F8:deck.cycle_layout()
+				KEY_F9:deck.set_inspection(not deck.inspecting)
+				KEY_F10:
+					cockpit_aviation=not cockpit_aviation
+					deck.display.aviation=cockpit_aviation
+					deck.display.queue_redraw()
+		KEY_F6:
+			if viewmode==4 and not paused and not overlay.visible and not pilot.failed:
+				Profile.cockpit_mode=1-Profile.cockpit_mode
+				Profile.persist()
 		KEY_H:
 			if overlay.visible:return
 			hide_instruments = not hide_instruments
@@ -450,6 +473,15 @@ func _input(e):
 	if relay_drive and overlay.draft.visible:
 		if overlay.draft.handle(e):get_viewport().set_input_as_handled()
 		return
+	if is_instance_valid(deck) and deck.inspecting:
+		if e is InputEventKey and e.pressed and e.keycode in [KEY_ESCAPE,KEY_F2,KEY_F3,KEY_TAB,KEY_C,KEY_F6]:
+			deck.set_inspection(false)
+			if e.keycode==KEY_ESCAPE:
+				get_viewport().set_input_as_handled()
+				return
+		elif not paused and not transition and not overlay.visible and deck.panel_input(e):
+			get_viewport().set_input_as_handled()
+			return
 	if is_instance_valid(recording) and not photo.active:
 		if recording.active:
 			recording.handle(e)
@@ -598,6 +630,7 @@ func _settle(won:bool,reason:String):
 
 func _finish_leg_once():
 	if _ended:return
+	speed_lens.clear()
 	_ended=true
 	_end_leg()
 
@@ -701,6 +734,10 @@ func _coast(dt:float):
 func cycle_camera():
 	viewmode=MOUNTS[(MOUNTS.find(viewmode)+1)%MOUNTS.size()]
 
+func disarm_controls():
+	if is_instance_valid(deck):deck.suspend()
+	super.disarm_controls()
+
 func _exit_cabin():
 	if not is_instance_valid(deck) or not deck.visible:return
 	deck.hide()
@@ -708,10 +745,15 @@ func _exit_cabin():
 	cam.set_cull_mask_value(AIRCRAFT_LAYER,true)
 
 func _fly_from_deck(axes:Basis):
+	var previous:Array=[]
+	if is_instance_valid(deck) and deck.mode!=Profile.cockpit_mode:
+		previous=deck.display.layout_state()
+		deck.free()
 	if not is_instance_valid(deck):
 		deck=preload("res://career/cockpit/deck.gd").new()
 		cam.add_child(deck)
 		deck.setup(self)
+		deck.display.restore_layout(previous)
 	deck.show()
 	cam.set_cull_mask_value(AIRCRAFT_LAYER,false)
 	cam.near=.025
@@ -725,10 +767,24 @@ func _fly_from_deck(axes:Basis):
 	cam.position=eye
 	cam.look_at(eye+ahead,Vector3.UP if absf(ahead.y)<.999 else Vector3.BACK)
 	cam.rotate_object_local(Vector3.RIGHT,-.051)
-	if Profile.sway:cam.rotate_object_local(Vector3.BACK,-pilot.bank*.82)
+	if Profile.sway and not demo:
+		# The pilot rolls with the airframe. Mount the eye slightly below the nose line.
+		cam.basis=ship.basis.orthonormalized()*Basis(Vector3.RIGHT,-.078)
+	elif Profile.sway:cam.rotate_object_local(Vector3.BACK,-pilot.bank*.82)
 
 func apply_glance():
-	var offset=flight_input.glance(cam,viewmode,pilot.actual,valley,get_process_delta_time())
+	var dt:=get_process_delta_time()
+	var survey:bool=viewmode==4 and deck.sensor_mode==2
+	if viewmode==4:deck.focus=move_toward(deck.focus,1. if deck.inspecting else 0.,dt*3.9)
+	var focus:float=deck.focus if viewmode==4 else 0.
+	var offset=flight_input.glance(cam,viewmode,pilot.actual,valley,dt,survey,focus)
+	if focus>0. or survey:
+		speed_lens.clear()
+		var aspect:float=cam.get_viewport().get_visible_rect().size.aspect()
+		var zoom:=clampf(rad_to_deg(2.*atan(.575/aspect)),39.,74.)
+		cam.fov=lerpf(cam.fov,zoom,smoothstep(0.,1.,focus))
+	else:
+		speed_lens.update(self,dt)
 	if viewmode==4:
 		# The cockpit is mounted under the camera. Keep the console fixed
 		# relative to the airframe while the pilot turns their head.
@@ -770,7 +826,8 @@ func update_camera(axes:Basis):
 	cam.position = eye
 	cam.look_at(target,Vector3.UP)
 	cam.rotate_object_local(Vector3.BACK,bank_trim)
-	cam.fov = 58.5 + speed_gain*5.4 + 1.8*boost - start*4. + 10.*vector_hit
+	cam.fov = 58.5 + (speed_gain*5.4 if demo else 0.) - start*4.
+	if Profile.speed_lens:cam.fov += 1.8*boost + 10.*vector_hit
 
 func route_started():
 	super.route_started()

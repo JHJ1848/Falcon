@@ -74,18 +74,28 @@ func _process(dt:float):
 # reproduces its color, typography and alert priorities without a live pilot.
 func _cluster():
 	instruments=SubViewport.new()
-	instruments.size=Vector2i(1624,264)
+	instruments.size=Vector2i(Display.SURFACE*2.)
 	instruments.transparent_bg=true
 	instruments.disable_3d=true
 	add_child(instruments)
 	panel=Display.new()
-	panel.size=Vector2(812,132)
+	panel.size=Display.SURFACE
 	panel.scale=2.*Vector2.ONE
 	instruments.add_child(panel)
 	panel.free_title="着陆进近"
 	panel.agl=43.8
 	panel.speed=327.
-	panel.energy=.68
+	panel._capacity=960.
+	panel._fuel=653.
+	panel._flow=1.85
+	panel._heat=604.
+	panel._lever=.61
+	panel._range=38000.
+	panel._mode="DRY"
+	panel.radar_on=true
+	panel.gear_state="锁定"
+	panel.track=Vector2(.24,-.71)
+	panel.mach=panel.speed/3.6/343.
 	panel.pitch=.045
 	panel.roll=.16
 	panel.vertical=-1.4
@@ -93,14 +103,7 @@ func _cluster():
 	panel.n1=.72
 	panel.load_g=1.2
 	panel.distance=2450.
-	_window(Display.CENTRE,Vector2(367,128),1.16)
-	_window(Display.LEFT,Vector2(109,128),.97)
-	_window(Display.RIGHT,Vector2(625,128),.97)
-	_window(Display.FAN,Vector2(274,302),1.49)
-	_window(Display.LOAD,Vector2(460,302),1.49)
-	for x in [40,537]:
-		for i in 10:
-			menu.line(self,x,260+i*9,157 if i%3==0 else 137,1,Color(.57,.76,.82,.18))
+	_window(Rect2(Vector2.ZERO,Display.SURFACE),Vector2(367,203),.86)
 	set_process(false)
 
 func _window(zone:Rect2,center:Vector2,ratio:float):

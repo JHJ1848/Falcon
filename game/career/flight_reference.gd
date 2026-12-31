@@ -15,8 +15,11 @@ const OPTIONS={
 	"muted":["游戏声音",["开启","关闭"]],
 	"fps_meter":["显示实时帧率",["关闭","开启"]],
 	"subtitle_language":["无线电字幕",["跟随界面","中文","English","关闭"]],
-	"sweep_toggle":["轻触收翼",["关闭","开启"]]}
-const TRAIT=["director","route","full","hide","orbit","volume","tune","manual","sweep"]
+	"sweep_toggle":["轻触收翼",["关闭","开启"]],
+	"speed_lens":["速度镜头",["关闭","开启"]],
+	"hold_pitch":["手动俯仰保持",["关闭","开启"]],
+	"cockpit_mode":["座舱显示",["全景头显","组合平显"]]}
+const TRAIT=["director","route","full","hide","orbit","volume","tune","manual","sweep","director","control","full"]
 
 static func settings(ui):
 	ui._open(585,"gear","系统设置","更改即时生效，返回后继续飞行")
@@ -24,17 +27,17 @@ static func settings(ui):
 	var ids:=[]
 	for id in OPTIONS:
 		if id=="sweep_toggle" and not Profile.touch_ui:continue
-		if id=="fps_meter" and ui.game.classic:continue
+		if id in ["fps_meter","hold_pitch","speed_lens","cockpit_mode"] and ui.game.classic:continue
 		var i:=ids.size()
 		var x:=36.+(i%2)*349.
-		var y:=192.+floorf(i/2.)*73.
-		var b:Button=ui._button(id,"",x,y,333,59)
-		ui._icon(b,TRAIT[OPTIONS.keys().find(id)],14,18,23,ui.SKY)
-		ui._label(b,46,10,155,39,OPTIONS[id][0],16,ui.INK,ui.bold)
-		ui._label(b,203,10,113,39,"",16,ui.PHOSPHOR,ui.bold,HORIZONTAL_ALIGNMENT_RIGHT)
+		var y:=174.+floorf(i/2.)*53.
+		var b:Button=ui._button(id,"",x,y,333,49)
+		ui._icon(b,TRAIT[OPTIONS.keys().find(id)],14,13,23,ui.SKY)
+		ui._label(b,46,5,155,39,OPTIONS[id][0],16,ui.INK,ui.bold)
+		ui._label(b,203,5,113,39,"",16,ui.PHOSPHOR,ui.bold,HORIZONTAL_ALIGNMENT_RIGHT)
 		describe(b,id)
 		ids.append(id)
-	ui._button("close_settings","返回",549,484,169,59,true)
+	ui._button("close_settings","返回",549,498,169,55,true)
 	ui._focus_ring(ids+["close_settings"])
 
 static func describe(button:Button,id:String):
@@ -51,6 +54,7 @@ static func adjust(ui,id:String):
 	if id=="subtitle_language":Profile.apply_language()
 	Profile.persist()
 	var g=ui.game
+	if id=="hold_pitch" and "hold_pitch" in g.pilot:g.pilot.hold_pitch=Profile.hold_pitch
 	for surface in [g.hud,g.flight_display,g.airport_display]:
 		surface.self_modulate.a=Profile.hud_alpha
 		surface.queue_redraw()
@@ -76,6 +80,10 @@ static func rows(g)->Array:
 			keys.resize(8)
 			keys.append(["",Missions.tip(Profile.operation,Profile.pad_hint,Profile.touch_hint)])
 		elif not Profile.touch_hint and not Profile.pad_hint:keys[7]=["J / G","搜索与呼叫 / 切换地标"]
+	if not g.classic and g.viewmode==4 and not Profile.pad_hint and not Profile.touch_hint:
+		keys[4]=["Tab / F6","离舱 / 头显与平显"]
+		keys[5]=["F1 / F4 / F10","驾驶 / 侧栏 / 仪表单位"]
+		keys[6]=["F7 / F8 / F9","视像 / 分屏 / 点按仪表"]
 	return keys
 
 static func guide(ui,actions:Array,objective:String):

@@ -299,11 +299,11 @@ func _report(panel:Control,local_event:bool):
 	hub.line(panel,26,116,754,1,RULE)
 	for i in names.size():
 		var row:=book.event(i) if local_event else book.operation(i)
-		var step:=58 if local_event else 50
+		var step:=mini(58,360/names.size())
 		var y:=119+i*step
 		var won:bool=row.wins>0
 		hub.icon(panel,"check" if won else "target",26,y+(step-24)/2,21,21,GREEN if won else DIM)
-		hub.label(panel,55,y,110,step-2,names[i],17,hub.INK,hub.bold)
+		hub.label(panel,55,y,110 if local_event else 190,step-2,names[i],17,hub.INK,hub.bold)
 		if local_event:
 			var visible_site:=book.discovered(i/2,i%2)
 			var site:String=Reserve.TITLES[i] if visible_site else ["海岸","盆地","雪岭"][i/2]+"  ·  未发现"

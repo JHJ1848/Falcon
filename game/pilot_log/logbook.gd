@@ -5,8 +5,8 @@ extends RefCounted
 const Tune=preload("res://pilot_log/calibration.gd")
 const RANK_XP=[0,140,350,640,1000,1440,1980,2620,3380,4280,5330,6580]
 const RANK_TITLES=["学员","见习飞行员","飞行员","资深飞行员","分队长","领航员","飞行教官","中队长","试飞员","首席试飞员","王牌飞行员","夜隼指挥官"]
-const ASSIGNMENTS=["极限低空","峡谷穿梭","空中特技","紧急迫降","编队飞行","幽灵竞速","空中侦察"]
-const PAY=[1450,1650,1600,1900,1600,1750,1550]
+const ASSIGNMENTS=preload("res://operations/catalog.gd").TITLES
+const PAY=[1450,1650,1600,1900,1600,1750,1550,1950,2300]
 const FIRST_BONUS=850
 const HISTORY_LIMIT=16
 const MAX_VALUE=2147483000
@@ -127,7 +127,7 @@ func badges(p)->Array:
 	for i in 3:mastery+=int(p.runs[i]>0)
 	return [
 		["破晓","完成首项任务","launch",mini(1,wins()),1],
-		["全能飞行员","七类任务各取一胜","medal",wins(false,true),7],
+		["全能飞行员","任意七类任务各取一胜","medal",mini(7,wins(false,true)),7],
 		["三栖飞行员","三款机型均完赛或完成任务","wings",mastery,3],
 		["制图员","发现全部常规地标","director",surveyed(p),9],
 		["寻踪者","发现全部隐藏地标","director",_bits(sites),6],

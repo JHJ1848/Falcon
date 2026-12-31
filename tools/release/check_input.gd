@@ -259,6 +259,8 @@ func _run():
 	profile.input_source.init(true)
 	menu.act("mission6")
 	expect(menu.board.hint.text.contains("轻触拍摄"),"recon controls for touch")
+	menu.act("mission8")
+	expect(menu.board.hint.text.contains("切换目标"),"recon extraction controls for touch")
 	profile.touch_ui=false
 	profile.input_source.init(false)
 	menu.using_pad=old_pad

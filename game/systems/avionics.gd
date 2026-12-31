@@ -33,6 +33,7 @@ var _trim:=Vector2.ZERO
 var intent:=Vector2.ZERO
 var _owned:=Vector2.ZERO
 var _blend:=Vector2.ZERO
+var _release:=Vector2.ZERO
 var _clearance:=0.
 var _next_scan:=-1.
 var scan_range:=0.
@@ -60,6 +61,7 @@ func reset_guidance():
 	intent=Vector2.ZERO
 	_owned=Vector2.ZERO
 	_blend=Vector2.ZERO
+	_release=Vector2.ZERO
 	_clearance=0.
 	_next_scan=-1.
 	yaw_rate=0.
@@ -92,7 +94,11 @@ func watch(p,terrain):
 func _command(raw:Vector2,dt:float):
 	for axis in 2:
 		var a:=absf(raw[axis])
-		var manual:=a>(.77 if _owned[axis]>0. else .91)
+		# Half travel is a deliberate manoeuvre on a stick or touchscreen.
+		# A short dwell after release avoids an immediate counter-command
+		# between keyboard taps. Fine inputs still trim the route.
+		var manual:=a>(.28 if _owned[axis]>0. else .48)
+		_release[axis]=.23 if manual else maxf(0.,_release[axis]-dt)
 		_owned[axis]=float(manual)
 		var dead:=.048 if absf(intent[axis])<.024 else .023
 		var t:=clampf((a-dead)/(.81-dead),0.,1.)
@@ -100,8 +106,8 @@ func _command(raw:Vector2,dt:float):
 		var k:float=GAIN[level]*(1.+2.3*smoothstep(.42,.94,a))
 		intent[axis]=lerpf(intent[axis],goal,1.-exp(-dt*k))
 		if a<dead and absf(intent[axis])<.001:intent[axis]=0.
-		var rate:=47. if manual else (6. if level>=3 else 7.6)
-		_blend[axis]=lerpf(_blend[axis],_owned[axis],1.-exp(-dt*rate))
+		var rate:=47. if manual else 4.5
+		_blend[axis]=lerpf(_blend[axis],float(_release[axis]>0.),1.-exp(-dt*rate))
 		if _blend[axis]<.001:_blend[axis]=0.
 		_trim[axis]=lerpf(_trim[axis],intent[axis],1.-exp(-dt*(GAIN[level]+6.)))
 
@@ -126,14 +132,21 @@ func _terrain(p,dt:float,lead:float)->float:
 			_clearance=maxf(_clearance,terrain_y+2.8-point.y-_trim.y*5.)
 	return _clearance
 
+func tracks_course(p)->bool:
+	# A missed finish or a deliberate reversal is not an instruction to
+	# fly a U-turn. Resume tracking on a forward heading over the course.
+	return enabled and p.navigating and p.d<Course.END and p.heading.z<-.32 and not p.airspace.recovering
+
 func direct(p,stick:Vector2,dt:float)->Vector2:
 	if pullup>0.:
 		pullup=maxf(0.,pullup-dt)
 		return Vector2(0.,1.)
 	if not enabled or p.stalling:return stick
 	_command(stick,dt)
-	if not p.navigating:
-		return Vector2(lerpf(intent.x*.54,stick.x,_blend.x),lerpf(intent.y*.28,stick.y,_blend.y))
+	if not tracks_course(p):
+		yaw_rate=0.
+		pitch_rate=0.
+		return Vector2(lerpf(intent.x*.81,stick.x,_blend.x),lerpf(intent.y*.61,stick.y,_blend.y))
 	var speed:=maxf(p.speed,55.)
 	var limit:float=turn_limit(level)*relay_authority*p.skills.vector_gain()
 	var lead:=clampf(speed*(.22+.037*level)+speed*speed*.00040,28.,167.)
@@ -153,12 +166,6 @@ func direct(p,stick:Vector2,dt:float)->Vector2:
 	var omega:=3.5+.36*level
 	var yaw:=atan(slope.x)+atan2(error.x*omega*.52-p.systems.slip.x*p.gust_factor,speed)
 	var pitch:=atan2(slope.y,sqrt(1.+slope.x*slope.x))+atan2(error.y*omega*.52-p.systems.slip.y*p.gust_factor,speed)
-	if d>Course.END-160. and p.actual.distance_to(Course.finish())>180.:
-		var back:Vector3=Course.finish()-p.actual
-		var mix:=smoothstep(Course.END-160.,Course.END,d)
-		yaw=lerp_angle(yaw,atan2(back.x,-back.z),mix)
-		pitch=lerp_angle(pitch,atan2(back.y,Vector2(back.x,back.z).length()),mix)
-		curve*=1.-mix
 	var fwd:float=clampf(-p.heading.z,.0,1.)*speed
 	var yaw_cmd:=wrapf(yaw-p.yaw,-PI,PI)*2.*omega+curve.x*fwd/(1.+slope.x*slope.x)
 	var elev_cmd:float=(pitch-p.gamma)*2.*omega+curve.y*fwd

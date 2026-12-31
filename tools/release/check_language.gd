@@ -123,6 +123,8 @@ func _run():
 	expect(lang.interface_locale==("zh" if OS.get_locale_language()=="zh" else "en"),"system locale")
 	lang.configure(2,0,0)
 	_terms()
+	expect(lang.ui("空域边界    8.5 秒    左转")=="Boundary    8.5 s    Turn left","boundary time and direction")
+	expect(lang.ui("越界保护    右转")=="Boundary assist    Turn right","boundary correction")
 	_bindings()
 	_audio()
 	profile.interface_language=1
@@ -149,7 +151,7 @@ func _run():
 		await process_frame
 		_inspect(menu.screen)
 		if page=="operations":
-			for i in 7:
+			for i in preload("res://operations/catalog.gd").TITLES.size():
 				menu.act("mission"+str(i))
 				_inspect(menu.screen)
 	profile.touch_layout.controls["boost"]=Vector4(.8,.7,1.1,.65)

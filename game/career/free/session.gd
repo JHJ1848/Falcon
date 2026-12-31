@@ -52,7 +52,10 @@ func action(id:String):
 		"routes","explore":_menu("explore")
 		"demo":return
 		"cycle":
-			if paused or pilot.failed or operation or not airfield.enroute or airfield.guidance:return
+			if paused or pilot.failed or pilot.victory or not airfield.enroute or airfield.guidance:return
+			if operation:
+				operation.command(KEY_G)
+				return
 			run.next_mark(true)
 			signals.pulse(-15.,1.13,true)
 		_:super.action(id)
@@ -121,4 +124,4 @@ func update_camera(axes:Basis):
 	cam.position=eye
 	cam.look_at(position_now+track*Vector3(0.,5.2,-3.),Vector3.UP)
 	if Profile.sway:cam.rotate_object_local(Vector3.BACK,-pilot.bank*.31)
-	cam.fov=60.+kick*5.
+	cam.fov=60.

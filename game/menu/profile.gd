@@ -50,6 +50,9 @@ var survey:=[0,0,0]
 const EXPLORE_PAY:=450
 var return_page := ""
 var shake := true
+var speed_lens := true
+var hold_pitch := false
+var cockpit_mode := 0
 var ghost := true
 var music := true
 var graphics := 1
@@ -179,6 +182,9 @@ func _reset_defaults() -> void:
 	survey=[0,0,0]
 	return_page = ""
 	shake = true
+	speed_lens = not touch_ui
+	hold_pitch = false
+	cockpit_mode = 0
 	ghost = true
 	music = true
 	graphics = 0 if touch_ui else 1
@@ -250,12 +256,15 @@ func _load_pilot(path: String) -> void:
 	muted = _safe_bool(cfg.get_value("pilot", "muted", false), false)
 	still = _safe_bool(cfg.get_value("pilot", "still", still), still)
 	shake = _safe_bool(cfg.get_value("pilot", "shake", true), true)
+	speed_lens = _safe_bool(cfg.get_value("pilot","speed_lens",speed_lens),speed_lens)
+	hold_pitch = _safe_bool(cfg.get_value("pilot","hold_pitch",false),false)
 	ghost = _safe_bool(cfg.get_value("pilot", "ghost", true), true)
 	music = _safe_bool(cfg.get_value("pilot", "music", true), true)
 	fullscreen = _safe_bool(cfg.get_value("pilot","fullscreen",false),false)
 	sway = _safe_bool(cfg.get_value("pilot","sway",true),true)
 	invert_y = _safe_bool(cfg.get_value("pilot","invert_y",false),false)
 	assist = _safe_bool(cfg.get_value("pilot","assist",true),true)
+	cockpit_mode = clampi(_safe_int(cfg.get_value("pilot","cockpit_mode",0),0),0,1)
 	quick_start = _safe_bool(cfg.get_value("pilot","quick_start",false),false)
 	advanced = _safe_bool(cfg.get_value("pilot","advanced",false),false)
 	dynamic_weather = _safe_bool(cfg.get_value("pilot","dynamic_weather",true),true)
@@ -436,7 +445,7 @@ func save_to(path: String) -> bool:
 	if path.is_empty() or (isolated and path == SAVE):
 		return false
 	var cfg := ConfigFile.new()
-	for key in ["credits", "active", "muted", "still", "selected", "shake", "ghost", "music", "paint", "graphics", "resolution", "fps_cap", "fps_meter", "vsync", "guides", "course_aids", "hud_layout", "grade", "sway", "fullscreen", "invert_y", "steering_mode", "music_level", "fx_level", "free_variant", "survey"]:
+	for key in ["credits", "active", "muted", "still", "selected", "shake", "speed_lens", "hold_pitch", "cockpit_mode", "ghost", "music", "paint", "graphics", "resolution", "fps_cap", "fps_meter", "vsync", "guides", "course_aids", "hud_layout", "grade", "sway", "fullscreen", "invert_y", "steering_mode", "music_level", "fx_level", "free_variant", "survey"]:
 		cfg.set_value("pilot", key, get(key))
 	cfg.set_value("pilot", "assist", assist)
 	for key in ["hud_size","hud_opacity","interface_language","voice_language","subtitle_language"]:
@@ -889,6 +898,7 @@ func configure(pilot,frame:=-1) -> void:
 	if "kit" in pilot:pilot.kit=kit
 	pilot.frame_id = i
 	if "computer" in pilot:pilot.computer.configure(assist,software[i],pilot.skills)
+	if "hold_pitch" in pilot:pilot.hold_pitch=hold_pitch
 	logbook.configure(pilot,i)
 	pilot.roll_gain = (1.0 + 0.025 * (levels[i][2] - 1)) * logbook.roll_factor(i)
 	pilot.load_limit = 6.92 + 0.08 * (levels[i][3] - 1)

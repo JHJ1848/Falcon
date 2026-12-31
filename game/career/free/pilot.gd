@@ -3,6 +3,7 @@ extends "res://career/aviator.gd"
 # Player flight always uses one world-space integrator, even during a handoff.
 var systems=preload("res://systems/handling.gd").new()
 var computer=preload("res://systems/avionics.gd").new()
+var airspace=preload("res://systems/airspace.gd").new()
 var destination:=Vector3.ZERO
 var start_range:=0.
 var gates_seen:=0
@@ -11,6 +12,9 @@ var stall_speed:=0.
 var _clean_stall:=0.
 var _bank_limit:=0.
 var _pitch_rate:=0.
+var hold_pitch:=false
+var holding_pitch:=false
+var _pitch_interrupted:=false
 var _idle_time:=0.
 var _turn_gain:=0.
 var relay_speed:=0.
@@ -23,6 +27,9 @@ var peak_speed:=0.
 
 func setup(stage:Dictionary,levels:Array):
 	super.setup(stage,levels)
+	airspace.configure(stage.get("length",0.))
+	holding_pitch=false
+	_pitch_interrupted=false
 	navigating=not stage.get("free",false)
 	d=0. if navigating else 500.
 	actual=Course.center(d)+Vector3.UP*89.
@@ -166,10 +173,28 @@ func check_stall():
 	elif speed<stall_speed:
 		stalling=true
 
+func _pitch_hold(raw_y:float):
+	# The detent comes from the pilot, before turbulence and damage mix in.
+	# After a stall or rescue never lock in the emergency pitch on release.
+	holding_pitch=false
+	if not hold_pitch or computer.enabled:
+		_pitch_interrupted=false
+	elif (stalling or computer.pullup>0. or systems.trick>=0 or systems.left_out
+			or engine.fuel_kg<=0. or endurance.glide>0. or (systems.field and systems.field.guidance)):
+		_pitch_interrupted=true
+	elif absf(raw_y)>.025:
+		_pitch_interrupted=false
+	else:
+		holding_pitch=not _pitch_interrupted
+
 func _attitude(dt:float,stick:Vector2):
 	var rescue:bool=computer.pullup>0.
-	var guided:bool=computer.enabled and navigating and not stalling and not rescue
+	var guided:bool=computer.tracks_course(self) and not stalling and not rescue
 	stick=computer.direct(self,stick,dt)
+	if airspace.recovering and not rescue:
+		# Turn through the normal roll/load model. Only the lateral axis
+		# is assisted beyond the warning line. Keep pitch and thrust live.
+		stick=Vector2(airspace.turn,request.y)
 	var max_bank=_bank_limit
 	var target_bank=stick.x*(max_bank-.105*fold)
 	var roll_speed=roll_limit()
@@ -183,6 +208,7 @@ func _attitude(dt:float,stick:Vector2):
 	roll=bank
 
 	check_stall()
+	if stalling:holding_pitch=false
 	var authority=smoothstep(stall_speed-18.,stall_speed+30.,speed)
 	var pitch_angle=deg_to_rad(54. if stick.y>0. else 50.)
 	var target_gamma=stick.y*pitch_angle
@@ -195,6 +221,8 @@ func _attitude(dt:float,stick:Vector2):
 	var pitch=clampf((target_gamma-gamma)*pitch_gain,-max_pitch,max_pitch)
 	if rescue:
 		_pitch_rate=clampf((.32-gamma)*6.,0.,1.85)
+	elif holding_pitch:
+		_pitch_rate=0.
 	elif guided and not stalling:
 		_pitch_rate=computer.pitch_rate
 	else:
@@ -227,11 +255,15 @@ func track_velocity()->Vector3:
 func advance(dt:float,cmd:Vector4):
 	if failed or victory:return
 	clock+=dt
+	var raw_y:=cmd.y
 	cmd=systems.controls(self,cmd,dt)
 	request=cmd
 	fold=move_toward(fold,request.z,dt*1.1) if frame_id==0 else 0.
 	_propulsion(dt,request.w)
 	peak_speed=maxf(peak_speed,speed)
+	airspace.update(self)
+	_pitch_hold(raw_y)
+	if airspace.recovering and systems.trick==2:systems.initiate(self,2)
 	if systems.trick>=0:systems.maneuver(self,dt,Vector2(request.x,request.y))
 	elif systems.field and systems.field.guidance and computer.enabled:
 		systems.field.recovery.fly(self,dt)

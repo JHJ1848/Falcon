@@ -27,7 +27,7 @@ func _process(_dt: float) -> void:
 	visible = is_instance_valid(task) and task.elapsed > 0. and not task.finished and not game.paused
 
 func _draw() -> void:
-	if Profile.hud_off:return
+	if Profile.hud_off or game.hide_instruments:return
 	if not is_instance_valid(task) or task.finished or task.elapsed <= 0. or game.paused or game.pilot.failed:
 		return
 	if flight_compact and task.id == Catalog.EMERGENCY and game.airfield.on_ground():
@@ -42,6 +42,11 @@ func _draw() -> void:
 			_portal()
 		Catalog.RECON:
 			_lens()
+		Catalog.PURSUIT:
+			_chase()
+		Catalog.SHADOW:
+			if task.intel.exiting:_exits()
+			else:_lens()
 		Catalog.FORMATION:
 			_formation()
 		Catalog.EMERGENCY:
@@ -49,11 +54,12 @@ func _draw() -> void:
 				_beacon(task.target, AMBER, "着陆区")
 	begin_readouts()
 	_meter()
+	if task.intel:_exposure()
 	if task.toast_until > task.elapsed:
 		if flight_compact:
-			readout_text(Vector2(28.,122.),265.,task.toast,15,WARN if task.warning else OKAY,bold)
+			readout_text(Vector2(28.,151. if task.intel else 122.),272.,task.toast,15,WARN if task.warning else OKAY,bold)
 			return
-		var origin := Vector2(24, 286)
+		var origin := Vector2(24, 324 if task.intel else 286)
 		draw_style_box(flash, Rect2(origin, Vector2(306,39)))
 		L10n.draw(self,bold, origin+Vector2(12,26), task.toast, HORIZONTAL_ALIGNMENT_CENTER, 282, 16,
 			WARN if task.warning else OKAY)
@@ -143,6 +149,51 @@ func _beacon(world: Vector3, tint: Color, title: String) -> void:
 		_brackets(point, Vector2(16,16), tint)
 		_label(point-Vector2(0,25), title, tint)
 
+func _exposure() -> void:
+	var intel = task.intel
+	var y := (103. if immersive and task.elapsed>=3. else 123.) if flight_compact else 306.
+	var x := 28. if flight_compact else 43.
+	var tint := WARN if intel.exposure >= .65 else (AMBER if intel.observed else OKAY)
+	if not flight_compact:draw_style_box(flash, Rect2(24,281,306,38))
+	readout_text(Vector2(x,y),103.,"暴露 %d%%" % roundi(intel.exposure*100.),15,tint,bold)
+	for i in 12:
+		var start := Vector2(x+107.+11.*i,y-6.)
+		hud_rule(start,start+Vector2(8.,0.),tint if i<intel.exposure*12. else Color(INK,.28),4.)
+
+func _exits() -> void:
+	var intel = task.intel
+	if intel.crossing.is_finite():
+		_beacon(intel.crossing,AMBER,"越桥参考")
+	for i in 2:
+		var dest: Vector3 = intel.exits[i]
+		var primary: bool = i==intel.selected and not intel.crossing.is_finite()
+		var tint := SKY if primary else Color(MUTED,.75)
+		var point: Vector2
+		if primary:
+			point = _project(dest,tint)
+		else:
+			if game.cam.is_position_behind(dest):continue
+			point = game.cam.unproject_position(dest)
+			if not Rect2(100,110,size.x-200,size.y-220).has_point(point):continue
+		if not point.is_finite():continue
+		var half := 27. if primary else 14.
+		_brackets(point,Vector2(half,half*.7),tint)
+		var name_ := "低空出口" if i==0 else "山脊出口"
+		_label(point-Vector2(0.,half+6.),name_+"   %.0f m" % game.pilot.actual.distance_to(dest),tint)
+
+func _chase() -> void:
+	if not task.target.is_finite():return
+	var tint := OKAY if task.good else (WARN if task.wing.lost>0. else SKY)
+	var point := _project(task.target,tint)
+	if not point.is_finite():return
+	var d: float = game.pilot.actual.distance_to(task.target)
+	var radius := clampf(18.+2600./maxf(d,1.),24.,66.)
+	_brackets(point,Vector2(radius,radius*.68),tint)
+	var bar := Vector2.RIGHT.rotated(task.wing.bank)
+	for side in [-1.,1.]:
+		_line(point+bar*side*(radius+6.),point+bar*side*(radius+20.),tint)
+	_label(point-Vector2(0.,radius*.7+12.),"%.0f m" % d,tint)
+
 func _portal() -> void:
 	if task.checkpoint >= task.passages.size():
 		return
@@ -186,9 +237,12 @@ func _lens() -> void:
 	var probe := eye.global_position - eye.global_basis.z*100. + eye.global_basis.x*100.*tan(deg_to_rad(Recon.ANGLE))
 	var radius := eye.unproject_position(probe).distance_to(center)
 	for arc in 4:
-		var offset := arc * PI*.5
-		draw_arc(center,radius,offset-.26,offset+.26,18,SHADE,3.5,true)
-		draw_arc(center,radius,offset-.26,offset+.26,18,tint,1.5,true)
+		# Use diagonal sectors on the visor to avoid cutting through the
+		# heading index and airspeed/height readouts with the capture ring.
+		var offset := arc * PI*.5 + (PI*.25 if game.viewmode==4 else 0.)
+		var spread := .166 if game.viewmode==4 else .26
+		draw_arc(center,radius,offset-spread,offset+spread,18,SHADE,3.5,true)
+		draw_arc(center,radius,offset-spread,offset+spread,18,tint,1.5,true)
 	_label(center + Vector2(0.,radius+26.), "%.0f m    /    %.1f°" % [lens.distance,lens.angle], tint)
 	var at := _project(task.target,tint)
 	if at.is_finite():

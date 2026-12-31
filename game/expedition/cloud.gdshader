@@ -44,7 +44,9 @@ void fragment(){
 		float billow = eddy(uv.zxy*2.91-vec3(.11,.39,.2)+broad*.14);
 		float event = .63+.18*humidity+1.12*broad+.61*billow-length(p);
 		float density = smoothstep(-.18,.19,event)*(1.-smoothstep(.64,1.,dot(p,p)));
-		float absorb = 1.-exp(-density*step_len*span*(.0035+.003*humidity));
+		// Keep the four-step low-quality march translucent instead of turning
+		// the unlit underside into a solid dark slab across the windscreen.
+		float absorb = 1.-exp(-density*step_len*span*(.002+.0015*humidity));
 		float rim = smoothstep(-.34,.69,p.y+.37*dot(p,lighting)-.51*event+.32*billow);
 		light += remain*absorb*rim;
 		remain *= 1.-absorb;
@@ -54,5 +56,5 @@ void fragment(){
 	float forward = pow(max(0.,dot(normalize(metres),lighting)),8.);
 	ALBEDO = mix(low_tint,high_tint,clamp(light/max(.001,1.-remain),0.,1.));
 	ALBEDO += vec3(1.,.9,.76)*daylight*forward*.24;
-	ALPHA = (1.-remain)*(1.-smoothstep(1700.,3750.,near_t*span));
+	ALPHA = (1.-remain)*(1.-smoothstep(1700.,3750.,near_t*span))*.74;
 }

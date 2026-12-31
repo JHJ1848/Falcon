@@ -1050,7 +1050,7 @@ func shutdown(confirmed:=false):
 	get_tree().quit()
 
 func launch_operation(id:int,variant:int):
-	if changing or id<0 or id>6 or variant<0 or variant>8:return
+	if changing or id<0 or id>=preload("res://operations/catalog.gd").TITLES.size() or variant<0 or variant>8:return
 	if id==5:
 		if Profile.record_for(variant).time<=0. or not Profile.choose_stage(variant):
 			hangar_audio.denied()

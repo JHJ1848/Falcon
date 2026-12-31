@@ -17,6 +17,9 @@ func _compass(p,run):
 				readout_text(Vector2(mid+x-14.,52.),28.,"NESW"[posmod(tick,72)/18],14,ink,gauge,HORIZONTAL_ALIGNMENT_CENTER)
 		readout_text(Vector2(mid-35.,41.),70.,"%03d°"%(roundi(hdg)%360),20,PHOSPHOR,gauge,HORIZONTAL_ALIGNMENT_CENTER)
 	if game.operation or run.target<0:return
+	# In the helmet, the course and distance are on the PCD. Avoid putting
+	# arcade labels over the real estate of the visor or the map reader.
+	if game.viewmode==4 and is_instance_valid(game.deck) and game.deck.mode==0:return
 	var mark:Dictionary=run.marks[run.target]
 	var delta:Vector3=mark.pos-p.actual
 	var turn:=wrapf(atan2(delta.x,-delta.z)-p.yaw,-PI,PI)
@@ -87,6 +90,8 @@ func _gate(p):
 	if run.target<0 or Profile.guides==0 or game.operation or game.airfield.guidance:return
 	var mark:Dictionary=run.marks[run.target]
 	var eye=game.cam
+	var helmet:bool=game.viewmode==4 and is_instance_valid(game.deck) and game.deck.mode==0
+	if helmet and (game.deck.inspecting or game.deck.sensor_mode!=0):return
 	var at:Vector3=mark.pos
 	if eye.is_position_behind(at):return
 	var point:Vector2=eye.unproject_position(at)
@@ -94,6 +99,9 @@ func _gate(p):
 	if not Rect2(52,145,size.x-104,edge-145).has_point(point):return
 	var scale_:float=1. if Profile.guides==1 else 1.4
 	var tint:=SKY if (run.surveyed & (1<<run.target))!=0 else AMBER
+	if helmet:
+		tint=Color("80f2ac")
+		scale_*=.72
 	var radius:float=clampf(10.+1640./maxf(20.,p.actual.distance_to(at)),10.,23.)*scale_
 	for i in 4:
 		var dir:=Vector2.RIGHT.rotated(i*PI*.5)
@@ -103,7 +111,7 @@ func _gate(p):
 			_stroke(a,b,tint,.93,1.7)
 	draw_circle(point,2.3,tint,true,-1,true)
 	var diff:float=at.y-p.actual.y
-	if absf(diff)>150.:
+	if absf(diff)>150. and not helmet:
 		var hint:String=("↑ " if diff>0. else "↓ ")+"%d m"%roundi(absf(diff))
 		var label:=guidance_label(point+Vector2(radius+61.,6.),56.)-Vector2(56.,0.)
 		if not label.is_finite():return
@@ -121,11 +129,13 @@ func _prompts(p,_stage:Dictionary,run,height:float):
 		_message("失速    ·    放低机头，恢复油门",y,WARN,18)
 	elif run.warning_ground or height<8.:
 		_message("地形接近    "+up+"  紧急拉起",y,WARN,18)
+	elif p.airspace.warning:
+		_message(_airspace_prompt(p),y,AMBER,17)
 	elif game.operation:return
 	elif run.notice_age<2.35:
 		_message(run.notice,y,SKY)
 	elif immersive:return
-	elif p.clock<(2.2 if compact else 7.):
+	elif game.viewmode!=4 and p.clock<(2.2 if compact else 7.):
 		var axes:String="LB 切换驾驶    RB 切地标" if pad else game.flight_input.hint(p.computer.enabled)
 		_message(axes,y,INK)
 	elif not compact and p.throttle_trim>=0.:

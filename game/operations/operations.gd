@@ -2,6 +2,8 @@ extends Node3D
 
 const Catalog = preload("res://operations/catalog.gd")
 const Display = preload("res://operations/display.gd")
+const Pursuit = preload("res://operations/pursuit.gd")
+const Shadow = preload("res://operations/shadow.gd")
 const Wing = preload("res://operations/wing.gd")
 const Recon = preload("res://operations/camera.gd")
 
@@ -24,6 +26,7 @@ var warning := false
 var display: Control
 var wing
 var camera
+var intel
 var passages: Array = []
 var checkpoint := 0
 var faults := false
@@ -61,6 +64,7 @@ func begin(session, mission: int) -> void:
 	good = false
 	wing = null
 	camera = null
+	intel = null
 	checkpoint = 0
 	faults = false
 	tricks = 0
@@ -85,10 +89,17 @@ func begin(session, mission: int) -> void:
 			wing.create(game, id == Catalog.GHOST)
 			if id == Catalog.GHOST and game.run.record.size() >= 2:
 				limit = game.run.record[-1].w
-		Catalog.RECON:
+		Catalog.PURSUIT:
+			wing = Pursuit.new()
+			add_child(wing)
+			wing.setup(game)
+		Catalog.RECON, Catalog.SHADOW:
 			camera = Recon.new()
 			if game.run.marks.size() >= Catalog.SITES:
 				camera.select(game.run.marks)
+			if id == Catalog.SHADOW:
+				intel = Shadow.new()
+				intel.setup(game,camera)
 	if is_instance_valid(game.hud):
 		display = Display.new()
 		game.hud.add_child(display)
@@ -133,8 +144,21 @@ func step(dt: float) -> void:
 			_formation(p, dt, readout)
 		Catalog.GHOST:
 			_race(p, dt, readout)
-		Catalog.RECON:
+		Catalog.RECON, Catalog.SHADOW:
 			_scout(dt, readout)
+		Catalog.PURSUIT:
+			wing.step(dt,readout)
+			progress = wing.progress
+			target = wing.target
+			good = wing.good
+			headline = wing.headline
+			cue = wing.cue
+			var gain: int = wing.score-score
+			if gain>0:
+				score = wing.score
+				tally.award("信号跟踪",gain,0,Tally.Cue.STREAM)
+			if wing.status > 0:_win(wing.detail)
+			elif wing.status < 0:abort(wing.detail)
 	if finished:
 		return
 	_previous = p.actual
@@ -363,21 +387,44 @@ func _scout(dt: float, readout: bool) -> void:
 	if camera.sites.is_empty():
 		abort("缺少侦察目标")
 		return
+	if intel:
+		intel.step(game,elapsed,dt)
+		if intel.exposure>=1.:
+			abort("暴露过久，侦察中断")
+			return
+		if intel.exiting:
+			target = intel.crossing if intel.crossing.is_finite() else intel.exits[intel.selected]
+			good = not intel.observed
+			progress = intel.fraction()
+			headline = "情报撤离    %.2f km" % (intel.distance*.001)
+			cue = intel.cue()
+			if intel.completed>=0:
+				var gain: int = intel.payout()
+				score += gain
+				tally.award("情报送达",gain,0,Tally.Cue.SURGE)
+				_win(("低空撤离" if intel.completed==0 else "山脊撤离")+"    "+("最高暴露 %d%%" % roundi(intel.peak*100.)))
+			return
 	target = camera.sites[camera.site].pos
 	var was_ready: bool = camera.ready
 	camera.evaluate(game,dt)
 	good = camera.ready
 	if good and not was_ready:
 		game.signals.pulse(-20., 1.36)
-	progress = (camera.site + camera.lock / Recon.HOLD)/Catalog.SITES
+	progress = (camera.site + camera.lock / Recon.HOLD)/Catalog.SITES * (.72 if intel else 1.)
 	if readout:
 		headline = "%d / %d    %s" % [camera.site+1,Catalog.SITES,camera.sites[camera.site].title]
-		cue = camera.hint
+		cue = "降低高度，松开加力" if intel and intel.exposure>.65 and intel.observed and not good else camera.hint
 
 func command(key: int) -> void:
-	if key != KEY_K or id != Catalog.RECON or finished or elapsed <= 0.:
+	if not camera or finished or elapsed <= 0.:
 		return
-	if game.paused or game.pilot.failed or camera.site >= camera.sites.size():
+	if game.paused or game.pilot.failed:return
+	if key == KEY_G and intel:
+		if intel.cycle(camera):
+			_note("已切换撤离点" if intel.exiting else "已切换侦察目标")
+			_scout(0.,true)
+		return
+	if key != KEY_K or camera.site >= camera.sites.size():
 		return
 	camera.evaluate(game,0.,true)
 	if not camera.ready:
@@ -390,7 +437,11 @@ func command(key: int) -> void:
 	score += gain
 	tally.award("侦察拍摄",gain,0,Tally.Cue.PRECISE)
 	if camera.site == Catalog.SITES:
-		_win("两张侦察照已存入相册")
+		if intel:
+			intel.start_egress(game,camera.sites.back().pos)
+			_note("已获取情报，飞往任一出口")
+			_scout(0.,true)
+		else:_win("两张侦察照已存入相册")
 		return
 	_note("照片已存入相册")
 	_scout(0.,true)

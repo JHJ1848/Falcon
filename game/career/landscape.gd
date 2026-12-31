@@ -1,6 +1,10 @@
 extends Node3D
 
 const Course=preload("res://course.gd")
+const Airspace=preload("res://systems/airspace.gd")
+const SIDE_CORE:=2400.
+const BASE_CORE:=1800.
+const FAR_CORE:=2100.
 const Stations=preload("res://career/scenery/stations.gd")
 const AIRCRAFT_LAYER:=17
 const STRIP=175
@@ -27,6 +31,9 @@ var structures=[]
 var bridges:Array[float]=[]
 var landmarks:Array[Dictionary]=[]
 var approach:=APPROACH
+var _base_scale:=1.
+var _far_scale:=1.
+var _far_start:=INF
 var ground:=PackedVector3Array()
 var region:int
 var weather:int
@@ -208,6 +215,26 @@ func _materials():
 func _survey():
 	var field:=FileAccess.get_file_as_bytes("res://career/scenery/"+RELIEF[region]+".bin").to_float32_array()
 	rows=ceili((Course.END+approach+3900.)/STEP)
+	# Spread only the remote samples. Keep the surveyed runway, expedition
+	# sites and every route vertex in place, without adding rows or draw calls.
+	var lateral:=field.slice(0,STRIP)
+	# Concentrate the available outer columns inside the area the player
+	# can reach. The last two are just the skyline beyond the turn buffer.
+	var outer_width:=lateral[-1]-SIDE_CORE
+	var relief:=FastNoiseLite.new()
+	relief.seed=2417+region*131
+	relief.noise_type=FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	relief.frequency=.00074
+	relief.fractal_octaves=4
+	relief.fractal_gain=.43
+	for k in STRIP:
+		var x:=lateral[k]
+		if absf(x)>SIDE_CORE:
+			var u:float=(absf(x)-SIDE_CORE)/outer_width
+			lateral[k]=signf(x)*(SIDE_CORE+(Airspace.OUTER-SIDE_CORE)*(.29*u+.71*pow(u,4.)))
+	_far_start=ceilf((Course.END+FAR_CORE+approach)/STEP)*STEP-approach
+	_base_scale=(Airspace.OUTER-BASE_CORE)/(approach-BASE_CORE)
+	_far_scale=(Airspace.OUTER-FAR_CORE)/((rows-1)*STEP-approach-_far_start)
 	# Extra rows are prepended; keep all original course samples and seeds.
 	var prepend:=0 if Course.stage.get("free",false) else int(Site.EXTENSION/STEP)
 	var survey_rows:=floori(float(field.size())/STRIP)-1
@@ -222,6 +249,9 @@ func _survey():
 	uv.resize(count)
 	for j:int in rows:
 		var d:=j*STEP-approach
+		var z:float=-d
+		if z>BASE_CORE:z=BASE_CORE+(z-BASE_CORE)*_base_scale
+		elif d>_far_start:z=-_far_start-(d-_far_start)*_far_scale
 		var x0:=Course.axis(d)*(1.-smoothstep(0.,250.,-d))
 		var floor_y:=Course.altitude(d)-26.
 		var closing:=smoothstep(Course.END+320.,Course.END+2190.,d)
@@ -244,7 +274,16 @@ func _survey():
 				# Continue the valley into a high saddle beyond the finish.
 				var shoulder:=field[source+69]
 				y+=closing*(1.-smoothstep(110.,650.,absf(x)))*(shoulder+128.*region)
-			ground[offset+k]=Vector3(x0+x,floor_y+y,-d)
+			var elevation:=floor_y+y
+			if absf(lateral[k])>SIDE_CORE:
+				var across:=absf(lateral[k])-SIDE_CORE
+				var ridge:=relief.get_noise_2d(lateral[k]+x0,z)
+				var fold:=relief.get_noise_2d(lateral[k]*.41,z*.48)
+				var outer:=clampf(.52+ridge*.84+fold*.64,0.,1.)
+				var massif:=outer*outer*(565.+region*238.)+absf(fold)*125.
+				if region!=0:massif+=floor_y+106.+region*68.
+				elevation=lerpf(elevation,massif,smoothstep(0.,1520.,across))
+			ground[offset+k]=Vector3(x0+lateral[k],elevation,z)
 	Site.grade(self)
 	if Course.stage.get("free",false) and Profile.operation<0:
 		preload("res://expedition/reserve.gd").grade(self)
@@ -304,7 +343,9 @@ func _tile(mesh:ArrayMesh,material:Material):
 	var tile:=MeshInstance3D.new()
 	tile.mesh=mesh
 	tile.material_override=material
-	tile.visibility_range_end=3300. if economy else 4700.
+	# A strip spans the full map. Distance culling from its *centre* made
+	# the floor disappear below a pilot flying along either outer ridge.
+	# Let the camera frustum and far plane cull the actual strip bounds.
 	if material==water:
 		tile.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	else:
@@ -312,7 +353,11 @@ func _tile(mesh:ArrayMesh,material:Material):
 	add_child(tile)
 
 func ground_y(at:Vector3)->float:
-	var d:=approach-at.z
+	# Invert the two stretched ends before interpolating the rendered faces.
+	var z:=at.z
+	if z>BASE_CORE:z=BASE_CORE+(z-BASE_CORE)/_base_scale
+	elif z< -_far_start:z=-_far_start+(z+_far_start)/_far_scale
+	var d:=approach-z
 	var j:=clampi(floori(d/STEP),0,rows-2)
 	var t:=clampf(d/STEP-j,0.,1.)
 	var a:=j*STRIP

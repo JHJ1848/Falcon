@@ -126,12 +126,16 @@ func _round_trip():
 	p.operation=3
 	p.advanced=true
 	p.quick_start=true
+	p.cockpit_mode=1
+	p.hold_pitch=true
+	p.speed_lens=false
 	p.dynamic_weather=false
 	var xp:int=p.logbook.xp
 	var cash:int=p.credits
 	_expect(p.save_to(path),"save")
 	p.restore(path)
 	_expect(p.operation==-1 and p.advanced and p.quick_start and not p.dynamic_weather,"temporary operation and flight preferences")
+	_expect(p.cockpit_mode==1 and p.hold_pitch and not p.speed_lens,"cockpit and controls round-trip")
 	_expect(p.settle_operation(1,"faster",true,10000).duplicate and p.logbook.xp==xp and p.credits==cash,"replay after restart")
 	_expect(p.logbook.serial(0)==86 and p.paint[0]==7 and p.logbook.map_price(0,0,1)==0 and p.logbook.fleet[0].panel==2,"persistence")
 	_expect(p.logbook.event(5).wins==2 and p.logbook.discovered(2,1) and p.logbook.history.size()==16,"event archive")
@@ -139,12 +143,14 @@ func _round_trip():
 func _malformed():
 	var cfg:=ConfigFile.new()
 	cfg.set_value("pilot","credits",300)
+	cfg.set_value("pilot","cockpit_mode",-19)
 	cfg.set_value("logbook","airframe_0",{"licenses":[-1,7],"maps":[2,2],"serial":876,"flame":100,"panel":"?"})
 	cfg.set_value("logbook","history",[{"frame":-1},"bad"])
 	cfg.set_value("logbook","xp",-10)
 	cfg.set_value("logbook","operations",[{"attempts":-5,"wins":9999,"best":9999}])
 	_expect(cfg.save(path)==OK,"invalid fixture")
 	p.restore(path)
+	_expect(p.cockpit_mode==0,"invalid display mode")
 	_expect(p.logbook.rank()==1 and p.logbook.serial(0)==-1 and p.logbook.fleet[0].maps[0]==0 and p.logbook.history.is_empty(),"sanitize")
 	_expect(p.logbook.operation(0).best==0 and not p.equip_map(0,1) and p.credits==300,"invalid stats and missing funds")
 
