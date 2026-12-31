@@ -13,6 +13,7 @@ func _ready():
 	font=crash.game.hud.bold
 
 func _action(x:float,y:float,glyph:Texture2D,key:String,title:String):
+	if Profile.pad_hint:key=Profile.input_source.cap(key)
 	draw_texture_rect(glyph,Rect2(x,y+14.,22,22),false,Color("91eaff"))
 	L10n.draw(self,font,Vector2(x+28.,y+31.),key,HORIZONTAL_ALIGNMENT_LEFT,44,15,amber)
 	L10n.draw(self,font,Vector2(x+31.+maxf(14.,font.get_string_size(L10n.ui(key),HORIZONTAL_ALIGNMENT_LEFT,-1,15).x),y+31.),title,HORIZONTAL_ALIGNMENT_LEFT,56,16)
@@ -48,7 +49,7 @@ func _draw():
 	elif t<crash.BURST+.14:
 		var power=1.-smoothstep(0.,.14,t-crash.BURST)
 		draw_rect(Rect2(0,0,w,h),Color(1.,.82,.61,power*.26))
-	if Profile.touch_ui:return # The touch deck owns the recovery controls.
+	if Profile.touch_ui and not Profile.pad_hint:return # The touch deck owns the recovery controls.
 	var pad=Profile.pad_hint
 	if not crash.game.classic:
 		var recover:bool=crash.game.can_recover()

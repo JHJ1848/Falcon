@@ -8,6 +8,7 @@ const TILES=[preload("res://menu/thumbs/air_0_0.webp"),preload("res://menu/thumb
 const CODES=["NF-01","KX-27","VX-09"]
 const ROLES=["均衡多用途","高速截击","远程飞翼"]
 const BAR=["fuel","repair","build","finish","deploy"]
+const PAD_SERVICE="左右 选机    上下 操作    X 补油    Y 维修    RB 图谱    A 确认    B 返航"
 const LEFT=80.
 const WIDTH=360.
 const PITCH=380.
@@ -112,7 +113,9 @@ func action(key:String):
 		bay.choose_frame(int(key.right(1)))
 		c.controls.deploy.grab_focus()
 	elif key in ["fuel","repair"]:
-		if not bay.order(key,build.parts):return
+		if not bay.order(key,build.parts):
+			refresh()
+			return
 	elif key=="build":
 		c._graph(false)
 		return
@@ -128,6 +131,9 @@ func command(key:int):
 	match key:
 		KEY_1,KEY_2,KEY_3:action("tail%d"%(key-KEY_1))
 		KEY_UP,KEY_DOWN,KEY_TAB:
+			if confirm and Profile.pad_hint:
+				confirm=false
+				refresh()
 			var focus=c.get_viewport().gui_get_focus_owner()
 			var current:int=BAR.find(c.controls.find_key(focus))
 			for n in BAR.size():
@@ -175,14 +181,14 @@ func paint():
 	F.text(c,c.regular,648,554,550,"本次整备    燃油 +%d%%    /    损耗 %d%%"%[roundi(100.*(bay.reserve(i)-bay.tanks[i])),roundi(bay.damage(i)*100.)],16,F.CYAN,HORIZONTAL_ALIGNMENT_RIGHT)
 	var legend:="1 – 3   选机      F   补油      M   维修      B   构筑      空格   部署"
 	if Profile.touch_hint:legend="轻触机型切换    部署时扣除零件"
-	if Profile.pad_hint:legend="左右   选机      上下   选择操作      X   补油      Y   维修      A   确认"
+	if Profile.pad_hint:legend=Profile.binding_hint(PAD_SERVICE)
 	F.text(c,c.regular,82,669,1115,"再次确认将结束本次接力，结算已完成的航段" if confirm else legend,16,F.WARM if confirm else F.MUTED,HORIZONTAL_ALIGNMENT_CENTER)
 
 func tile(i:int):
 	var btn:Button=c.controls["tail%d"%i]
 	var picked:bool=i==bay.selection
 	var x:float=LEFT+i*PITCH
-	var hot:bool=btn.is_hovered() or btn.has_focus()
+	var hot:bool=(btn.is_hovered() and not Profile.pad_hint) or btn.has_focus()
 	var ink:=F.CYAN if picked else (F.INK if hot else F.MUTED)
 	var box:=btn.get_rect()
 	var owned:bool=Profile.owned[i]

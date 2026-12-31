@@ -156,9 +156,10 @@ func navigation(game):
 	warning=false
 	for slot in 2:
 		_aux[slot]=""
-		if game.skills_available() and not Profile.touch_ui:
+		if game.skills_available() and (not Profile.touch_ui or Profile.pad_hint):
 			var t:float=p.skills.cooldown[slot]
-			_aux[slot]="QE"[slot]+"  "+("ON" if p.skills.active==game.airframe*2+slot else ("%.0f"%ceilf(t) if t>.0 else "RDY"))
+			var key:String=game.pad_controls.skill_cap(slot) if Profile.pad_hint and is_instance_valid(game.pad_controls) else "QE"[slot]
+			_aux[slot]=key+"  "+("ON" if p.skills.active==game.airframe*2+slot else ("%.0f"%ceilf(t) if t>.0 else "RDY"))
 	advisory=""
 	_mission=""
 	_completion=-1.
@@ -293,6 +294,41 @@ const OPERATIONS := ["LOW PASS","SLALOM","AEROBATICS","EMERGENCY","FORMATION","T
 const ALERTS := {"失速":"STALL","高温":"OVERHEAT","低油量":"LOW FUEL","航程不足":"FUEL RANGE","燃油临界":"FUEL CRIT","滑翔":"GLIDE","放轮":"GEAR DOWN","左发失效":"L ENG OUT","支柱受损":"STRUT","左翼受损":"L WING","右翼受损":"R WING","液压降级":"HYDRAULICS"}
 const FIXES := {"进近":"APP","着陆进近":"APP","起点":"START","停机":"PARK","滑跑":"ROLL","终点":"FINISH","信标":"BEACON","目标":"OBJ","基地":"BASE","航程":"DIST"}
 var layout_index:int = 0
+var pad_slot:=-1
+
+func pad_focus(active:bool):
+	var selected: int=_visible_slots()[0] if active else -1
+	if pad_slot!=selected:
+		pad_slot=selected
+		queue_redraw()
+
+func navigate_panel(button:int)->bool:
+	var slots:=_visible_slots()
+	if pad_slot not in slots:pad_slot=slots[0]
+	var index:=slots.find(pad_slot)
+	var wide:bool=_expanded[pad_slot/2]>=0
+	var width:=400. if wide else 200.
+	var left:=float(pad_slot/2*400 if wide else pad_slot*200)
+	match button:
+		JOY_BUTTON_DPAD_LEFT,JOY_BUTTON_DPAD_RIGHT:
+			var delta:=1 if button==JOY_BUTTON_DPAD_RIGHT else -1
+			pad_slot=slots[posmod(index+delta,slots.size())]
+		JOY_BUTTON_DPAD_UP:
+			cycle_layout()
+			pad_slot=_visible_slots()[0]
+		JOY_BUTTON_A:
+			panel_press(Vector2(left+width*.5,150.)/SURFACE)
+		JOY_BUTTON_DPAD_DOWN,JOY_BUTTON_LEFT_SHOULDER,JOY_BUTTON_RIGHT_SHOULDER:
+			var position_x:=.08 if button==JOY_BUTTON_LEFT_SHOULDER else .92 if button==JOY_BUTTON_RIGHT_SHOULDER else .5
+			panel_press(Vector2(left+width*position_x,306.)/SURFACE)
+			# Keep the selected instrument under focus as it moves. The
+			# opposite shoulder then undoes the swap in a single press.
+			if button!=JOY_BUTTON_DPAD_DOWN:
+				var step:=1 if button==JOY_BUTTON_RIGHT_SHOULDER else -1
+				pad_slot=slots[posmod(index+step,slots.size())]
+		_:return false
+	queue_redraw()
+	return true
 var _order := [ENG,FLT,MAP,FCS,MSN]
 # Index of the portal assigned the full half, or -1 for two smaller views.
 var _expanded := [-1,-1]
@@ -391,6 +427,8 @@ func _draw():
 		_page_transform=Transform2D.IDENTITY
 		draw_set_transform_matrix(_page_transform)
 		_subportal(left,page,wide,readouts)
+		if slot==pad_slot and Profile.pad_hint:
+			draw_rect(Rect2(left+2.,44.,396. if wide else 196.,273.),GOLD,false,2.)
 		if left>0.:_line(Vector2(left,42),Vector2(left,319),DIM,1.)
 	_line(Vector2(0,42),Vector2(800,42),DIM,1.)
 

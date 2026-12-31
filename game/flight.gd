@@ -31,6 +31,7 @@ var soundstage
 var controller=preload("res://controller.gd").new()
 var flight_input=preload("res://systems/flight_input.gd").new()
 var flight_display
+var pad_controls
 var touch_deck
 var airfield
 var gear_model
@@ -94,6 +95,13 @@ func _ready():
 	var ui=CanvasLayer.new()
 	add_child(ui);ui.add_child(hud);hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	if not shooting:
+		var pad_layer:=CanvasLayer.new()
+		pad_layer.layer=12
+		add_child(pad_layer)
+		pad_controls=preload("res://systems/pad_flight.gd").new()
+		pad_controls.game=self
+		pad_layer.add_child(pad_controls)
+		pad_controls.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		flight_display=preload("res://systems/flight_display.gd").new()
 		flight_display.game=self
 		flight_display.self_modulate.a=Profile.hud_alpha
@@ -116,6 +124,7 @@ func _ready():
 			classic_menu=preload("res://career/overlay.gd").new()
 			classic_menu.game=self
 			ui.add_child(classic_menu)
+			pad_controls.watch(classic_menu)
 			classic_menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 			open_airfield()
 			airfield.begin(not demo and not Profile.quick_start)
@@ -259,7 +268,7 @@ func _classic_activity(active:bool):
 	if not is_node_ready() or leaving:return
 	if active:
 		if not classic_paused:arm_controls()
-	elif Profile.touch_ui and not demo and not pilot.failed and not pilot.victory:
+	elif (Profile.touch_ui or Profile.pad_hint) and not demo and not pilot.failed and not pilot.victory:
 		pause_classic(true)
 	else:
 		disarm_controls()
@@ -287,24 +296,38 @@ func exit_classic():
 	get_tree().change_scene_to_file.call_deferred("res://menu/Menu.tscn")
 
 func observe_device(event:InputEvent):
+	if Profile.interrupted:return
 	Profile.input_source.observe(event)
-	if Profile.pad_hint:controller.device=Profile.input_source.pad_id
+	if Profile.pad_hint:
+		if controller.device!=Profile.input_source.pad_id:
+			flight_input.clear_pointer()
+			if is_instance_valid(touch_deck):touch_deck.clear()
+			controller.device=Profile.input_source.pad_id
+		controller.observe(event)
 	elif controller.device>=0:controller.release_pad()
+	if is_instance_valid(pad_controls):pad_controls.observe_release(event)
 
 func arm_controls():
+	controller.device=Profile.input_source.pad_id
+	controller.guard_held()
 	flight_input.set_flying(not (classic_paused or Profile.interrupted or demo or shooting or leaving or pilot.failed or pilot.victory) and (Profile.isolated or get_window().has_focus()))
 
 func disarm_controls():
+	controller.cancel_shortcuts()
 	flight_input.set_flying(false)
 	if is_instance_valid(touch_deck):touch_deck.clear()
 	if is_instance_valid(flight_display):flight_display.hide()
 
 func _exit_tree():
+	controller.release_pad()
 	flight_input.set_flying(false)
 
 func _input(event):
-	if classic and not shooting and not leaving:
+	if classic and not shooting and not leaving and is_node_ready():
 		observe_device(event)
+		if pad_controls.handle(event):
+			get_viewport().set_input_as_handled()
+			return
 		flight_input.handle(event)
 
 func skills_available()->bool:
@@ -344,32 +367,26 @@ func close_player(exit_status=0):
 	get_tree().quit(exit_status)
 func _unhandled_input(e):
 	if not classic or shooting or leaving or verify:return
-	if crash and not (e is InputEventJoypadButton and e.button_index in [JOY_BUTTON_Y,JOY_BUTTON_START]):return
-	if classic_paused:
-		if e is InputEventJoypadButton and e.pressed:
-			if e.button_index in [JOY_BUTTON_START,JOY_BUTTON_B]:
-				if not classic_menu.back():pause_classic(false)
-			elif e.button_index==JOY_BUTTON_A:
-				var focus=get_viewport().gui_get_focus_owner()
-				if focus is Button:focus.pressed.emit()
-		return
+	if crash and not (e is InputEventJoypadButton and e.button_index in [JOY_BUTTON_Y,JOY_BUTTON_START,JOY_BUTTON_B]):return
+	if classic_paused or Profile.interrupted:return
 	var was_demo=demo
 	if e is InputEventJoypadButton and e.pressed:
-		controller.device=e.device
 		match e.button_index:
+			JOY_BUTTON_B:
+				if not demo and not pilot.failed and not pilot.victory:pause_classic(true)
+				else:exit_classic()
+			JOY_BUTTON_DPAD_LEFT,JOY_BUTTON_DPAD_DOWN,JOY_BUTTON_DPAD_RIGHT,JOY_BUTTON_DPAD_UP:
+				if flight_input.enabled:pad_controls.airfield_key(e.button_index)
 			JOY_BUTTON_START:
 				if demo or pilot.failed or pilot.victory:reset(false)
 				else:pause_classic(true)
-			JOY_BUTTON_Y:reset(true)
 			JOY_BUTTON_X:viewmode=(viewmode+1)%4
 			JOY_BUTTON_LEFT_SHOULDER:use_system(KEY_F1)
-			JOY_BUTTON_BACK:controller.toggle()
 			JOY_BUTTON_A:
 				if not demo and airfield.phase==airfield.Phase.HOLD:airfield.command(KEY_ENTER)
 				elif not demo and airfield.phase==airfield.Phase.PARKED:airfield.command(KEY_U)
 				demo=false
 	elif e is InputEventJoypadMotion and e.axis in [JOY_AXIS_LEFT_X,JOY_AXIS_LEFT_Y,JOY_AXIS_TRIGGER_RIGHT] and Profile.pad_hint and absf(e.axis_value)>.27:
-		controller.device=e.device
 		demo=false
 	if was_demo and not demo:reset(false)
 func _unhandled_key_input(e):
@@ -447,7 +464,8 @@ func input_vector():
 		pilot.throttle_trim=clampf(pilot.throttle_trim+adjustment*.56/120.,0.,1.)
 	return axes
 func _process(dt):
-	if shooting or leaving or classic_paused or Profile.interrupted:return
+	if shooting or leaving:return
+	if pad_controls.advance(dt) or classic_paused or Profile.interrupted:return
 	if airfield:airfield.advance(dt)
 	if pilot.failed or pilot.victory:
 		if pilot.failed and crash:
@@ -578,7 +596,7 @@ func update_pose():
 	hud.queue_redraw()
 
 func apply_glance():
-	flight_input.glance(cam,viewmode,pilot.actual,valley,get_process_delta_time())
+	flight_input.glance(cam,viewmode,pilot.actual,valley,get_process_delta_time(),false,0.,controller.look())
 
 func update_camera(axes:Basis):
 	var t:float=pilot.clock

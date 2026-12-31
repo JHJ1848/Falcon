@@ -57,6 +57,7 @@ var _landing_lights:ShaderMaterial
 var _impact_time:=-99.
 var _skip:Dictionary
 var _braking:=false
+var _pedal:=0.
 var _wind:=Vector3.ZERO
 var _warn_at:=0.
 var _arrival_fuel:=0.
@@ -113,6 +114,7 @@ func begin(full:bool):
 	cable=false
 	catapult=false
 	_braking=false
+	_pedal=0.
 	clean=false
 	impact_sink=0.
 	impact_bank=0.
@@ -405,20 +407,20 @@ func _actuators(p,dt:float):
 	flaps=move_toward(flaps,flap_target,dt*.72*pressure)
 	hook=move_toward(hook,1. if region==0 and enroute and gear_target>.5 else 0.,dt*1.03)
 	if not on_ground():compression=move_toward(compression,0.,dt*3.6)
-	var pressed:=_braking or (phase==Phase.LANDING and (not Profile.advanced or cable))
-	brake=move_toward(brake,1. if pressed else 0.,dt*3.6)
+	var automatic:=phase==Phase.LANDING and (not Profile.advanced or cable)
+	brake=move_toward(brake,1. if automatic else _pedal,dt*3.6)
 	if phase==Phase.FLIGHT:thrust=clampf((p.engine.n1-.25)/.75,0.,1.)
 
 # True consumes the fixed step. No scoring, skill costs, checkpoint probes
 # or ghost samples can run before the player physically crosses z=0.
 func before_step(dt:float,cmd:Vector4)->bool:
 	if game.demo:return false
-	var pad:int=game.controller.device
-	var pedal:=pad>=0 and Input.get_joy_axis(pad,JOY_AXIS_TRIGGER_LEFT)>.18
-	var pressed:bool=game.flight_input.touch_brake or Input.is_key_pressed(KEY_CTRL) or pedal
-	_braking=pressed and not catapult
+	var digital:bool=game.flight_input.touch_brake or Input.is_key_pressed(KEY_CTRL)
+	_pedal=0. if catapult else (1. if digital else game.controller.brake())
+	_braking=_pedal>0.
+	game.pilot.retard=_pedal if phase==Phase.FLIGHT and not guidance and not digital else 0.
 	if expedite and not enroute:
-		if absf(cmd.y)>.6 or absf(cmd.x)>.6 or pressed:
+		if absf(cmd.y)>.6 or absf(cmd.x)>.6 or _braking:
 			expedite=false
 		else:
 			cmd.w=1.

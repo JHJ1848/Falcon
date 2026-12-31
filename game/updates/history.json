@@ -4,6 +4,13 @@
   "affected": [],
   "history": [
     {
+      "version": "0.2.0",
+      "build": 1005,
+      "date": "2027-01-01",
+      "zh": "首页用手柄肩键直达主线航线和无限接力，支持摇杆、扳机和按键检测。新增追影归航、空中追逐和隐蔽侦察，改进第一人称座舱与仪表交互。断连时暂停飞行，取消未完成的机库升级。",
+      "en": "Use the shoulder buttons to open Campaign and Endless Relay from home. Test sticks, triggers and buttons in Settings. Race a ghost, fly pursuit and stealth recon missions, and interact with cockpit displays. Disconnecting pauses active flight and cancels pending upgrades."
+    },
+    {
       "version": "0.1.1",
       "build": 1004,
       "date": "2026-12-29",

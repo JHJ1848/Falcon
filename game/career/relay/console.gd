@@ -10,6 +10,12 @@ const FOCUS_FX=preload("res://career/relay/focus.gdshader")
 enum { IDLE, OFFERS, PRESS, FUSION, CHART, SERVICE }
 var service=preload("res://career/relay/service.gd").new()
 const TOOLBAR=["roll","salvage","bet","build","finish"]
+const PAD_KEYS={
+	JOY_BUTTON_A:KEY_ENTER,JOY_BUTTON_B:KEY_ESCAPE,JOY_BUTTON_START:KEY_ESCAPE,
+	JOY_BUTTON_X:KEY_R,JOY_BUTTON_Y:KEY_L,JOY_BUTTON_LEFT_SHOULDER:KEY_V,JOY_BUTTON_RIGHT_SHOULDER:KEY_TAB,
+	JOY_BUTTON_DPAD_UP:KEY_UP,JOY_BUTTON_DPAD_DOWN:KEY_DOWN,JOY_BUTTON_DPAD_LEFT:KEY_LEFT,JOY_BUTTON_DPAD_RIGHT:KEY_RIGHT}
+const PAD_OFFERS="左摇杆 / 方向键选择    ↓ 到操作栏拆解    A 确认    Y 锁定    X 刷新    LB 合约    RB 图谱    B 返航"
+const PAD_CHART="左摇杆 / 方向键查看    RB 切换    B 返回"
 const SIZE=Vector2(1280,720)
 var overlay
 var game
@@ -44,6 +50,10 @@ var _nav:=""
 var _notice:=""
 var _until:=0.
 var _suppress_cue:=false
+var _stick=preload("res://systems/pad_navigation.gd").new()
+var _held:={}
+var _return_armed:=false
+var keyboard_focus:=false
 
 func setup(panel):
 	hide()
@@ -77,6 +87,9 @@ func setup(panel):
 	_button("page",Rect2(641.,635.,262.,49.))
 	_button("skip",Rect2(1026.,638.,172.,47.))
 	service.setup(self)
+	Profile.input_source.changed.connect(_source_changed)
+	Profile.activity_changed.connect(_activity)
+	Input.joy_connection_changed.connect(_connection_changed)
 	for card in cards:card.hide()
 	for btn in controls.values():btn.hide()
 
@@ -111,7 +124,7 @@ func _button(key:String,box:Rect2):
 	add_child(b)
 
 func _toolbar_hover(key:String):
-	if controls[key].disabled:return
+	if controls[key].disabled or Profile.pad_hint:return
 	aim=-1
 	sound("hover",.92)
 
@@ -129,6 +142,7 @@ func sound(key:String,pitch:=1.,gain:=0.):
 	if not _suppress_cue:game.relay_fx.cue(key,pitch,gain)
 
 func present(origin:String):
+	_stick.lock_current()
 	build=game.run.build
 	source=origin
 	total=0.
@@ -142,6 +156,8 @@ func present(origin:String):
 	queue_redraw()
 
 func dismiss():
+	_stick.reset()
+	_held.clear()
 	phase=IDLE
 	hide()
 	set_process(false)
@@ -151,7 +167,6 @@ func dismiss():
 	build=null
 
 func _graph(inventory:bool):
-	if phase==OFFERS:_old_aim=aim
 	phase=CHART
 	_hide_actions()
 	for card in cards:card.hide()
@@ -174,6 +189,7 @@ func _back():
 
 func _offers(restored:bool,rolling:=false):
 	service.reset()
+	_return_armed=false
 	phase=OFFERS
 	_ready_click=true
 	_skip_intro=Profile.still or restored
@@ -198,34 +214,64 @@ func _offers(restored:bool,rolling:=false):
 				_entry_cue=.094+.069*i
 				_entry_grade=c.rank
 	_buttons()
-	var selected:=_old_aim if restored and _old_aim>=0 else 0
+	var selected:=_old_aim if (restored or rolling) and _old_aim>=0 else 0
 	var focus_mouse:=false
-	if not Profile.touch_ui:
+	if not Profile.touch_ui and not Profile.pad_hint:
 		for i in cards.size():
 			if cards[i].get_rect().has_point(get_local_mouse_position()):
 				selected=i
 				focus_mouse=true
-	if not rolling:
+	if not rolling or Profile.pad_hint:
 		cards[selected].grab_focus()
-		if focus_mouse or not Profile.touch_ui:focus_card(selected)
+		if focus_mouse or not Profile.touch_ui or Profile.pad_hint:focus_card(selected)
 	if _skip_intro:
 		for c in cards:c.step(.001,true)
 	_suppress_cue=false
 	if not restored:sound("roll" if rolling else "appear")
 	queue_redraw()
 
-var _device:=-1
-var keyboard_focus:=false
+func _activity(active:bool):
+	if phase==IDLE:return
+	if active:
+		_stick.lock_current()
+	else:
+		_held.clear()
+		_return_armed=false
+		if phase==SERVICE and service.confirm:
+			service.confirm=false
+			service.refresh()
+
+func _connection_changed(device:int,connected:bool):
+	if connected:return
+	if not Profile.pad_hint or Profile.input_source.pad_id==device:_activity(false)
+	for key:Vector2i in _held.keys():
+		if key.x==device:_held.erase(key)
+
+func _source_changed():
+	if phase==IDLE:return
+	if phase==OFFERS:
+		_buttons()
+		for card in cards:
+			card.sync_badges()
+			card.queue_redraw()
+		if Profile.pad_hint:
+			var focused:=get_viewport().gui_get_focus_owner()
+			if focused is Card and focused.host==self:focus_card(focused.slot)
+			elif not (focused is Button and is_ancestor_of(focused) and not focused.disabled):
+				cards[maxi(0,_old_aim)].grab_focus()
+	elif phase in [PRESS,FUSION]:_skip_button()
+	queue_redraw()
 
 func _buttons():
-	_device=Profile.input_source.source
 	var next:=build.next_stage
 	var available:=build.parts-(Build.STAKE if build.wager else 0)
 	_title="航段 %02d   /   强化选择"%build.banked
 	if build.remaining>1:_title="额外补给   /   还可选 %d 次"%build.remaining
 	var passed:="达成" if build.won_task else "未达成"
-	_caption="%s  %s    ·    +%d 零件"%[build.last_goal,passed,build.spoils]
-	if build.cache_drop!="":_caption=build.cache_drop+"     ·     共 +%d 零件"%build.spoils
+	# Translate the objective before joining it to a second format string.
+	# Otherwise the gate count can be parsed again as a separate counter.
+	_caption=L10n.ui("%s  %s    ·    +%d 零件")%[L10n.ui(build.last_goal),L10n.ui(passed),build.spoils]
+	if build.cache_drop!="":_caption=L10n.ui(build.cache_drop)+"     "+L10n.ui("·     共 +%d 零件")%build.spoils
 	_rate="零件    %02d"%available
 	var wind:float=next.wind+(3.6 if build.wager else 0.)
 	_nav="下段  /  %s    %.2f km      %s    ·    %s"%[next.area,next.length*.001,Build.EVENTS[next.event],Build.objective(next)]
@@ -248,12 +294,13 @@ func can_choose()->bool:
 func focus_card(i:int):
 	if not can_choose() or aim==i:return
 	aim=i
+	_old_aim=i
 	sound("hover",.96+cards[i].rank*.051)
 	cards[i].queue_redraw()
 	queue_redraw()
 
 func highlight(i:int):
-	if not can_choose():return
+	if not can_choose() or Profile.pad_hint:return
 	focus_card(i)
 	if not Profile.touch_ui:cards[i].grab_focus()
 
@@ -317,9 +364,12 @@ func select(index:int):
 		card.keeper.disabled=true
 		card.step(0.,true)
 	_hide_actions()
-	_caption_button("skip","跳过演出")
+	_skip_button()
 	sound("pick%d"%_award.tier if index>=0 else "lock")
 	queue_redraw()
+
+func _skip_button():
+	_caption_button("skip",(Profile.input_source.cap("A")+"   " if Profile.pad_hint else "")+"跳过演出")
 
 func _next_fusion():
 	_fusion_index+=1
@@ -354,9 +404,6 @@ func _process(dt:float):
 		return
 	if phase==CHART:return
 	if phase==OFFERS:
-		if _device!=Profile.input_source.source:
-			_buttons()
-			queue_redraw()
 		if _entry_cue>=0. and elapsed>=_entry_cue:
 			_entry_cue=-1.
 			sound("beam",.88 if _entry_grade==5 else 1.04,-4.)
@@ -395,8 +442,8 @@ func _navigate(x:int,y:int):
 		chart.move(x,y)
 		return
 	var focused:=get_viewport().gui_get_focus_owner()
-	if focused in cards:
-		var index:=cards.find(focused)
+	if focused is Card and focused.host==self:
+		var index:int=focused.slot
 		if x:
 			cards[posmod(index+x,3)].grab_focus()
 			return
@@ -430,26 +477,38 @@ func handle(e:InputEvent)->bool:
 		return false
 	if e is InputEventMouseMotion:
 		keyboard_focus=false
-		if phase==CHART:chart.point(get_local_mouse_position())
+		if phase==CHART and not Profile.pad_hint:chart.point(get_local_mouse_position())
 		return false
-	if e is InputEventJoypadMotion:return true
-	if not (e is InputEventKey or e is InputEventJoypadButton):return false
-	if not e.pressed:return true
 	var code:int
-	if e is InputEventJoypadButton:
-		game.controller.device=e.device
-		code={JOY_BUTTON_A:KEY_ENTER,JOY_BUTTON_B:KEY_ESCAPE,JOY_BUTTON_START:KEY_ESCAPE,
-			JOY_BUTTON_X:KEY_R,JOY_BUTTON_Y:KEY_L,JOY_BUTTON_LEFT_SHOULDER:KEY_V,JOY_BUTTON_RIGHT_SHOULDER:KEY_TAB,
-			JOY_BUTTON_DPAD_UP:KEY_UP,JOY_BUTTON_DPAD_DOWN:KEY_DOWN,JOY_BUTTON_DPAD_LEFT:KEY_LEFT,JOY_BUTTON_DPAD_RIGHT:KEY_RIGHT}.get(e.button_index,0)
-	else:
-		if e.echo:return true
+	if e is InputEventJoypadMotion:
+		if e.device!=Profile.input_source.pad_id:return true
+		code=_stick.step(e)
+		if not code:return true
+	elif e is InputEventJoypadButton:
+		# A press may move the same panel through offer, reveal, service and
+		# deployment. Require a release between each deliberate action.
+		var key:=Vector2i(e.device,e.button_index)
+		if not e.pressed:
+			_held.erase(key)
+			return true
+		if e.device<0 or _held.has(key) or not PAD_KEYS.has(e.button_index):return true
+		_held[key]=true
+		code=PAD_KEYS[e.button_index]
+	elif e is InputEventKey:
+		if not e.pressed or e.echo:return true
 		code=e.keycode
+	else:return false
 	if phase==SERVICE:
+		if e is InputEventJoypadButton and e.button_index==JOY_BUTTON_RIGHT_SHOULDER:code=KEY_B
 		service.command(code)
 		return true
 	if pending:
 		if code in [KEY_ESCAPE,KEY_SPACE,KEY_ENTER,KEY_KP_ENTER,KEY_1,KEY_2,KEY_3]:skip()
 		return true
+	if _return_armed and code!=KEY_ESCAPE:
+		_return_armed=false
+		_until=0.
+		queue_redraw()
 	if code in [KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN]:
 		_navigate(int(code==KEY_RIGHT)-int(code==KEY_LEFT),int(code==KEY_DOWN)-int(code==KEY_UP))
 		return true
@@ -464,13 +523,18 @@ func handle(e:InputEvent)->bool:
 		KEY_SPACE:skip()
 		KEY_ENTER,KEY_KP_ENTER:_focus_action()
 		KEY_TAB,KEY_B:_action("build")
-		KEY_L:pin(maxi(0,aim))
+		KEY_L:
+			if e is InputEventJoypadButton and aim<0:cards[maxi(0,_old_aim)].grab_focus()
+			pin(maxi(0,aim))
 		KEY_R:_action("roll")
 		KEY_V:_action("bet")
 		KEY_X:_action("salvage")
 		KEY_ESCAPE:
-			if controls.finish.has_focus():_action("finish")
+			# Moving down from card three also focuses Finish. That alone
+			# is not the first Back press of the two-press shortcut.
+			if controls.finish.has_focus() and (_return_armed or not Profile.pad_hint):_action("finish")
 			else:
+				_return_armed=Profile.pad_hint
 				controls.finish.grab_focus()
 				_tip("再次按返回键结算，或继续选择强化")
 	return true
@@ -485,7 +549,7 @@ func _draw():
 		F.shell(self,base,Color("071421ec"),Color("456073"),15.)
 		chart.paint()
 		var help:="轻触部件查看效果" if Profile.touch_hint else "方向键查看    Tab 切换    Esc 返回"
-		if Profile.pad_hint:help="方向键查看    RB 切换    B 返回"
+		if Profile.pad_hint:help=PAD_CHART
 		F.text(self,regular,84,668,480,Profile.binding_hint(help),16,F.MUTED)
 		return
 	if phase==FUSION:
@@ -497,7 +561,7 @@ func _draw():
 		return
 	var legend:="1  2  3    选择      右键 / L    锁定一张      空格    跳过      Esc    返航"
 	if Profile.touch_hint:legend="轻触选择    长按查看详情    点击锁形图标保留"
-	if Profile.pad_hint:legend="方向键选择     A 确认     Y 锁定     X 刷新     LB 合约     RB 图谱     B 返航"
+	if Profile.pad_hint:legend=Profile.binding_hint(PAD_OFFERS)
 	if _until>0.:legend=_notice
 	F.text(self,regular,91,675,1098,legend,16,F.CYAN if _until>0. else F.MUTED,HORIZONTAL_ALIGNMENT_CENTER)
 

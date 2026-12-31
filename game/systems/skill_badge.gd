@@ -42,6 +42,20 @@ static func mount(parent:Node,frame:int,slot:int,rect:Rect2,cap:="",rank:=-1):
 	b.watch(true)
 	return b
 
+# Hangar previews use the default career bindings. Special sorties supply
+# their own context-dependent labels from the live flight session.
+static func loadout_key(slot:int)->String:
+	if Profile.pad_hint:return Profile.input_source.cap("RB" if slot==0 else "R3")
+	return "" if Profile.touch_ui or Profile.touch_hint else "QE"[slot]
+
+static func mount_loadout(parent:Node,frame:int,slot:int,rect:Rect2,rank:=-1):
+	var b=mount(parent,frame,slot,rect,loadout_key(slot),rank)
+	Profile.input_source.changed.connect(b._refresh_loadout)
+	return b
+
+func _refresh_loadout():
+	equip(_id,_rank,loadout_key(_id%2))
+
 func _init():
 	name="SkillBadge"
 	texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -172,8 +186,10 @@ func _paint():
 		_number(Vector2(0,d*.63),d,num,clampi(roundi(.36*d),12,29),Color.WHITE)
 	if _key!="":
 		var span:=clampf(d*.38,14.,24.)
-		_stage.draw_rect(Rect2(0.,d-span,span,span),Color(.011,.046,.076,.93))
-		_number(Vector2(0,d-span*.22),span,_key,roundi(span*.79),Color.WHITE)
+		var pt:=roundi(span*(.79 if _key.length()==1 else .67))
+		var width:=minf(d,maxf(span,CLOCK.get_string_size(_key,HORIZONTAL_ALIGNMENT_LEFT,-1,pt).x+4.))
+		_stage.draw_rect(Rect2(0.,d-span,width,span),Color(.011,.046,.076,.93))
+		_number(Vector2(0,d-span*.22),width,_key,pt,Color.WHITE)
 	if _rank>0 and d>=32.:
 		var count:=mini(4,_rank)
 		for i in count:

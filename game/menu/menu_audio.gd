@@ -188,12 +188,12 @@ func replan() -> void:
 	desk.cue(Desk.RELEASE, -17.)
 
 func tab(index: int) -> void:
-	var clips := [Desk.MODULE[0], Desk.COUPLE, SEQUENCE, Desk.DETENT, Desk.STAGE, Desk.SCAN, Desk.SOFTWARE]
-	desk.cue(clips[index], [-16., -16., -14., -18., -19., -17., -17.][index])
+	var clips := [Desk.MODULE[0], Desk.COUPLE, SEQUENCE, Desk.DETENT, Desk.STAGE, Desk.SCAN, Desk.SOFTWARE, Desk.CLAMPS]
+	desk.cue(clips[index], [-16., -16., -14., -18., -19., -17., -17., -16.][index])
 
 func preset(key: String) -> void:
 	match key:
-		"steering_mode": desk.cue(Desk.CLAMPS, -14.)
+		"steering_mode", "pad_curve": desk.cue(Desk.CLAMPS, -14.)
 		"guides", "course_aids", "hud_layout", "hud_size", "hud_opacity", "interface_language", "subtitle_language", "voice_language": desk.cue(Desk.SCAN, -16.)
 		"grade": desk.cue(Desk.SWATCH, -17.)
 		"fps_cap": desk.cue(Desk.DRUM, -15.)
@@ -226,9 +226,9 @@ func release_slider(changed: bool) -> void:
 	_grab_pending = false
 	_dragging = false
 
-func level(previous: int, value: int, step_button: bool) -> void:
+func level(previous: int, value: int, step_button: bool, minimum:=0., maximum:=10.) -> void:
 	_grab_pending = false
-	_at_limit = value == 10 or value == 0
+	_at_limit = value == maximum or value == minimum
 	if Profile.fx_level == 0 or Profile.muted:
 		# Keep the active drag if the user sweeps down to zero and back.
 		_silence()

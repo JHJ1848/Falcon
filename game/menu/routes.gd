@@ -7,6 +7,7 @@ const Contest=preload("res://shadow/contest.gd")
 var rivals:Array[Button]=[]
 var _brief:Label
 var _timing:Label
+var _classic_controls:Label
 const STAGES=preload("res://career/stages.gd")
 const COVER=preload("res://menu/region.gdshader")
 const AMBER=Color("ffbb66")
@@ -15,6 +16,7 @@ const REGION_CODES=["COAST","BASIN","SUMMIT"]
 const REGION_IDS=[0,3,6]
 var hub
 var selected:int=-2
+var last_stage:=0
 var cards:Dictionary={}
 var images:Array=[]
 var zooms:Array=[]
@@ -107,6 +109,10 @@ func build_region(first:int):
 
 func wire_navigation():
 	var back=hub.buttons.back
+	var header:=[back,cards[SHADOW],cards[9],cards[-1]]
+	for i in range(1,header.size()):
+		header[i-1].focus_neighbor_right=header[i-1].get_path_to(header[i])
+		header[i].focus_neighbor_left=header[i].get_path_to(header[i-1])
 	for id in 9:
 		var b=cards[id]
 		var above=cards[SHADOW] if id<3 else cards[9 if id<6 else -1]
@@ -119,6 +125,10 @@ func wire_navigation():
 	cards[9].focus_neighbor_bottom=cards[9].get_path_to(cards[3])
 	cards[-1].focus_neighbor_bottom=cards[-1].get_path_to(cards[6])
 
+func cycle(direction:int):
+	var modes:=[last_stage,9,-1,SHADOW]
+	cards[modes[posmod(modes.find(selected)+direction,modes.size())]].grab_focus()
+
 func preview(id:int):
 	if id==selected:return
 	var old=selected
@@ -129,6 +139,7 @@ func preview(id:int):
 	hint.visible=id!=SHADOW
 	cards[SHADOW].focus_neighbor_bottom=cards[SHADOW].get_path_to(cards[0])
 	selected=id
+	if id>=0 and id<9:last_stage=id
 	for value in cards:
 		var pane=cards[value].get_child(0).material
 		var tint=Color(.055,.245,.347,.9) if value==id else Color(.026,.069,.103,.79)
@@ -207,13 +218,19 @@ func other_details(id:int):
 	hub.label(detail,26,14,450,42,"无限接力" if relay else "经典裂谷",24,hub.INK,hub.bold)
 	var brief="每段三选一，集齐部件进化战机。挑战精英航段，或带着积分安全返航。" if relay else "自由选线抵达终点。五道航门均可绕过。"
 	hub.label(detail,26,59,781,31,brief,17,hub.INK)
-	var extra="夜隼收翼    /    空格键 或 手柄 A"
-	if Profile.touch_hint:extra="点按收翼，再点展开。" if Profile.sweep_toggle else "按住收翼可折叠机翼。"
 	if relay:
 		var r=Profile.record_for(9)
-		extra="最远  %.2f km      /      最高分  %d"%[r.distance*.001,r.score] if r.distance>0 else "首次飞行后记录最远航程与最高分"
-	hub.label(detail,26,100,802,31,extra,16,hub.MUTED)
+		var extra="最远  %.2f km      /      最高分  %d"%[r.distance*.001,r.score] if r.distance>0 else "首次飞行后记录最远航程与最高分"
+		hub.label(detail,26,100,802,31,extra,16,hub.MUTED)
+	else:
+		_classic_controls=hub.label(detail,26,100,802,31,"",16,hub.MUTED)
+		refresh_hints()
 
+func refresh_hints():
+	if selected!=-1 or not is_instance_valid(_classic_controls):return
+	var text:="夜隼收翼    /    空格键 或 手柄 A"
+	if Profile.touch_hint:text="点按收翼，再点展开。" if Profile.sweep_toggle else "按住收翼可折叠机翼。"
+	L10n.assign(_classic_controls,Profile.binding_hint(text))
 
 func choose_rival(index:int):
 	if selected!=SHADOW or rivals.size()!=3:return

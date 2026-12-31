@@ -27,7 +27,7 @@ func show_result(data:Dictionary):
 	_rule(249)
 	_sectors()
 	_label(pane,36,333,545,34,game.review.advice(game,data),16,SKY,bold)
-	_label(pane,571,333,147,34,"F3    精彩回放",15,MUTED,bold,HORIZONTAL_ALIGNMENT_RIGHT)
+	_device_hint(_label(pane,571,333,147,34,"",15,MUTED,bold,HORIZONTAL_ALIGNMENT_RIGHT),"F3    精彩回放","X    精彩回放")
 	_rule(379)
 	_label(pane,36,393,121,43,"下趟对手",17,INK,bold)
 	_label(pane,36,446,300,29,"获胜奖金时限",15,MUTED)

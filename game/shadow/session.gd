@@ -50,6 +50,7 @@ func _new_route(_id:int,_automatic:bool)->Dictionary:
 	var route:=Stages.get_stage(Tape.ROUTE)
 	route.name="追影归航"
 	route.launch_timed=true
+	route.shadow=true
 	route.quota=0 # Race mode has no campaign beacon objective.
 	return route
 
@@ -131,11 +132,13 @@ func release_scene():
 	super.release_scene()
 
 func _input(e):
+	if Profile.interrupted:return
 	if is_node_ready() and not (leaving or paused or transition or overlay.visible) and flight_input.enabled and lines and lines.available(pilot):
 		var key:bool=e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_G
-		var pad:bool=e is InputEventJoypadButton and e.pressed and e.button_index==JOY_BUTTON_RIGHT_STICK
+		var pad:bool=e is InputEventJoypadButton and e.pressed and e.button_index==JOY_BUTTON_RIGHT_STICK and not controller.modifier
 		var tap:bool=e is InputEventScreenTouch and e.pressed and Profile.touch_ui and hud.visible and not Profile.hud_off and hud.route_rect().has_point(e.position)
 		if key or pad or tap:
+			observe_device(e)
 			lines.toggle(pilot)
 			signals.pulse(-18.,1.42 if lines.selected else .91)
 			get_viewport().set_input_as_handled()

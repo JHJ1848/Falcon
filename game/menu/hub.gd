@@ -73,6 +73,12 @@ var option_group=0
 var legacy_review=false
 var using_pad=false
 var pointer_nav:=false
+var pad_nav:=preload("res://systems/pad_navigation.gd").new()
+var pad_legend:Label
+var pad_shortcuts:Label
+static var _last_campaign:=-1
+var _last_focus:Control
+var _quit_home_focus:=""
 var empty_style:=StyleBoxEmpty.new()
 var focus_styles:Dictionary={}
 var receipt:Control
@@ -139,6 +145,8 @@ func _ready():
 	resized.connect(layout)
 	legacy_review=args.has("--impact") or args.has("--showcase") or args.has("--hangar-test")
 	using_pad=Profile.pad_hint
+	pad_nav.lock_current()
+	get_viewport().gui_focus_changed.connect(_remember_focus)
 	Profile.input_source.changed.connect(_source_changed)
 	var initial=Profile.return_page
 	Profile.return_page=""
@@ -193,6 +201,8 @@ func _notification(what):
 func _menu_activity(active:bool):
 	if not is_instance_valid(film):return
 	foreground=active
+	if active:pad_nav.lock_current()
+	elif bench:bench.cancel()
 	playback()
 	menu_cap()
 
@@ -404,6 +414,11 @@ func show_page(which:String,focus=""):
 	_cancel_bay()
 	menu_audio.reset_input()
 	var current=page
+	if which=="quit":
+		_quit_home_focus=""
+		if current=="home":
+			var origin=buttons.find_key(_last_focus)
+			_quit_home_focus=origin if origin!=null else "fly"
 	if page in ["bay","look","workshop"]:field.material=null
 	if page=="workshop":prefetch.bench_files([])
 	if page in ["bay","look"] and which!="workshop":prefetch.bench_files([])
@@ -424,6 +439,9 @@ func show_page(which:String,focus=""):
 		screen.queue_free()
 	view=null
 	board=null
+	_last_focus=null
+	pad_legend=null
+	pad_shortcuts=null
 	receipt=null
 	preview_help=null
 	screen=Control.new()
@@ -444,6 +462,7 @@ func show_page(which:String,focus=""):
 			board=ROUTES.new() if page=="routes" else EXPLORE.new()
 			box(screen,board,0,0,1280,720)
 			board.setup(self)
+			if page=="routes":board.last_stage=_campaign_stage()
 		"updates":
 			board=preload("res://updates/panel.gd").new()
 			box(screen,board,0,0,1280,720)
@@ -466,16 +485,26 @@ func show_page(which:String,focus=""):
 			board=preload("res://menu/touch_editor.gd").new()
 			box(screen,board,0,0,1280,720)
 			board.setup(self)
+		"pad_monitor":
+			board=preload("res://menu/pad_monitor.gd").new()
+			box(screen,board,0,0,1280,720)
+			board.setup(self)
 		"settings":
 			if current=="home":option_group=0
 			board=OPTIONS.new()
 			box(screen,board,0,0,1280,720)
 			board.setup(self,option_group)
 		"buy","quit":confirm_action()
+	if page in ["home","routes","explore","operations"]:
+		if page=="home":
+			pad_shortcuts=label(screen,770,576,459,42,"",20,SKY,bold,HORIZONTAL_ALIGNMENT_RIGHT)
+		pad_legend=label(screen,770,614 if page=="home" else 672,459,42,"",17,INK,regular,HORIZONTAL_ALIGNMENT_RIGHT)
+		_refresh_pad_legend()
 	if focus=="":
 		match page:
 			"home":focus="fly"
 			"touch_layout":focus="save_layout"
+			"pad_monitor":focus="back"
 			"workshop":focus=board.initial
 			"routes","explore":focus=board.key_for(board.selected)
 			"liveries":focus="paint"+str(board.selected)
@@ -555,10 +584,9 @@ func _process(dt):
 	if is_instance_valid(preview_help):
 		preview_help.visible=not is_instance_valid(receipt)
 		L10n.assign(preview_help,"右摇杆旋转" if using_pad else ("拖动旋转" if Profile.touch_hint else "拖动旋转    /    滚轮缩放"))
-	if using_pad and is_instance_valid(view):
-		var axis=Profile.input_source.right_stick()
-		if axis.length()>.22:
-			view.orbit(axis*dt*Vector2(2.,1.5))
+	if using_pad and foreground and is_instance_valid(view):
+		var axis:=preload("res://controller.gd").shape(Profile.input_source.right_stick(),Profile.pad_deadzone,1)
+		if axis!=Vector2.ZERO:view.orbit(axis*dt*Vector2(2.,1.5))
 
 func home():
 	var f=Profile.catalog[Profile.active]
@@ -666,6 +694,7 @@ func _set_more(open:bool,focus:="bench"):
 	more_panel.position.x=842.
 	more_panel.modulate.a=1.
 	more_panel.visible=open
+	_refresh_pad_legend()
 	_refresh_release()
 	L10n.assign(more_label,"折叠" if open else "更多")
 	buttons.more.accessibility_name=L10n.ui("收起更多选项" if open else "更多选项")
@@ -714,7 +743,7 @@ func bay():
 	label(bench.aircraft_title,23,0,175,54,f.id+"   "+f.name,22,INK,bold)
 	label(bench.aircraft_title,186,0,115,54,f.type,15,MUTED)
 	for slot in 2:
-		SkillBadge.mount(bench.aircraft_title,i,slot,Rect2(303.+slot*45.,5.,43.,43.),"" if Profile.touch_ui else "QE"[slot])
+		SkillBadge.mount_loadout(bench.aircraft_title,i,slot,Rect2(303.+slot*45.,5.,43.,43.))
 	var details=key_button(screen,"details",697,37,158,49,"","",false,16,"",12)
 	icon(details,"tune",15,14,21,21,SKY)
 	details_caption=label(details,46,0,106,49,"",16,INK,bold)
@@ -961,7 +990,7 @@ func fleet():
 		for slot in 2:
 			var spec:Dictionary=SkillBadge.Skills.KIT[2*i+slot]
 			var x:=23+slot*166
-			SkillBadge.mount(card,i,slot,Rect2(x,274,44,44),"" if Profile.touch_ui else "QE"[slot])
+			SkillBadge.mount_loadout(card,i,slot,Rect2(x,274,44,44))
 			label(card,x+49,278,115,34,spec.title,15,spec.color,bold)
 		line(card,26,321,332,1,Color(1,1,1,.2))
 		var values=TUNING.fleet_stats(i)
@@ -1126,7 +1155,7 @@ func act(id:String):
 		board.act(id)
 		return
 	if id=="release":id="updates"
-	if page in ["workshop","touch_layout"]:
+	if page in ["workshop","touch_layout","pad_monitor"]:
 		board.act(id)
 		return
 	if page in ["bay","look"] and id=="workshop":
@@ -1242,7 +1271,9 @@ func act(id:String):
 					part=Profile.last_part
 					show_page("fleet","look"+str(preview_id))
 				"buy":show_page("fleet","plane"+str(pending))
-				"quit":show_page("settings","quit")
+				"quit":
+					if _quit_home_focus!="":show_page("home",_quit_home_focus)
+					else:show_page("settings","quit")
 				"home":show_page("quit","back")
 				_:show_page("home",page)
 		"fly":
@@ -1277,12 +1308,70 @@ func act(id:String):
 				"quit":shutdown(true)
 		_:show_page(id)
 
+func _campaign_stage()->int:
+	if Profile.selected>=0 and Profile.selected<Profile.CAREER_STAGES:_last_campaign=Profile.selected
+	if _last_campaign>=0 and Profile.unlocked(_last_campaign):return _last_campaign
+	# Legacy saves can point at relay or classic. Recover the last regular
+	# sortie from the existing logbook without writing a selection on preview.
+	for entry in Profile.logbook.history:
+		if not entry.mode.begins_with("航线 "):continue
+		var id:int=entry.mode.trim_prefix("航线 ").to_int()-1
+		if id>=0 and id<Profile.CAREER_STAGES and Profile.unlocked(id):return id
+	return 0
+
+func _refresh_pad_legend():
+	if not is_instance_valid(pad_legend):return
+	pad_legend.visible=using_pad
+	if page=="home":
+		pad_shortcuts.visible=using_pad and not more_panel.visible
+		if pad_shortcuts.visible:L10n.assign(pad_shortcuts,Profile.binding_hint("LB  主线航线     RB  无限接力"))
+	if not using_pad:return
+	var text:=""
+	match page:
+		"home":
+			text="左摇杆 / 十字键  选择    A  确认    B  返回" if more_panel.visible else "左摇杆 / 十字键  选择    A  确认    B  退出"
+		"routes":text="LB / RB  切换模式    A  确认    B  返回"
+		"explore":text="LB / RB  切换区域    A  开始飞行    B  返回"
+		"operations":text="LB / RB  切换任务    A  确认    B  返回"
+	L10n.assign(pad_legend,Profile.binding_hint(text))
+
+func _remember_focus(control:Control):
+	if is_instance_valid(screen) and screen.is_ancestor_of(control):_last_focus=control
+
+func _restore_pad_focus():
+	if not screen.visible or get_viewport().gui_get_focus_owner()!=null:return
+	if is_instance_valid(_last_focus) and _last_focus.is_visible_in_tree() and _last_focus.focus_mode!=FOCUS_NONE and not (_last_focus is Button and _last_focus.disabled):
+		_last_focus.grab_focus()
+	elif page=="home":
+		buttons["bench" if more_panel.visible else "fly"].grab_focus()
+	elif buttons.has("back"):
+		buttons.back.grab_focus()
+
+func _move_pad(direction:int):
+	var focus:=get_viewport().gui_get_focus_owner()
+	if not focus or not screen.is_ancestor_of(focus):return
+	if focus is HSlider and direction in [KEY_LEFT,KEY_RIGHT]:
+		focus.value+=focus.step*(1 if direction==KEY_RIGHT else -1)
+		return
+	var side:int={KEY_LEFT:SIDE_LEFT,KEY_RIGHT:SIDE_RIGHT,KEY_UP:SIDE_TOP,KEY_DOWN:SIDE_BOTTOM}[direction]
+	var target:=focus.find_valid_focus_neighbor(side)
+	if target:target.grab_focus()
+
 func _source_changed():
+	# A disconnect has no matching button-up. Never carry a pending install
+	# into keyboard control or into the hands of the next controller.
+	if bench and bench.device.begins_with("pad") and bench.device!="pad"+str(Profile.input_source.pad_id):
+		bench.cancel()
 	using_pad=Profile.pad_hint
+	pad_nav.reset()
+	_refresh_pad_legend()
 	if is_instance_valid(board) and board.has_method("refresh_hints"):board.refresh_hints()
 
 func _input(e):
 	if changing:return
+	if not foreground and (e is InputEventJoypadButton or e is InputEventJoypadMotion):
+		get_viewport().set_input_as_handled()
+		return
 	Profile.input_source.observe(e)
 	if pending_bay!="":
 		var dismiss:bool=e.is_action_pressed("ui_cancel") or (e is InputEventJoypadButton and e.pressed and e.button_index==JOY_BUTTON_B)
@@ -1293,9 +1382,10 @@ func _input(e):
 		return
 	if e is InputEventMouseMotion or e is InputEventMouseButton:
 		if e is InputEventMouseButton:models.idle_time=0.
-		_pointer_nav(true)
-	elif e is InputEventKey or e is InputEventJoypadButton or (e is InputEventJoypadMotion and absf(e.axis_value)>.25):
+		if not using_pad:_pointer_nav(true)
+	elif e is InputEventKey or (using_pad and (e is InputEventJoypadButton or e is InputEventJoypadMotion)):
 		_pointer_nav(false)
+		if using_pad:_restore_pad_focus()
 	if menu_audio and page not in HangarAudio.PAGES:menu_audio.navigation(e)
 	if page=="home" and more_panel.visible and e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT:
 		if not more_panel.get_global_rect().has_point(e.position) and not buttons.more.get_global_rect().has_point(e.position):
@@ -1306,7 +1396,7 @@ func _input(e):
 		if e.is_pressed() and not e.is_echo():act("details")
 		get_viewport().set_input_as_handled()
 		return
-	if page in ["workshop","touch_layout"] and board.handle(e):
+	if page in ["workshop","touch_layout","pad_monitor"] and board.handle(e):
 		get_viewport().set_input_as_handled()
 		return
 	if page in ["bay","look"] and e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_M:
@@ -1316,15 +1406,35 @@ func _input(e):
 	if bench.handle(e):
 		get_viewport().set_input_as_handled()
 		return
+	# Keep native D-pad navigation. The stick uses the same focus graph, but
+	# consumes all axis events so a held stick can't also fire built-in ui_*.
+	if e is InputEventJoypadMotion and e.axis in [JOY_AXIS_LEFT_X,JOY_AXIS_LEFT_Y]:
+		get_viewport().set_input_as_handled()
+		if using_pad and e.device==Profile.input_source.pad_id:
+			var direction:=pad_nav.step(e)
+			if direction:_move_pad(direction)
+		return
+	# Sliders handle keyboard arrows internally, but a joypad press can fall
+	# through to their +/- neighbours before the slider polls the held key.
+	if e is InputEventJoypadButton and e.button_index in [JOY_BUTTON_DPAD_LEFT,JOY_BUTTON_DPAD_RIGHT] and get_viewport().gui_get_focus_owner() is HSlider:
+		get_viewport().set_input_as_handled()
+		if e.pressed:_move_pad(KEY_LEFT if e.button_index==JOY_BUTTON_DPAD_LEFT else KEY_RIGHT)
+		return
 	if e.is_action_pressed("ui_cancel") or (e is InputEventJoypadButton and e.pressed and e.button_index==JOY_BUTTON_B):
 		get_viewport().set_input_as_handled()
 		act("back")
 		return
-	if page in ["settings","pilot","operations"]:
-		if e is InputEventKey and e.pressed and not e.echo and e.keycode in [KEY_Q,KEY_E]:
-			get_viewport().set_input_as_handled()
-			board.cycle(-1 if e.keycode==KEY_Q else 1)
-			return
+	if page=="home" and e is InputEventJoypadButton and e.button_index in [JOY_BUTTON_LEFT_SHOULDER,JOY_BUTTON_RIGHT_SHOULDER]:
+		get_viewport().set_input_as_handled()
+		if e.pressed and not more_panel.visible:
+			menu_audio.command(page,"routes")
+			show_page("routes","relay" if e.button_index==JOY_BUTTON_RIGHT_SHOULDER else "stage"+str(_campaign_stage()))
+		return
+	if page in ["settings","pilot","operations"] and e is InputEventKey and e.pressed and not e.echo and e.keycode in [KEY_Q,KEY_E]:
+		get_viewport().set_input_as_handled()
+		board.cycle(-1 if e.keycode==KEY_Q else 1)
+		return
+	if page in ["settings","pilot","operations","routes","explore"]:
 		if e is InputEventJoypadButton and e.pressed and e.button_index in [JOY_BUTTON_LEFT_SHOULDER,JOY_BUTTON_RIGHT_SHOULDER]:
 			get_viewport().set_input_as_handled()
 			board.cycle(-1 if e.button_index==JOY_BUTTON_LEFT_SHOULDER else 1)

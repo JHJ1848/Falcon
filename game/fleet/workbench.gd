@@ -480,9 +480,9 @@ func _manipulate(e:InputEvent):
 
 func _process(dt:float):
 	if not hub:return
-	if hub.using_pad and progress<0.:
-		var axis:Vector2=Profile.input_source.right_stick()
-		if axis.length()>.2:jig.orbit(axis*dt*2.7)
+	if hub.using_pad and hub.foreground and progress<0.:
+		var axis:=preload("res://controller.gd").shape(Profile.input_source.right_stick(),Profile.pad_deadzone,1)
+		if axis!=Vector2.ZERO:jig.orbit(axis*dt*2.7)
 	if _refresh_parked and hub.prefetch.ready_to_fit(frame):
 		hub.models.service(frame,1450)
 		_refresh_parked=not hub.models.ready_for(frame) and hub.models.parked!=null and hub.models.parked.airframe==frame

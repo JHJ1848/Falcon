@@ -14,7 +14,7 @@ var level:int
 func _ready():
 	if module!=Systems.SCHEDULER:return
 	for i in 2:
-		Badge.mount(self,frame,i,Rect2(44+i*100,23,86,86),"" if Profile.touch_ui else "QE"[i],level)
+		Badge.mount_loadout(self,frame,i,Rect2(44+i*100,23,86,86),level)
 
 static func comparison(frame:int,index:int,upgrade:bool)->Array:
 	var lv:int=Profile.software[frame][index]
@@ -29,7 +29,7 @@ static func comparison(frame:int,index:int,upgrade:bool)->Array:
 			var rows:=[]
 			for slot in 2:
 				var spec:Dictionary=Skills.KIT[frame*2+slot]
-				rows.append(Tuning.metric("QE"[slot]+" "+spec.title,"%.1f","s",Profile.logbook.skill_cooldown(frame,slot,lv),
+				rows.append(Tuning.metric(Badge.loadout_key(slot)+" "+spec.title,"%.1f","s",Profile.logbook.skill_cooldown(frame,slot,lv),
 					Profile.logbook.skill_cooldown(frame,slot,next) if upgrade else null))
 			return rows
 		_:

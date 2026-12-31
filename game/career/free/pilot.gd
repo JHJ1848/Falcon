@@ -84,8 +84,14 @@ func bank_response()->float:
 
 # Both the wheel and airborne integrators advance this plant exactly once.
 # A zero detent means idle. A/T is explicit and independent of the director.
+# Temporary retard while the left trigger is held. Do not alter the
+# chosen throttle trim or invent a braking force in the flight model.
+var retard:=0.
+
 func spool(dt:float,trigger:float,braked:=false):
 	var trim:=0. if braked else maxf(trigger,.72 if throttle_trim<0. else throttle_trim)
+	trim*=1.-retard
+	trigger*=1.-retard
 	fuel_ratio=endurance.ratio(self,dt)
 	if systems.thermal_lock:trim=minf(trim,.67)
 	# Energy is spent on lit, useful reheat. Holding the throttle with

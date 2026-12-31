@@ -90,6 +90,7 @@ def documents(with_updater=False):
         "](../../tools/", f"]({META['homepage']}/blob/v{VERSION}/tools/")
     docs = {
         "RELEASE.md": release.encode(), "试玩说明.txt": guide, "夜隼素材来源.md": credits.encode(),
+        "手柄指南.md": (ROOT / "tools/flight/GAMEPAD.md").read_bytes(),
         "装配与远航.md": (CAREER / "装配与远航.md").read_bytes(),
         "GODOT_LICENSES.txt": (CAREER / "GODOT_LICENSES.txt").read_bytes(),
         "audio.json": (CAREER / "audio.json").read_bytes(),

@@ -63,6 +63,7 @@ func _changed():
 func set_inspection(on:bool):
 	if inspecting==on:return
 	inspecting=on
+	display.pad_focus(on and Profile.pad_hint)
 	if on:
 		sensor_mode=0
 		game.flight_input.clear_pointer()
@@ -91,6 +92,16 @@ func panel_uv(screen_position:Vector2)->Vector2:
 	var projected:=Vector2(p.x,-p.y)*(Housing.FOCAL/plane)-Vector2(0.,Housing.EYE_RISE)
 	return (projected-Housing.DISPLAY.position)/Housing.DISPLAY.size
 
+func panel_button(button:int)->bool:
+	if not inspecting:return false
+	if button==JOY_BUTTON_B:
+		set_inspection(false)
+		return true
+	if display.navigate_panel(button):
+		_elapsed=1.
+		return true
+	return false
+
 func panel_input(e:InputEvent)->bool:
 	if not inspecting:return false
 	var mouse:=e is InputEventMouseButton
@@ -113,6 +124,7 @@ func press_at(at:Vector2)->bool:
 func advance(dt:float):
 	if not is_visible_in_tree(): return
 	controls.advance(game.pilot, dt)
+	if inspecting and (display.pad_slot>=0)!=Profile.pad_hint:display.pad_focus(Profile.pad_hint)
 	optics.update(self)
 	# The visor must track every head movement even when the LCD runs at 20 Hz.
 	var active:=sensor_mode if not (game.hide_instruments or game.paused or game.crash or game.pilot.failed or game.pilot.victory) else 0

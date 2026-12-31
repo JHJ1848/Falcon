@@ -126,14 +126,7 @@ func fill(key:String,stagger:float):
 	_consumed=false
 	_hold=0.
 	_look=0.
-	var frame:int=host.game.airframe
-	for i in _icons.size():
-		var badge:=_icons[i]
-		badge.visible=i<_linked.size()
-		if not badge.visible:continue
-		var index:int=_linked[i]
-		badge.equip(2*frame+index,Badge.grade(frame,index),"" if Profile.touch_ui else "QE"[index])
-		badge.place(Rect2(247.,208.-(_linked.size()-i)*53.,52.,52.))
+	sync_badges()
 	var stat:Array=Data.CARDS[target]
 	level=b.level(target)
 	maximum=Data.maximum(target)
@@ -168,13 +161,25 @@ func fill(key:String,stagger:float):
 	focus=0.
 	queue_redraw()
 
+func sync_badges():
+	var frame:int=host.game.airframe
+	for i in _icons.size():
+		var badge:=_icons[i]
+		badge.visible=i<_linked.size()
+		if not badge.visible:continue
+		var index:int=_linked[i]
+		var key:="" if Profile.touch_ui or Profile.touch_hint else "QE"[index]
+		if Profile.pad_hint:key=Profile.input_source.cap("RB" if index==0 else "R3")
+		badge.equip(2*frame+index,Badge.grade(frame,index),key)
+		badge.place(Rect2(247.,208.-(_linked.size()-i)*53.,52.,52.))
+
 func set_pin(value:bool):
 	locked=value
 	keeper.accessibility_name=L10n.ui("解锁" if locked else "锁定后刷新保留")
 	queue_redraw()
 
 func step(dt:float,fast:bool):
-	var active:bool=(host.aim==slot or keeper.is_hovered()) and host.can_choose()
+	var active:bool=(host.aim==slot or (keeper.is_hovered() and not Profile.pad_hint)) and host.can_choose()
 	if button_pressed and host.can_choose():
 		_hold+=dt
 		if _hold>=.39 and not _consumed:
@@ -183,7 +188,7 @@ func step(dt:float,fast:bool):
 			_consumed=true
 	else:_hold=0.
 	if host.aim!=slot:_peek=false
-	var examine:bool=not Profile.touch_hint and (is_hovered() or (has_focus() and active and (Profile.pad_hint or host.keyboard_focus)))
+	var examine:bool=not Profile.touch_hint and ((is_hovered() and not Profile.pad_hint) or (has_focus() and active and (Profile.pad_hint or host.keyboard_focus)))
 	_look=(_look+dt) if examine else 0.
 	var expanded:bool=host.can_choose() and (_peek or _look>.19)
 	if _expanded!=expanded:
@@ -237,6 +242,10 @@ func _draw():
 func _frame(chosen:bool,lean:Vector2):
 	var plate:=Rect2(Vector2.ZERO,BOX)
 	var power:=focus+float(chosen)
+	if Profile.pad_hint and host.can_choose() and has_focus():
+		# Independent of rarity tint and motion effects. Keep the selected
+		# card readable even with three identical grades or reduced motion.
+		F.shell(self,plate.grow(6.),Color("081620ef"),F.CYAN,21.,2.5)
 	if rank>=4 or power>.1:
 		F.glow(self,host.light,CENTER,BOX*1.46,Color(tint,.16+.19*power))
 	F.shell(self,Rect2(Vector2(3.,8.)-lean*4.,BOX),Color("030814dd"),Color("0a131fc9"),20.,3.)
@@ -310,16 +319,21 @@ func _type():
 	var bold:Font=host.bold
 	var body:Font=host.regular
 	var accent:Color=Color("ffb465") if rank==5 else tint
-	F.shell(self,Rect2(19.,15.,31.,26.),Color(tint,.1),Color(tint,.56),5.)
-	F.text(self,host.gauge,20,34,29,str(slot+1),17,tint,HORIZONTAL_ALIGNMENT_CENTER)
+	if Profile.pad_hint and host.can_choose() and has_focus():
+		F.shell(self,Rect2(19.,15.,31.,26.),F.CYAN,F.INK,5.)
+		F.text(self,bold,20,34,29,Profile.input_source.cap("A"),17,F.DARK,HORIZONTAL_ALIGNMENT_CENTER)
+	else:
+		F.shell(self,Rect2(19.,15.,31.,26.),Color(tint,.1),Color(tint,.56),5.)
+		F.text(self,host.gauge,20,34,29,str(slot+1),17,tint,HORIZONTAL_ALIGNMENT_CENTER)
 	for k in rank+1:
 		var at:=Vector2(68.+k*19.,27.)
 		var star:=Transform2D(0.,at)*_star
 		draw_colored_polygon(star,accent)
 		draw_polyline(star,Color(accent,.43),1.,true)
 	F.text(self,body,177,33,79,Data.SCHOOLS[record[Data.SCHOOL]],14,F.MUTED,HORIZONTAL_ALIGNMENT_RIGHT)
-	var color:=F.WARM if locked else (F.INK if keeper.is_hovered() else F.MUTED)
-	if locked or keeper.is_hovered():
+	var hover_lock:=keeper.is_hovered() and not Profile.pad_hint
+	var color:=F.WARM if locked else (F.INK if hover_lock else F.MUTED)
+	if locked or hover_lock:
 		F.shell(self,Rect2(266,12,35,32),Color(color,.14),Color(color,.63),5.)
 	F.lock(self,Vector2(283.,27.),locked,color)
 	draw_line(Vector2(21.,219.),Vector2(303.,219.),Color(tint,.3))

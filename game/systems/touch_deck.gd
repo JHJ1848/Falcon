@@ -38,7 +38,7 @@ func _ready():
 	hide()
 
 func _state()->String:
-	if not is_instance_valid(game) or game.leaving or not game.is_node_ready():return ""
+	if not is_instance_valid(game) or game.leaving or not game.is_node_ready() or Profile.pad_hint:return ""
 	if not game.classic:
 		if game.recording.active:return "review"
 		if game.photo.active:return "" if game.photo.saving else "photo"
@@ -49,6 +49,7 @@ func _state()->String:
 	return "flight" if game.flight_input.enabled else ""
 
 func clear():
+	if Profile.pad_hint:_latched=false
 	_paths.clear()
 	_stick_finger=-1
 	if _main.has("stick"):_base=_main.stick.get_center()
@@ -267,6 +268,10 @@ func _capture(at:Vector2,index:int)->String:
 
 func _input(event):
 	if not (event is InputEventScreenTouch or event is InputEventScreenDrag):return
+	if Profile.interrupted or game.leaving:return
+	if Profile.pad_hint and event is InputEventScreenTouch and event.pressed:
+		game.observe_device(event)
+		_process(0.)
 	if _mode=="" or _main.is_empty() or _state()!=_mode:return
 	game.observe_device(event)
 	var index:int=event.index

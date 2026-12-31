@@ -199,9 +199,19 @@ func handle(e:InputEvent):
 		match e.button_index:
 			JOY_BUTTON_B,JOY_BUTTON_START:close()
 			JOY_BUTTON_X:_cycle_camera()
-			JOY_BUTTON_A:playing=not playing
+			JOY_BUTTON_A:
+				if cursor>=_end():seek(0.)
+				playing=not playing
+			JOY_BUTTON_DPAD_LEFT:seek(cursor-.05)
+			JOY_BUTTON_DPAD_RIGHT:seek(cursor+.05)
+			JOY_BUTTON_DPAD_UP:rate=mini(rate+1,3)
+			JOY_BUTTON_DPAD_DOWN:rate=maxi(rate-1,0)
+			JOY_BUTTON_Y:chrome=not chrome
 			JOY_BUTTON_LEFT_SHOULDER:seek(cursor-4.)
 			JOY_BUTTON_RIGHT_SHOULDER:seek(cursor+4.)
+			JOY_BUTTON_RIGHT_STICK:_next_highlight()
+		if active:queue_redraw()
+		return
 	if e is InputEventMouseButton and e.pressed:
 		if e.button_index==MOUSE_BUTTON_LEFT and e.position.y>Layout.safe(size).end.y-105.:
 			var area:=Layout.safe(size)
@@ -220,16 +230,18 @@ func handle(e:InputEvent):
 		KEY_DOWN:rate=maxi(rate-1,0)
 		KEY_HOME:seek(0.)
 		KEY_H:chrome=not chrome
-		KEY_J:
-			if highlights.is_empty():seek(_end()-6.)
-			else:
-				_spot=posmod(_spot+1,highlights.size())
-				var item:Dictionary=highlights[_spot]
-				seek(item.t-item.lead)
-				_message=item.title
-				_stop=cursor+item.lead+2.
-				playing=true
+		KEY_J:_next_highlight()
 	if active:queue_redraw()
+
+func _next_highlight():
+	if highlights.is_empty():seek(_end()-6.)
+	else:
+		_spot=posmod(_spot+1,highlights.size())
+		var item:Dictionary=highlights[_spot]
+		seek(item.t-item.lead)
+		_message=item.title
+		_stop=cursor+item.lead+2.
+	playing=true
 
 func _process(dt):
 	if playing:
@@ -294,6 +306,6 @@ func _draw():
 	L10n.draw(self,bold,Vector2(59.,y+35.),label,HORIZONTAL_ALIGNMENT_LEFT,476.,17,INK)
 	var help:="Space  "+("暂停" if playing else "播放")+"     C  镜头     J  精彩片段     ← →  跳转     ↑ ↓  倍速     Esc  返回"
 	if Profile.touch_hint:help="轻触进度条跳转     轻触精彩查看关键时刻"
-	elif Profile.pad_hint:help="A  播放 / 暂停    X  镜头    LB / RB  跳转    B  返回"
+	elif Profile.pad_hint:help="A  播放 / 暂停    X  镜头    LB / RB  跳转    R3  精彩    B  返回"
 	L10n.draw(self,regular,Vector2(469.,y+35.),Profile.binding_hint(help),HORIZONTAL_ALIGNMENT_RIGHT,w-410.,16,MUTED)
 	if cursor<_stop and not _message.is_empty():L10n.draw(self,bold,Vector2(0.,71.),_message,HORIZONTAL_ALIGNMENT_CENTER,area.size.x,25,AMBER)

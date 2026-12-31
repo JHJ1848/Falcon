@@ -128,20 +128,30 @@ func close():
 	game.hud.queue_redraw()
 
 func _process(dt):
+	if Profile.interrupted:return
 	var speed:=minf(dt,.087)*(0.33 if Input.is_key_pressed(KEY_SHIFT) else 1.)
 	var motion:=Input.get_vector("ui_left","ui_right","ui_down","ui_up")
 	var zoom:=float(Input.is_key_pressed(KEY_Q))-float(Input.is_key_pressed(KEY_E))
 	var tilt:=float(Input.is_key_pressed(KEY_A))-float(Input.is_key_pressed(KEY_D))
+	var stick:=Vector2.ZERO
+	if Profile.pad_hint:
+		var pad=game.controller
+		var axes:Vector4=pad.axes()
+		stick=Vector2(axes.x,axes.y)
+		motion=pad.look()*Profile.pad_look_speed
+		zoom+=pad.brake()-axes.w
+		tilt+=float(Input.is_joy_button_pressed(pad.device,JOY_BUTTON_LEFT_SHOULDER))-float(Input.is_joy_button_pressed(pad.device,JOY_BUTTON_RIGHT_SHOULDER))
 	if free_lens:
 		var travel:=float(Input.is_key_pressed(KEY_S))-float(Input.is_key_pressed(KEY_W))
-		var stride:Vector3=game.cam.basis*Vector3(-tilt,0.,travel)+Vector3.UP*zoom
+		var stride:Vector3=game.cam.basis*Vector3(stick.x-tilt,0.,travel-stick.y)+Vector3.UP*zoom
 		var pace:=96. if Input.is_key_pressed(KEY_SHIFT) else (2.2 if Input.is_key_pressed(KEY_CTRL) else 17.)
 		if stride.length_squared()>.001 or motion.length_squared()>.001:
 			eye+=stride.limit_length(1.)*pace*minf(dt,.087)
 			yaw-=motion.x*minf(dt,.087)*1.36
 			pitch+=motion.y*minf(dt,.087)*1.15
 			place()
-	elif motion.length_squared()>0. or zoom!=0. or tilt!=0.:
+	elif motion.length_squared()>0. or zoom!=0. or tilt!=0. or stick!=Vector2.ZERO:
+		pan=(pan+stick*speed*.49).clamp(Vector2(-.67,-.4),Vector2(.67,.4))
 		yaw+=motion.x*speed*1.26
 		pitch+=motion.y*speed*1.15
 		fov+=zoom*speed*33.
@@ -169,6 +179,9 @@ func handle(e:InputEvent):
 			JOY_BUTTON_B,JOY_BUTTON_START:close()
 			JOY_BUTTON_A:capture()
 			JOY_BUTTON_Y:reset_lens()
+			JOY_BUTTON_X:switch_lens()
+			JOY_BUTTON_DPAD_UP:guide=not guide;queue_redraw()
+			JOY_BUTTON_DPAD_DOWN:chrome=not chrome;queue_redraw()
 	if e is InputEventMouseButton:
 		if e.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:_drag=e.button_index if e.pressed else 0
 		elif e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
@@ -231,5 +244,7 @@ func _draw():
 	var text:="F 自由镜头   左拖 环绕   右拖 构图   滚轮 远近   Q/E 视角   A/D 旋转   G 网格   R 复位   H 隐藏   Enter 拍照   Esc 返回"
 	if free_lens:text="F 环绕   WASD 移动   Q/E 升降   Shift 快   Ctrl 慢   拖动 转向   滚轮 变焦   G 网格   H 隐藏   Enter 拍照   Esc 返回"
 	if Profile.touch_hint:text="单指环绕     双指缩放     轻触拍照保存画面"
-	elif Profile.pad_hint:text="A  拍照    Y  复位    B  返回"
+	elif Profile.pad_hint:
+		text="右摇杆  环顾    LT / RT  变焦    X  镜头    A  拍照    Y  复位    B  返回"
+		if free_lens:text="左摇杆  移动    右摇杆  环顾    LT / RT  升降    X  镜头    A  拍照    B  返回"
 	L10n.draw(self,regular,Vector2(left+198,y+34),Profile.binding_hint(text),HORIZONTAL_ALIGNMENT_RIGHT,w-220,16,INK)

@@ -87,6 +87,13 @@ var grade := 1
 var sway := true
 var fullscreen := false
 var invert_y := false
+var pad_deadzone := .15
+var pad_curve := 1
+var pad_look_speed := 1.
+var pad_vibration := true
+var pad_labels:int:
+	get:return input_source.label_style
+	set(value):input_source.label_style=value if value>=0 and value<InputSource.LABEL_STYLES.size() else 0
 # Stable numeric IDs keep the original mouse feel on existing saves.
 enum Steering { DIRECT, KEYBOARD, DRAG }
 var steering_mode := Steering.DIRECT
@@ -137,6 +144,9 @@ func _activity(what:int):
 
 func _input(event:InputEvent):
 	if not interrupted:input_source.observe(event)
+	elif event is InputEventJoypadButton or event is InputEventJoypadMotion:
+		# Stop built-in UI navigation on the unfocused window too.
+		get_viewport().set_input_as_handled()
 
 func _empty_record() -> Dictionary:
 	return {"mask": 0, "time": 0.0, "score": 0, "runs": 0, "distance": 0.0}
@@ -206,6 +216,11 @@ func _reset_defaults() -> void:
 	sway = true
 	fullscreen = false
 	invert_y = false
+	pad_deadzone = .15
+	pad_curve = 1
+	pad_look_speed = 1.
+	pad_vibration = true
+	pad_labels = 0
 	steering_mode = Steering.DIRECT
 	music_level = 7
 	fx_level = 8
@@ -263,6 +278,17 @@ func _load_pilot(path: String) -> void:
 	fullscreen = _safe_bool(cfg.get_value("pilot","fullscreen",false),false)
 	sway = _safe_bool(cfg.get_value("pilot","sway",true),true)
 	invert_y = _safe_bool(cfg.get_value("pilot","invert_y",false),false)
+	# An invalid controller setting should restore a usable baseline, not an extreme.
+	var deadzone:=_clean_float(cfg.get_value("pilot","pad_deadzone",pad_deadzone),pad_deadzone)
+	var look_speed:=_clean_float(cfg.get_value("pilot","pad_look_speed",pad_look_speed),pad_look_speed)
+	var curve:Variant=cfg.get_value("pilot","pad_curve",pad_curve)
+	var vibration:Variant=cfg.get_value("pilot","pad_vibration",pad_vibration)
+	if deadzone>=.05 and deadzone<=.30:pad_deadzone=deadzone
+	if look_speed>=.5 and look_speed<=1.5:pad_look_speed=look_speed
+	if curve is int and curve in [0,1,2]:pad_curve=curve
+	if vibration is bool:pad_vibration=vibration
+	var labels:Variant=cfg.get_value("pilot","pad_labels",0)
+	if labels is int:pad_labels=labels
 	assist = _safe_bool(cfg.get_value("pilot","assist",true),true)
 	cockpit_mode = clampi(_safe_int(cfg.get_value("pilot","cockpit_mode",0),0),0,1)
 	quick_start = _safe_bool(cfg.get_value("pilot","quick_start",false),false)
@@ -448,7 +474,7 @@ func save_to(path: String) -> bool:
 	for key in ["credits", "active", "muted", "still", "selected", "shake", "speed_lens", "hold_pitch", "cockpit_mode", "ghost", "music", "paint", "graphics", "resolution", "fps_cap", "fps_meter", "vsync", "guides", "course_aids", "hud_layout", "grade", "sway", "fullscreen", "invert_y", "steering_mode", "music_level", "fx_level", "free_variant", "survey"]:
 		cfg.set_value("pilot", key, get(key))
 	cfg.set_value("pilot", "assist", assist)
-	for key in ["hud_size","hud_opacity","interface_language","voice_language","subtitle_language"]:
+	for key in ["hud_size","hud_opacity","interface_language","voice_language","subtitle_language","pad_deadzone","pad_curve","pad_look_speed","pad_vibration","pad_labels"]:
 		cfg.set_value("pilot",key,get(key))
 	cfg.set_value("touch","sweep_toggle",sweep_toggle)
 	cfg.set_value("touch","layout",Layout.clean(touch_layout))

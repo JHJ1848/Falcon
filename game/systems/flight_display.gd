@@ -45,13 +45,7 @@ func _ready():
 	if not Profile.touch_ui and not Profile.hud_off:
 		model=Stick.new()
 		add_child(model)
-	if not Profile.touch_ui:
-		for i in 2:
-			var badge:=Badge.new()
-			add_child(badge)
-			badge.hide()
-			badge.watch(true)
-			badges.append(badge)
+	if not Profile.touch_ui:_create_badges()
 	add_child(mask)
 	mask.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mask.mouse_filter=MOUSE_FILTER_IGNORE
@@ -61,13 +55,20 @@ func _ready():
 	mask.material=shader
 	hide()
 
+func _create_badges():
+	for i in 2:
+		var badge:=Badge.new()
+		add_child(badge)
+		badge.hide()
+		badge.watch(true)
+		badges.append(badge)
+
 func _unhandled_input(event:InputEvent):
-	if not is_visible_in_tree() or Profile.touch_ui or not game.flight_input.enabled:return
+	if not is_visible_in_tree() or (Profile.touch_ui and not Profile.pad_hint) or not game.flight_input.enabled:return
 	var key:bool = event is InputEventKey and event.keycode==KEY_F4 and not event.alt_pressed
 	var mouse:bool = event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_MIDDLE
 	var pad:bool = event is InputEventJoypadButton and event.button_index==JOY_BUTTON_LEFT_STICK
 	if not (key or mouse or pad) or not event.is_pressed() or event.is_echo():return
-	if pad:game.controller.device=event.device
 	drawer_open=not drawer_open
 	get_viewport().set_input_as_handled()
 
@@ -85,7 +86,7 @@ func sample():
 	thrust=game.flight_input.boost or game.pilot.burn_command
 	if game.airfield and game.airfield.time<time:_mode_until=0.
 	time=game.airfield.time if game.airfield else game.pilot.clock
-	if not Profile.touch_ui and not Profile.hud_off:
+	if (not Profile.touch_ui or Profile.pad_hint) and not Profile.hud_off:
 		if _auto!=game.pilot.computer.enabled:
 			_auto=game.pilot.computer.enabled
 			_mode_until=time+1.9
@@ -102,7 +103,10 @@ func sample():
 	queue_redraw()
 
 func _skills():
-	if badges.is_empty():return
+	if Profile.touch_ui and not Profile.pad_hint:
+		for badge in badges:badge.hide()
+		return
+	if badges.is_empty():_create_badges()
 	var offset:=smoothstep(0.,1.,slide)
 	var live:bool=game.skills_available() and not Profile.hud_off
 	if game.viewmode==4 and Profile.steering_mode==Profile.Steering.DIRECT and not drawer_open and slide<=.01:live=false
@@ -110,7 +114,10 @@ func _skills():
 		var badge:=badges[slot]
 		badge.visible=live
 		if not live:continue
-		badge.live(game.pilot,game.airframe,slot,"QE"[slot])
+		var key:String="QE"[slot]
+		if Profile.pad_hint:
+			key=game.pad_controls.skill_cap(slot)
+		badge.live(game.pilot,game.airframe,slot,key)
 		var small:=Vector2(size.x-147.+slot*60.,size.y*.565 if game.viewmode==4 else size.y-163.)
 		var console:=Vector2(size.x-198.,size.y*.5+86.+slot*43.)
 		var d:=lerpf(54.,42.,offset)
@@ -184,7 +191,7 @@ func _draw():
 	if game.airfield and game.airfield.phase==game.airfield.Phase.FLIGHT:
 		if game.viewmode!=4:director.paint(self,game.pilot,goal)
 		_endurance(game.pilot)
-	if Profile.touch_ui:return
+	if Profile.touch_ui and not Profile.pad_hint:return
 	_pointer()
 	var offset:=smoothstep(0.,1.,slide)
 	if compact and game.airfield and game.airfield.phase==game.airfield.Phase.FLIGHT:_flight_data(game.pilot)

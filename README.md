@@ -4,13 +4,13 @@
 
 ![夜隼 Falcon，从甲板起飞，越过雪线。](reference/release/launch.png)
 
-**v0.1.1 正式版**　[下载游戏](https://github.com/JHJ1848/Falcon/releases/tag/v0.1.1) · [更新与安装](reference/release/RELEASE.md) · [装配与远航](reference/career/装配与远航.md) · [操作与存档](reference/career/试玩说明.txt) · [开发者名片](reference/release/developer.png)
+**v0.2.0 桌面正式版**　[下载游戏](https://github.com/JHJ1848/Falcon/releases/tag/v0.2.0) · [更新与安装](reference/release/RELEASE.md) · [装配与远航](reference/career/装配与远航.md) · [操作与存档](reference/career/试玩说明.txt) · [开发者名片](reference/release/developer.png)
 
 想先试七槽玄鳐，打开战机列表，点击玄鳐模型，再按 **M** 模拟装配。试装不扣款，退出即清空。
 
-**安卓手机**　[下载 ARM64 完整游戏 APK](https://github.com/JHJ1848/Falcon/releases/download/v0.1.1/Nightfalcon-v0.1.1-Android-arm64-preview.apk)。已装 v0.1.0 可在「更多 → 更新中心」升级，保留原应用和存档。v0.1.1 修复断电后续传的文件末尾补零问题，改进桌面更新前的音频释放。
+**桌面端升级**　请在 [v0.2.0 发布页](https://github.com/JHJ1848/Falcon/releases/tag/v0.2.0) 手动下载。退出游戏，Windows 安装版运行 [Setup](https://github.com/JHJ1848/Falcon/releases/download/v0.2.0/Nightfalcon-v0.2.0-Windows-x86_64-Setup.exe) 覆盖原目录。便携版完整解压到新目录。保留现有存档，不要把试玩版的 PCK 混入正式目录。
 
-**从 RC.2 升级**　旧版没有在线更新入口。退出游戏，Windows 安装版用 [Setup](https://github.com/JHJ1848/Falcon/releases/download/v0.1.1/Nightfalcon-v0.1.1-Windows-x86_64-Setup.exe) 在原目录覆盖安装，Android 用 [ARM64 预览 APK](https://github.com/JHJ1848/Falcon/releases/download/v0.1.1/Nightfalcon-v0.1.1-Android-arm64-preview.apk) 直接更新，保留原有应用数据。便携版完整解压到新目录。从 v0.1.0 起，主菜单右上角 **更多 → 更新中心** 可以检查新版本、查看日志、下载和安装。
+**安卓手机**　[下载 v0.1.1 ARM64 预览版](https://github.com/JHJ1848/Falcon/releases/download/v0.1.1/Nightfalcon-v0.1.1-Android-arm64-preview.apk)。当前 Android 预览版与本次桌面版版本不同，请保留原应用和数据。
 
 ## 第一次起飞
 
@@ -27,6 +27,8 @@ Windows 10/11 x64 提供安装版与便携版。Windows 程序尚无发行商代
 **设置 → 画面 → 飞行仪表** 默认「标准」。「极简」在平稳巡航时淡出常规读数，「专业」增加姿态刻度与飞行数据，「关闭」保留触控、单独开启的帧率计和无线电字幕。到 **设置 → HUD / 触控** 调整尺寸和透明度。飞行中按 F4、鼠标中键或手柄左摇杆（L3）展开侧栏，再按一次收起。H 可临时隐藏或恢复仪表。
 
 **设置 → 语言** 可分别选择界面、无线电语音和字幕。界面默认跟随系统，语音和字幕默认跟随界面。想听英文空管又保留中文提示，可选择「简体中文 / English / 中文」。字幕也可以单独关闭。
+
+**使用手柄** · 首页按 LB 选主线航线，RB 看无限接力，A 确认。通关任意一条生涯航线后解锁接力。进入 **设置 → 手柄** 可测试按键、摇杆与扳机，调整死区、曲线、环顾速度、俯仰反转、振动和按键标识。飞行时长按 Back / View 查看快捷操作。详见 [手柄指南与测试方法](tools/flight/GAMEPAD.md)。
 
 主菜单左上角点当前机型进入「战机列表」。右上角「更多」可查看余额、航线进度、发动机试车、更新中心和关于页面。按 Esc 或点右上角暂停，可以打开「玩法与操控」或「系统设置」。
 

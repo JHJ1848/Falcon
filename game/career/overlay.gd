@@ -14,6 +14,9 @@ const LABELS = {
 }
 var buttons := {}
 var pane:Panel
+var _focus_order:Array=[]
+var _last_focus:String
+var _hint_updates:Array[Callable]=[]
 var draft
 var pause_rail:=false
 const RAIL_ICONS = {"resume":"play", "settings":"gear", "guide":"control", "retry":"cycle",
@@ -27,6 +30,23 @@ func _ready():
 	gauge=game.hud.gauge
 	hide()
 	resized.connect(_layout)
+	Profile.input_source.changed.connect(_source_changed)
+	# The parent becomes visible before its buttons when a replay closes.
+	visibility_changed.connect(_restore_focus,CONNECT_DEFERRED)
+
+func _source_changed():
+	for refresh in _hint_updates:refresh.call()
+	_restore_focus()
+
+func _watch_hint(refresh:Callable):
+	_hint_updates.append(refresh)
+	refresh.call()
+
+func _device_hint(field:Label,keyboard:String,pad:String,touch:String=""):
+	_watch_hint(func():
+		var value:=pad if Profile.pad_hint else (touch if Profile.touch_hint else keyboard)
+		field.visible=not value.is_empty()
+		L10n.assign(field,Profile.binding_hint(value)))
 
 func _draw():
 	if draft and draft.visible:return
@@ -52,6 +72,9 @@ func _layout():
 func close_panel():
 	hide()
 	if draft:draft.dismiss()
+	_focus_order.clear()
+	_last_focus=""
+	_hint_updates.clear()
 	buttons.clear()
 	pause_rail=false
 	if pane:
@@ -71,14 +94,13 @@ func _open(height:int, symbol:String, heading:String, detail:String, accent:Colo
 	queue_redraw()
 	_icon(pane, symbol, 36, 27, 26, accent)
 	_label(pane,74,25,360,30,"经典飞行" if game.classic else route_name(game.stage),17,accent,bold)
-	if compact and symbol=="pause":
-		_button("fold","收起说明",592,13,126,48)
-	elif symbol not in ["pause","gear"]:
+	if symbol not in ["pause","gear"]:
 		_label(pane, 460, 25, 258, 30, str(game.stage.area) if not game.stage.relay else "无限接力", 16, MUTED, regular, HORIZONTAL_ALIGNMENT_RIGHT)
 	_label(pane, 34, 62, 452, 59, heading, 37, INK, bold)
-	_label(pane, 36, 124, INNER, 30, detail, 17, MUTED)
+	var description:=_label(pane, 36, 124, INNER, 30, detail, 17, MUTED)
 	pane.modulate.a = .33
 	create_tween().bind_node(pane).tween_property(pane, "modulate:a", 1., .17).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	return description
 
 func _place(parent:Control, widget:Control, x:float, y:float, w:float, h:float):
 	widget.position = Vector2(x, y)
@@ -86,7 +108,7 @@ func _place(parent:Control, widget:Control, x:float, y:float, w:float, h:float):
 	widget.mouse_filter = MOUSE_FILTER_IGNORE
 	parent.add_child(widget)
 
-func _label(parent:Control, x:float, y:float, w:float, h:float, value:String, pt:int, col:Color = INK, font:Font = null, align:int = HORIZONTAL_ALIGNMENT_LEFT):
+func _label(parent:Control, x:float, y:float, w:float, h:float, value:String, pt:int, col:Color = INK, font:Font = null, align:int = HORIZONTAL_ALIGNMENT_LEFT)->Label:
 	var label := Label.new()
 	label.clip_text = true
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -96,6 +118,7 @@ func _label(parent:Control, x:float, y:float, w:float, h:float, value:String, pt
 	label.add_theme_color_override("font_color", col)
 	_place(parent, label, x, y, w, h)
 	L10n.assign(label,value)
+	return label
 
 func _icon(parent:Control, id:String, x:float, y:float, side:float, color:Color):
 	var icon := TextureRect.new()
@@ -133,6 +156,7 @@ func _button(id:String, caption:String, x:float, y:float, w:float, h:float, prim
 	b.mouse_default_cursor_shape = CURSOR_POINTING_HAND
 	ScoreAudio.bind_hover(b)
 	b.pressed.connect(_activate.bind(id))
+	b.focus_entered.connect(func():_last_focus=id)
 	buttons[id] = b
 	return b
 
@@ -169,6 +193,7 @@ func _actions(ids:Array):
 	_focus_ring(order)
 
 func _focus_ring(ids:Array):
+	_focus_order=ids.duplicate()
 	for i in ids.size():
 		var b:Button = buttons[ids[i]]
 		var prev := b.get_path_to(buttons[ids[i - 1]])
@@ -179,7 +204,52 @@ func _focus_ring(ids:Array):
 		b.focus_neighbor_bottom = following
 		b.focus_next = following
 		b.focus_previous = prev
+	var legend:=_label(pane,14,pane.size.y-29,pane.size.x-28,22,"",14,MUTED,regular,HORIZONTAL_ALIGNMENT_CENTER)
+	var hint:="左摇杆 / 十字键  选择    A  确认    B  返回"
+	if not game.classic and game.result_shown and not game.operation and not game.stage.get("shadow",false):
+		hint="左摇杆 / 十字键  选择    A  确认    X  回放    B  返回"
+	_device_hint(legend,"",hint)
 	buttons[ids[0]].grab_focus()
+
+func _restore_focus():
+	if not Profile.pad_hint or not is_visible_in_tree() or not pane:return
+	if get_viewport().gui_get_focus_owner() in buttons.values():return
+	var last:Button=buttons.get(_last_focus)
+	if last and last.is_visible_in_tree() and not last.disabled and last.focus_mode!=FOCUS_NONE:last.grab_focus()
+	else:pad_move(KEY_DOWN)
+
+# Resolve only this panel's enabled controls. The pause rail and the row of
+# report actions loop in either axis. Grids keep the nearest column.
+func pad_move(key:int)->bool:
+	if not pane or not is_visible_in_tree() or key not in [KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN]:return false
+	var rows:={}
+	var first:Button
+	for id in _focus_order:
+		var b:Button=buttons[id]
+		if b.disabled or not b.is_visible_in_tree() or b.focus_mode==FOCUS_NONE:continue
+		if not first:first=b
+		var y:=b.position.y
+		if not rows.has(y):rows[y]=[]
+		rows[y].append(b)
+	if not first:return false
+	var current:=get_viewport().gui_get_focus_owner()
+	if not current or not rows.has(current.position.y) or current not in rows[current.position.y]:
+		first.grab_focus()
+		return true
+	var direction:=-1 if key in [KEY_LEFT,KEY_UP] else 1
+	var row:Array=rows[current.position.y]
+	if rows.size()==1 or (key in [KEY_LEFT,KEY_RIGHT] and row.size()>1):
+		row[posmod(row.find(current)+direction,row.size())].grab_focus()
+	else:
+		var levels:=rows.keys()
+		levels.sort()
+		var next_y=levels[posmod(levels.find(current.position.y)+direction,levels.size())]
+		var x:=current.get_rect().get_center().x
+		var target:Button=rows[next_y][0]
+		for b:Button in rows[next_y]:
+			if absf(b.get_rect().get_center().x-x)<absf(target.get_rect().get_center().x-x):target=b
+		target.grab_focus()
+	return true
 
 func _metric(x:int, y:int, title:String, value:String, width:int = 161, color:Color = INK):
 	_label(pane, x, y, width, 26, title, 15, MUTED)
@@ -240,7 +310,6 @@ func show_pause(expanded:=false):
 	var title:String=tasks.TITLES[Profile.operation] if game.operation else route_name(stage)
 	if game.relay_drive:
 		actions.insert(1,"build")
-		goal="更多 · 构筑    /    局内强化保留至本次返航" if Profile.touch_hint else "B   构筑图谱     /     局内强化保留至本次返航"
 	pause_actions(expanded,title,stopwatch(game.pilot.clock,true),actions,goal)
 
 func prepare_relay():
@@ -357,5 +426,6 @@ func show_operation(data:Dictionary):
 	var tag:String="首次达成" if data.get("first",false) else ("刷新最佳" if data.get("best",false) else "挑战记录已更新")
 	if not data.won:tag=task.GOALS[id]
 	_label(pane,36,274,500,32,tag,16,MUTED)
-	_label(pane,526,274,191,32,"F3    精彩回放",16,SKY,bold,HORIZONTAL_ALIGNMENT_RIGHT)
+	var replay:=_label(pane,526,274,191,32,"",16,SKY,bold,HORIZONTAL_ALIGNMENT_RIGHT)
+	_device_hint(replay,"F3    精彩回放","X    精彩回放")
 	_actions(["retry","operations","bay","home"])

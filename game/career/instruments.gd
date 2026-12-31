@@ -235,7 +235,7 @@ func _airspace_prompt(p) -> String:
 func _plan(p,stage:Dictionary,run,height:float)->String:
 	var pad:bool=Profile.pad_hint
 	var recover:String=game.flight_input.rotate_hint()+"   紧急拉起"
-	if game.demo:return "航线演示    ·    轻触开始驾驶" if Profile.touch_hint else ("航线演示     Y   接管重飞" if pad else "航线演示     R   接管重飞")
+	if game.demo:return "航线演示    ·    轻触开始驾驶" if Profile.touch_hint else ("航线演示     A   接管重飞" if pad else "航线演示     R   接管重飞")
 	if p.computer.pullup>0.:return "地形保护   ↑   自动拉起"
 	if p.stalling:return "失速    ·    放低机头，恢复油门"
 	if height<5.5:return recover+"    近地警告"
@@ -248,7 +248,9 @@ func _plan(p,stage:Dictionary,run,height:float)->String:
 		return game.flight_input.hint(p.computer.enabled)
 	if Profile.guides>0 and p.actual.distance_to(p.destination)<550.:
 		return "终点范围    %d m    ·    任意方向进入"%Course.FINISH_RADIUS
-	if not compact and p.throttle_trim>=0.:return "手动油门  %d%%    T   自动巡航"%roundi(p.throttle_trim*100.)
+	if not compact and p.throttle_trim>=0.:
+		var trim:="手动油门  %d%%    Back + L3   自动巡航" if pad else "手动油门  %d%%    T   自动巡航"
+		return trim%roundi(p.throttle_trim*100.)
 	return ""
 
 func _prompts(p, stage:Dictionary, run, height:float):

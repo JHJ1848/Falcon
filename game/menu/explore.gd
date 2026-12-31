@@ -11,6 +11,8 @@ var captions:Array[Label]=[]
 var heading:Label
 var base_name:Label
 var launch:Button
+var radio_hint:Label
+var reward:=""
 
 func key_for(id:int)->String:
 	return "variant"+str(id)
@@ -35,9 +37,9 @@ func setup(menu):
 			make_card(region*3+moment,x+131*moment)
 	hub.icon(self,"target",1068,50,22,22,hub.AMBER)
 	hub.label(self,1103,38,131,46,"已打卡   %d / 9"%found,17,hub.INK,hub.bold,HORIZONTAL_ALIGNMENT_RIGHT)
-	var radio="更多 · 呼叫" if Profile.touch_hint else ("按下右摇杆   侦听呼叫" if hub.using_pad else "J  侦听呼叫     /     I  返航着陆")
-	var reward="首次打卡  +%d CR     ·     "%Profile.EXPLORE_PAY if found<9 else ""
-	hub.label(self,47,516,772,32,reward+radio,16,hub.MUTED)
+	reward="首次打卡  +%d CR     ·     "%Profile.EXPLORE_PAY if found<9 else ""
+	radio_hint=hub.label(self,47,516,772,32,"",16,hub.MUTED)
+	refresh_hints()
 	for i in cards.size():
 		var b=cards[i]
 		b.focus_neighbor_left=b.get_path_to(cards[posmod(i-1,9)])
@@ -48,6 +50,13 @@ func setup(menu):
 	launch.focus_neighbor_left=launch.get_path_to(hub.buttons.back)
 	hub.buttons.back.focus_neighbor_right=hub.buttons.back.get_path_to(launch)
 	preview(clampi(Profile.free_variant,0,8))
+
+func refresh_hints():
+	var radio="更多 · 呼叫" if Profile.touch_hint else ("按下右摇杆   侦听呼叫" if hub.using_pad else "J  侦听呼叫     /     I  返航着陆")
+	L10n.assign(radio_hint,reward+radio)
+
+func cycle(direction:int):
+	cards[posmod(selected+3*direction,cards.size())].grab_focus()
 
 func survey_count(region:int)->int:
 	var mask=int(Profile.survey[region])

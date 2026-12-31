@@ -39,6 +39,7 @@ func _unhandled_key_input(e):
 	super._unhandled_key_input(e)
 
 func _unhandled_input(e):
+	if Profile.interrupted:return
 	if not overlay.visible and not pilot.failed and e is InputEventJoypadButton and e.pressed:
 		if e.button_index==JOY_BUTTON_RIGHT_SHOULDER:
 			action("cycle")

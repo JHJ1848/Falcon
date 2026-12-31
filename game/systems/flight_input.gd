@@ -88,6 +88,9 @@ func clear_pointer():
 
 func handle(event:InputEvent):
 	if not enabled:return
+	# Discard emulated drags and sub-threshold mouse jitter while the pad
+	# has control. A deliberate mouse event has already changed the source.
+	if event is InputEventMouse and Profile.pad_hint:return
 	var scheme:int=Profile.steering_mode
 	if event is InputEventMouse and Profile.touch_ui:
 		if event.device==InputEvent.DEVICE_ID_EMULATION or not Profile.Layout.preview.is_empty():return
@@ -134,13 +137,14 @@ func _wasd()->Vector2:
 	return Vector2(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),
 		int(Input.is_key_pressed(KEY_W))-int(Input.is_key_pressed(KEY_S)))
 
-func glance(cam:Camera3D,mode:int,at:Vector3,terrain,dt:float,survey:=false,focus:=0.)->Basis:
+func glance(cam:Camera3D,mode:int,at:Vector3,terrain,dt:float,survey:=false,focus:=0.,pad_view:=Vector2.ZERO)->Basis:
 	var target:=Vector2.ZERO
 	if enabled:
-		target=touch_look
+		target=pad_view if Profile.pad_hint else touch_look
 		if Profile.steering_mode==Profile.Steering.DIRECT or Input.is_key_pressed(KEY_ALT):target+=_wasd()
 	if focus>0.:target=target.lerp(Vector2(0.,-1.),focus)
-	look=look.lerp(target,1.-exp(-minf(dt,.1)*9.5))
+	var pace:float=Profile.pad_look_speed if Profile.pad_hint and focus<=0. else 1.
+	look=look.lerp(target,1.-exp(-minf(dt,.1)*9.5*pace))
 	if look.length_squared()<.000001:return Basis.IDENTITY
 	var yaw:float=-look.x*deg_to_rad(104. if survey else 48. if mode==4 else 33.)
 	var pitch:float=look.y*deg_to_rad(78. if survey else lerpf(28.,30.5,focus) if mode==4 else 14.)

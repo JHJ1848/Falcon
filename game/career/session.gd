@@ -73,6 +73,7 @@ func _ready():
 	overlay = create_panel()
 	overlay.game = self
 	panels.add_child(overlay)
+	pad_controls.watch(overlay)
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	photo=preload("res://career/photo.gd").new()
 	photo.game=self
@@ -392,6 +393,26 @@ func _switch_driver():
 	if not paused and not overlay.visible:
 		use_system(KEY_F1)
 
+func cockpit_action(key:int):
+	if viewmode!=4 or paused or overlay.visible or pilot.failed or pilot.victory:return
+	if key==KEY_F6:
+		Profile.cockpit_mode=1-Profile.cockpit_mode
+		Profile.persist()
+		return
+	if key==KEY_F7 and Profile.cockpit_mode!=0:
+		Profile.cockpit_mode=0
+		Profile.persist()
+	if not is_instance_valid(deck) or deck.mode!=Profile.cockpit_mode or not deck.visible:update_pose()
+	if not is_instance_valid(deck):return
+	match key:
+		KEY_F7:deck.cycle_sensor()
+		KEY_F8:deck.cycle_layout()
+		KEY_F9:deck.set_inspection(not deck.inspecting)
+		KEY_F10:
+			cockpit_aviation=not cockpit_aviation
+			deck.display.aviation=cockpit_aviation
+			deck.display.queue_redraw()
+
 func _unhandled_key_input(e):
 	if not e.pressed or e.echo or leaving or transition: return
 	if flight_input.enabled and not paused and not overlay.visible:
@@ -423,25 +444,8 @@ func _unhandled_key_input(e):
 			if not overlay.visible and not pilot.failed:cycle_camera()
 		KEY_TAB:
 			if not overlay.visible and not pilot.failed:viewmode=0 if viewmode==4 else 4
-		KEY_F7,KEY_F8,KEY_F9,KEY_F10:
-			if viewmode!=4 or paused or overlay.visible or pilot.failed or pilot.victory:return
-			if e.keycode==KEY_F7 and Profile.cockpit_mode!=0:
-				Profile.cockpit_mode=0
-				Profile.persist()
-			if not is_instance_valid(deck) or deck.mode!=Profile.cockpit_mode or not deck.visible:update_pose()
-			if not is_instance_valid(deck):return
-			match e.keycode:
-				KEY_F7:deck.cycle_sensor()
-				KEY_F8:deck.cycle_layout()
-				KEY_F9:deck.set_inspection(not deck.inspecting)
-				KEY_F10:
-					cockpit_aviation=not cockpit_aviation
-					deck.display.aviation=cockpit_aviation
-					deck.display.queue_redraw()
-		KEY_F6:
-			if viewmode==4 and not paused and not overlay.visible and not pilot.failed:
-				Profile.cockpit_mode=1-Profile.cockpit_mode
-				Profile.persist()
+		KEY_F6,KEY_F7,KEY_F8,KEY_F9,KEY_F10:
+			cockpit_action(e.keycode)
 		KEY_H:
 			if overlay.visible:return
 			hide_instruments = not hide_instruments
@@ -463,6 +467,7 @@ func _unhandled_key_input(e):
 	get_viewport().set_input_as_handled()
 
 func _input(e):
+	if Profile.interrupted:return
 	observe_device(e)
 	if pilot and pilot.victory and not demo and not supply and not result_shown and not paused and not overlay.visible:
 		if (e is InputEventScreenTouch and e.pressed) or (e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT):
@@ -500,42 +505,25 @@ func _input(e):
 			photo.open()
 			get_viewport().set_input_as_handled()
 			return
-	if e is InputEventJoypadButton and e.pressed and overlay.visible:
-		controller.device=e.device
-		if e.button_index==JOY_BUTTON_A:
-			var b=get_viewport().gui_get_focus_owner()
-			if b is Button and not b.disabled:
-				get_viewport().set_input_as_handled()
-				b.pressed.emit()
-		elif e.button_index in [JOY_BUTTON_B, JOY_BUTTON_START]:
-			get_viewport().set_input_as_handled()
-			_menu_key()
+	if pad_controls.handle(e):
+		get_viewport().set_input_as_handled()
+		return
 	if not paused and not transition and not overlay.visible:flight_input.handle(e)
 
 func _unhandled_input(e):
-	if leaving:return
-	if e is InputEventJoypadMotion:
-		if Profile.pad_hint:controller.device=Profile.input_source.pad_id
-	elif e is InputEventJoypadButton and e.pressed:
-		controller.device=e.device
+	if leaving or Profile.interrupted:return
+	if e is InputEventJoypadButton and e.pressed:
 		match e.button_index:
 			JOY_BUTTON_START,JOY_BUTTON_B:_menu_key()
-			JOY_BUTTON_Y:action("retry")
 			JOY_BUTTON_LEFT_SHOULDER:_switch_driver()
 			JOY_BUTTON_X:
 				if not overlay.visible and not pilot.failed:cycle_camera()
-			JOY_BUTTON_BACK:controller.toggle()
 			JOY_BUTTON_DPAD_DOWN,JOY_BUTTON_DPAD_UP,JOY_BUTTON_DPAD_LEFT,JOY_BUTTON_DPAD_RIGHT:
 				if not flight_input.enabled or overlay.visible:return
 				if operation and Profile.operation==2:
 					var kind:=[JOY_BUTTON_DPAD_LEFT,JOY_BUTTON_DPAD_UP,JOY_BUTTON_DPAD_DOWN,JOY_BUTTON_DPAD_RIGHT].find(e.button_index)
 					airfield.command(KEY_1+kind)
-				else:
-					match e.button_index:
-						JOY_BUTTON_DPAD_UP:airfield.command(KEY_I)
-						JOY_BUTTON_DPAD_DOWN:airfield.command(KEY_L)
-						JOY_BUTTON_DPAD_LEFT:airfield.command(KEY_N)
-						JOY_BUTTON_DPAD_RIGHT:airfield.command(KEY_ENTER)
+				else:pad_controls.airfield_key(e.button_index)
 			JOY_BUTTON_RIGHT_STICK:
 				if operation and not overlay.visible and airfield.enroute:operation.command(KEY_K)
 				elif expedition and not overlay.visible and airfield.enroute:expedition.command(KEY_J)
@@ -546,7 +534,7 @@ func _unhandled_input(e):
 				elif (pilot.failed or pilot.victory) and not overlay.visible and not demo:_show_result()
 
 func _process(dt):
-	if leaving or paused or transition or Profile.interrupted:return
+	if leaving or pad_controls.advance(dt) or paused or transition or Profile.interrupted:return
 	if relay_drive and not pilot.failed and not pilot.victory:dt*=relay_drive.slow
 	run.tally.advance(dt)
 	if operation and pilot.victory and run.tally.age<1.5:hud.queue_redraw()
@@ -777,7 +765,7 @@ func apply_glance():
 	var survey:bool=viewmode==4 and deck.sensor_mode==2
 	if viewmode==4:deck.focus=move_toward(deck.focus,1. if deck.inspecting else 0.,dt*3.9)
 	var focus:float=deck.focus if viewmode==4 else 0.
-	var offset=flight_input.glance(cam,viewmode,pilot.actual,valley,dt,survey,focus)
+	var offset=flight_input.glance(cam,viewmode,pilot.actual,valley,dt,survey,focus,controller.look())
 	if focus>0. or survey:
 		speed_lens.clear()
 		var aspect:float=cam.get_viewport().get_visible_rect().size.aspect()
